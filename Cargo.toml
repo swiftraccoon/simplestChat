@@ -114,7 +114,7 @@ version = "0.9.0"
 # The public lobby's seeding transaction, driven against the real router. The
 # version keeps this path dependency from being a wildcard requirement.
 simplestchat-lobby-seed = { path = "crates/lobby-seed", version = "0.1.0" }
-syn = { features = ["full", "visit"], version = "=3.0.6" }
+syn = { features = ["full", "visit"], version = "=3.0.10" }
 tokio-test = "0.4.6"
 tower = { features = ["util"], version = "0.5.3" }
 

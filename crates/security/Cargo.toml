@@ -31,16 +31,16 @@ default = ["image"]
 image = ["dep:signal-hook", "dep:simplestchat-ops"]
 
 [dependencies]
-flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.10" }
+flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.11" }
 lzma-rs = "=0.3.0"
-rawzip = "=0.5.2"
+rawzip = "=0.5.3"
 serde = "1.0.229"
-serde-saphyr = { default-features = false, features = ["deserialize"], version = "=2.0.0" }
+serde-saphyr = { default-features = false, features = ["deserialize"], version = "=2.2.0" }
 serde_json = "1.0.151"
 sha2 = "0.11.0"
-signal-hook = { default-features = false, optional = true, version = "=0.4.5" }
+signal-hook = { default-features = false, optional = true, version = "=0.4.6" }
 tar = { default-features = false, version = "=0.4.46" }
-toml = { default-features = false, features = ["parse", "serde", "std"], version = "=1.1.8" }
+toml = { default-features = false, features = ["parse", "serde", "std"], version = "=1.2.3" }
 
 [dependencies.simplestchat-ops]
 default-features = false
