@@ -2,6 +2,18 @@
 # server. Caddy provisions and renews the TLS certificate. For the Compose
 # proxy, set CADDY_UPSTREAM=simplestchat:3000; the default is a host-local backend.
 {
+	# Proxy errors can carry the complete forwarded request, including the
+	# proxy secret, cookies and WebSocket tickets. Keep only event diagnostics.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request delete
+				upstream_request delete
+			}
+		}
+	}
+
 	# Keep Caddy's loopback-only admin endpoint for reloads. Do not publish its
 	# port from a container or override it with a publicly reachable address.
 	servers {

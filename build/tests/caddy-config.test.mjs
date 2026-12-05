@@ -55,8 +55,12 @@ test('Caddy leaves admin access at its loopback-only default without remote prox
   assert.doesNotMatch(configuration, /^\s*(?:trusted_proxies|client_ip_headers)\b/m);
 });
 
-test('Caddy does not enable access, credential, or verbose request logging', () => {
-  assert.doesNotMatch(configuration, /^\s*(?:log|log_append|log_credentials|debug|trace)\b/m);
+test('Caddy filters default operational logs and leaves access and verbose logs disabled', () => {
+  const [globals, site] = configuration.split(/^\{\$CADDY_DOMAIN:/m);
+  const filters = [...globals.matchAll(/^\s*log default \{\s+format filter \{\s+wrap json\s+fields \{\s+request delete\s+upstream_request delete\s+\}\s+\}\s+\}/gm)];
+  assert.equal(filters.length, 1);
+  const otherDirectives = globals.replace(filters[0][0], '') + site;
+  assert.doesNotMatch(otherDirectives, /^\s*(?:log|log_append|log_credentials|debug|trace)\b/m);
 });
 
 test('Caddy retains browser isolation, transport security, and media permissions', () => {

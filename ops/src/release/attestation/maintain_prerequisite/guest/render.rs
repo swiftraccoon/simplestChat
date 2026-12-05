@@ -276,7 +276,7 @@ pub(super) fn render(
     let caddy = source(
         sources,
         "Caddyfile",
-        "06b871d0c1d0360ba36aa0a858b8d439185da88290e449e6b0b1121ff5a52995",
+        "5a3920af24f9b47f15ed5ad378f2296c2e9d341ed1602f355bff216afe1893cf",
     )?;
     let caddy_hash = digest(caddy.as_bytes());
     outputs.insert("Caddyfile".into(), caddy.into_bytes());

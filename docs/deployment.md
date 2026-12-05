@@ -825,10 +825,17 @@ pending, the existing sampler temporarily checks at one-second intervals using
 the same four-native-request bound. Regular quality uploads retain their
 15-second cadence.
 
-Keep `Authorization`, `Cookie`, `Set-Cookie` and `Sec-WebSocket-Protocol` headers,
-query strings and URL fragments out of custom proxy/APM/access logs. The supplied
-proxy does not enable raw access logging. The WebSocket subprotocol carries a
-short-lived, single-use upgrade ticket issued through authenticated HTTP. It
+Keep `X-SimplestChat-Proxy`, `Authorization`, `Cookie`, `Set-Cookie` and
+`Sec-WebSocket-Protocol` headers, query strings and URL fragments out of custom
+proxy and application monitoring logs. The supplied Caddyfile keeps access logging
+disabled and deletes the complete `request` and `upstream_request` fields from
+operational logs. Reverse-proxy warnings still report the upstream, duration
+and failure. With the pinned proxy image available locally, run
+`CADDY_TEST_ENGINE=docker node --test build/tests/caddy-log-privacy.test.mjs`
+to verify the adapted logger and site settings offline.
+
+The WebSocket subprotocol carries a short-lived, single-use upgrade ticket issued
+through authenticated HTTP. It
 remains a credential until consumed or expired; reusable access tokens are
 rejected in the upgrade subprotocol.
 
