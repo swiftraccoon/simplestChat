@@ -142,18 +142,31 @@ async fn locked_account(
     id: Uuid,
     version: i64,
 ) -> Result<AccountState, AuthError> {
-    sqlx::query_as("SELECT email, display_name, password_hash, recovery_key_hash IS NOT NULL AS recovery_enabled FROM users WHERE id = $1 AND auth_version = $2 FOR NO KEY UPDATE")
-        .bind(id).bind(version).fetch_optional(&mut **transaction).await
-        .map_err(routes::database_error)?.ok_or(AuthError::InvalidToken)
+    sqlx::query_as(
+        "SELECT email, display_name, password_hash, recovery_key_hash IS NOT NULL AS \
+        recovery_enabled FROM users WHERE id = $1 AND auth_version = $2 FOR NO KEY UPDATE",
+    )
+    .bind(id)
+    .bind(version)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(routes::database_error)?
+    .ok_or(AuthError::InvalidToken)
 }
 
 async fn credentials(
     transaction: &mut Transaction<'_, Postgres>,
     id: Uuid,
 ) -> Result<Vec<(Uuid, Value)>, AuthError> {
-    let values = sqlx::query_as("SELECT id, credential_json FROM webauthn_credentials WHERE user_id = $1 ORDER BY created_at, id LIMIT $2")
-        .bind(id).bind(MAX_PASSKEYS + 1).fetch_all(&mut **transaction).await
-        .map_err(routes::database_error)?;
+    let values = sqlx::query_as(
+        "SELECT id, credential_json FROM webauthn_credentials \
+        WHERE user_id = $1 ORDER BY created_at, id LIMIT $2",
+    )
+    .bind(id)
+    .bind(MAX_PASSKEYS + 1)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(routes::database_error)?;
     Ok(values)
 }
 
@@ -168,9 +181,15 @@ pub(crate) async fn list(
     let id = principal.user.as_uuid();
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
     let owner = locked_account(&mut transaction, id, principal.auth_version).await?;
-    let passkeys: Vec<PasskeySummary> = sqlx::query_as("SELECT id, created_at FROM webauthn_credentials WHERE user_id = $1 ORDER BY created_at, id LIMIT $2")
-        .bind(id).bind(MAX_PASSKEYS + 1).fetch_all(&mut *transaction).await
-        .map_err(routes::database_error)?;
+    let passkeys: Vec<PasskeySummary> = sqlx::query_as(
+        "SELECT id, created_at \
+        FROM webauthn_credentials WHERE user_id = $1 ORDER BY created_at, id LIMIT $2",
+    )
+    .bind(id)
+    .bind(MAX_PASSKEYS + 1)
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(routes::database_error)?;
     transaction.commit().await.map_err(routes::database_error)?;
     Ok((
         routes::no_store_headers(),
@@ -480,9 +499,16 @@ async fn replace_credential(
     let next = version.checked_add(1).ok_or(AuthError::InvalidToken)?;
     // The unique credential index also rejects reusing the target credential ID.
     // No old credential or session is removed unless insertion succeeds.
-    sqlx::query("INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) VALUES ($1, $2, $3)")
-        .bind(user).bind(credential_id).bind(credential_json).execute(&mut **transaction).await
-        .map_err(routes::credential_insert_error)?;
+    sqlx::query(
+        "INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) \
+        VALUES ($1, $2, $3)",
+    )
+    .bind(user)
+    .bind(credential_id)
+    .bind(credential_json)
+    .execute(&mut **transaction)
+    .await
+    .map_err(routes::credential_insert_error)?;
     let deleted = sqlx::query("DELETE FROM webauthn_credentials WHERE user_id = $1 AND id = $2")
         .bind(user)
         .bind(replacement.target)
@@ -598,9 +624,16 @@ pub(crate) async fn enroll(
             "This account already has the maximum number of passkeys",
         ));
     }
-    sqlx::query("INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) VALUES ($1, $2, $3)")
-        .bind(id).bind(routes::credential_id(&key)).bind(value).execute(&mut *transaction).await
-        .map_err(routes::credential_insert_error)?;
+    sqlx::query(
+        "INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) \
+        VALUES ($1, $2, $3)",
+    )
+    .bind(id)
+    .bind(routes::credential_id(&key))
+    .bind(value)
+    .execute(&mut *transaction)
+    .await
+    .map_err(routes::credential_insert_error)?;
     transaction.commit().await.map_err(routes::database_error)?;
     Ok((routes::no_store_headers(), Json(ActionResponse::Added)))
 }

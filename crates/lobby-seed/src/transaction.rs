@@ -27,10 +27,16 @@ const NEW_ROOM: [(&str, bool); 6] = [
 ];
 
 /// The account that owns the lobby.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Owner {
     pub email: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for Owner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Owner").finish_non_exhaustive()
+    }
 }
 
 /// What one seeding did. A failure keeps what was done before it.
@@ -176,9 +182,40 @@ fn steps(api: &mut Api<'_>, owner: &Owner, report: &mut Report) -> Result<(), &'
 
 /// Seed the lobby for `owner` through the backend at `backend`, which
 /// checks requests against `origin`. The session is always ended, within
-/// its own time, and the report says whether it was.
+/// its own time, and the report says whether it was. A non-loopback backend
+/// is refused before opening a connection.
+///
+/// This example requires a running loopback server and the retained owner's
+/// credentials in the environment. A passing report includes session cleanup.
+///
+/// ```no_run
+/// use simplestchat_lobby_seed::{Limits, Owner, seed};
+/// use std::{env, time::Duration};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let owner = Owner {
+///     email: env::var("LOBBY_OWNER_EMAIL")?,
+///     password: env::var("LOBBY_OWNER_PASSWORD")?,
+/// };
+/// let report = seed(
+///     "127.0.0.1:3000".parse()?,
+///     &env::var("PUBLIC_ORIGIN")?,
+///     &owner,
+///     &Limits::within(Duration::from_secs(45)),
+/// );
+/// if let Some(reason) = report.failure {
+///     return Err(reason.into());
+/// }
+/// assert!(report.passed());
+/// # Ok(())
+/// # }
+/// ```
 pub fn seed(backend: SocketAddr, origin: &str, owner: &Owner, limits: &Limits) -> Report {
     let mut report = Report::default();
+    if !backend.ip().is_loopback() {
+        report.failure = Some("backend_not_loopback");
+        return report;
+    }
     let mut api = Api::new(backend, origin, limits);
     report.failure = steps(&mut api, owner, &mut report).err();
     api.until = Instant::now() + limits.farewell;

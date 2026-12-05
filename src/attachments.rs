@@ -255,10 +255,15 @@ async fn store_upload(
         .execute(&mut *tx)
         .await
         .map_err(routes::database_error)?;
-    let (total,owned,count,owned_count):(i64,i64,i64,i64)=sqlx::query_as(
-        "SELECT COALESCE(sum(size),0)::bigint,COALESCE(sum(size) FILTER(WHERE owner_id=$1),0)::bigint,
-         count(*),count(*) FILTER(WHERE owner_id=$1) FROM attachments")
-        .bind(owner).fetch_one(&mut *tx).await.map_err(routes::database_error)?;
+    let (total, owned, count, owned_count): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(sum(size),0)::bigint,COALESCE(sum(size) FILTER(WHERE owner_id=$1),\
+            0)::bigint,
+         count(*),count(*) FILTER(WHERE owner_id=$1) FROM attachments",
+    )
+    .bind(owner)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     let size = data.len() as i64;
     if owned + size > ACCOUNT_BYTES || owned_count >= ACCOUNT_FILES {
         return Err(AuthError::InvalidInput(
@@ -276,9 +281,19 @@ async fn store_upload(
         content_type: content_type(&data).into(),
         size,
     };
-    sqlx::query("INSERT INTO attachments(id,owner_id,name,content_type,size,data) VALUES($1,$2,$3,$4,$5,$6)")
-        .bind(metadata.id).bind(owner).bind(&metadata.name).bind(&metadata.content_type).bind(size).bind(data)
-        .execute(&mut *tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "INSERT INTO attachments(id,owner_id,name,content_type,size,data) \
+        VALUES($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(metadata.id)
+    .bind(owner)
+    .bind(&metadata.name)
+    .bind(&metadata.content_type)
+    .bind(size)
+    .bind(data)
+    .execute(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     tx.commit().await.map_err(routes::database_error)?;
     Ok(metadata)
 }
@@ -352,8 +367,15 @@ pub(crate) async fn delete_pending(
         .await
         .map_err(routes::database_error)?;
     let (owner, _) = lock_current_session(&mut tx, &principal).await?;
-    sqlx::query("DELETE FROM attachments WHERE id=$1 AND owner_id=$2 AND message_id IS NULL AND ephemeral_message_id IS NULL")
-        .bind(id).bind(owner).execute(&mut *tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "DELETE FROM attachments WHERE id=$1 AND owner_id=$2 AND message_id IS NULL \
+        AND ephemeral_message_id IS NULL",
+    )
+    .bind(id)
+    .bind(owner)
+    .execute(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     tx.commit().await.map_err(routes::database_error)?;
     Ok((routes::no_store_headers(), StatusCode::NO_CONTENT))
 }
@@ -369,9 +391,16 @@ pub(crate) async fn pending_metadata(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let metadata:Vec<ChatAttachment>=sqlx::query_as("SELECT id,name,content_type,size FROM attachments WHERE id=ANY($1) AND owner_id=$2
-        AND message_id IS NULL AND ephemeral_message_id IS NULL AND expires_at>clock_timestamp() ORDER BY id FOR UPDATE")
-        .bind(ids).bind(owner).fetch_all(&mut *connection).await?;
+    let metadata: Vec<ChatAttachment> = sqlx::query_as(
+        "SELECT id,name,content_type,size \
+        FROM attachments WHERE id=ANY($1) AND owner_id=$2
+        AND message_id IS NULL AND ephemeral_message_id IS NULL \
+        AND expires_at>clock_timestamp() ORDER BY id FOR UPDATE",
+    )
+    .bind(ids)
+    .bind(owner)
+    .fetch_all(&mut *connection)
+    .await?;
     if metadata.len() != ids.len() {
         return Err(invalid());
     }
@@ -391,8 +420,17 @@ pub(crate) async fn bind_durable(
     if ids.is_empty() {
         return Ok(());
     }
-    let changed=sqlx::query("UPDATE attachments SET message_id=$2,room_id=$3,expires_at=$4 WHERE id=ANY($1) AND message_id IS NULL AND ephemeral_message_id IS NULL")
-        .bind(ids).bind(message).bind(room).bind(expires).execute(&mut *connection).await?.rows_affected();
+    let changed = sqlx::query(
+        "UPDATE attachments SET message_id=$2,room_id=$3,expires_at=$4 \
+        WHERE id=ANY($1) AND message_id IS NULL AND ephemeral_message_id IS NULL",
+    )
+    .bind(ids)
+    .bind(message)
+    .bind(room)
+    .bind(expires)
+    .execute(&mut *connection)
+    .await?
+    .rows_affected();
     if changed != ids.len() as u64 {
         return Err(invalid());
     }
@@ -408,8 +446,15 @@ pub(crate) async fn bind_ephemeral(
 ) -> Result<Vec<ChatAttachment>, RoomError> {
     let mut tx = pool.begin().await?;
     let metadata = pending_metadata(&mut tx, owner, ids).await?;
-    sqlx::query("UPDATE attachments SET ephemeral_message_id=$2,room_id=$3,expires_at=now()+interval '24 hours' WHERE id=ANY($1)")
-        .bind(ids).bind(message).bind(room).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE attachments SET ephemeral_message_id=$2,room_id=$3,\
+        expires_at=now()+interval '24 hours' WHERE id=ANY($1)",
+    )
+    .bind(ids)
+    .bind(message)
+    .bind(room)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(metadata)
 }
@@ -445,9 +490,17 @@ pub(crate) struct AttachmentLocation {
 }
 
 async fn location(pool: &PgPool, id: Uuid) -> Result<AttachmentLocation, AuthError> {
-    sqlx::query_as("SELECT a.message_id,a.ephemeral_message_id,a.room_id FROM attachments a LEFT JOIN chat_messages m ON m.id=a.message_id
-        WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND (a.message_id IS NULL OR (m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL))")
-        .bind(id).fetch_optional(pool).await.map_err(routes::database_error)?.ok_or_else(unavailable)
+    sqlx::query_as(
+        "SELECT a.message_id,a.ephemeral_message_id,a.room_id \
+        FROM attachments a LEFT JOIN chat_messages m ON m.id=a.message_id
+        WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND (a.message_id IS NULL OR \
+        (m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL))",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(routes::database_error)?
+    .ok_or_else(unavailable)
 }
 
 #[expect(
@@ -540,10 +593,19 @@ async fn allowed(server: &SignalingServer, headers: &HeaderMap, id: Uuid) -> Res
         .await?
         .user
         .as_uuid();
-    let accessible:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM attachments a LEFT JOIN chat_messages m ON m.id=a.message_id
-        WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND ((a.owner_id=$2 AND a.message_id IS NULL AND a.ephemeral_message_id IS NULL)
-        OR (m.recipient_account IS NOT NULL AND (m.sender_account=$2 OR m.recipient_account=$2) AND m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL)))")
-        .bind(id).bind(user).fetch_one(pool).await.map_err(routes::database_error)?;
+    let accessible: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM attachments a LEFT \
+        JOIN chat_messages m ON m.id=a.message_id
+        WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND ((a.owner_id=$2 \
+        AND a.message_id IS NULL AND a.ephemeral_message_id IS NULL)
+        OR (m.recipient_account IS NOT NULL AND (m.sender_account=$2 OR m.recipient_account=$2) \
+        AND m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL)))",
+    )
+    .bind(id)
+    .bind(user)
+    .fetch_one(pool)
+    .await
+    .map_err(routes::database_error)?;
     if !accessible {
         return Err(unavailable());
     }
@@ -594,8 +656,15 @@ pub(crate) async fn download(
         .try_acquire_owned()
         .map_err(|_| AuthError::ServiceBusy)?;
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
-    let (name,content_type,data):(String,String,Vec<u8>)=sqlx::query_as("SELECT name,content_type,data FROM attachments WHERE id=$1 AND expires_at>clock_timestamp()")
-        .bind(id).fetch_optional(pool).await.map_err(routes::database_error)?.ok_or_else(unavailable)?;
+    let (name, content_type, data): (String, String, Vec<u8>) = sqlx::query_as(
+        "SELECT name,content_type,data FROM attachments WHERE id=$1 \
+        AND expires_at>clock_timestamp()",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(routes::database_error)?
+    .ok_or_else(unavailable)?;
     // Recheck membership and message visibility after the bounded byte read.
     allowed(&server, &headers, id).await?;
     let mut response = routes::no_store_headers();
@@ -639,8 +708,14 @@ pub(crate) async fn download(
 }
 
 pub(crate) async fn cleanup(pool: &PgPool) -> Result<u64, RoomError> {
-    Ok(sqlx::query("DELETE FROM attachments WHERE id IN(SELECT id FROM attachments WHERE expires_at<=now() ORDER BY expires_at LIMIT 1000)")
-        .execute(pool).await?.rows_affected())
+    Ok(sqlx::query(
+        "DELETE FROM attachments WHERE expires_at <= now() AND id IN (
+             SELECT id FROM attachments WHERE expires_at <= now()
+             ORDER BY expires_at, id LIMIT 1000 FOR UPDATE SKIP LOCKED)",
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
 }
 
 #[cfg(test)]

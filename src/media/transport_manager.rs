@@ -26,11 +26,7 @@ use uuid::Uuid;
 #[path = "receive_replacement_tests.rs"]
 mod receive_replacement_tests;
 
-fn producer_pause_transition_needed(currently_paused: bool, requested_paused: bool) -> bool {
-    currently_paused != requested_paused
-}
-
-fn consumer_pause_transition_needed(currently_paused: bool, requested_paused: bool) -> bool {
+fn pause_transition_needed(currently_paused: bool, requested_paused: bool) -> bool {
     currently_paused != requested_paused
 }
 
@@ -220,6 +216,11 @@ impl TransportManager {
     pub fn with_key_frame_request_delay(mut self, milliseconds: u32) -> Self {
         self.key_frame_request_delay = milliseconds;
         self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bwe_subscriptions(&self) -> usize {
+        self.bwe_trace_handlers.read().len()
     }
 
     fn replace_bwe_trace_handler(&self, generation: Uuid, handler: Box<dyn Any + Send + Sync>) {
@@ -804,7 +805,7 @@ impl TransportManager {
             MediaError::ConsumerError(format!("Consumer not found: {consumer_id}"))
         })?;
 
-        if !consumer_pause_transition_needed(consumer.paused(), false) {
+        if !pause_transition_needed(consumer.paused(), false) {
             return Ok(false);
         }
 
@@ -833,7 +834,7 @@ impl TransportManager {
             MediaError::ConsumerError(format!("Consumer not found: {consumer_id}"))
         })?;
 
-        if !consumer_pause_transition_needed(consumer.paused(), true) {
+        if !pause_transition_needed(consumer.paused(), true) {
             return Ok(false);
         }
 
@@ -863,7 +864,7 @@ impl TransportManager {
             MediaError::ProducerError(format!("Producer not found: {producer_id}"))
         })?;
 
-        if !producer_pause_transition_needed(producer.paused(), true) {
+        if !pause_transition_needed(producer.paused(), true) {
             return Ok(false);
         }
 
@@ -893,7 +894,7 @@ impl TransportManager {
             MediaError::ProducerError(format!("Producer not found: {producer_id}"))
         })?;
 
-        if !producer_pause_transition_needed(producer.paused(), false) {
+        if !pause_transition_needed(producer.paused(), false) {
             return Ok(false);
         }
 
@@ -943,28 +944,18 @@ impl TransportManager {
     /// every layered consumer and returns, sorted, the consumers whose applied
     /// layers now differ; `apply_layer_ceilings` writes each one. Nothing is
     /// sent to the worker here.
-    pub async fn set_bandwidth_ceiling(
-        &self,
-        participant_id: &str,
-        spatial_layer: u8,
-    ) -> MediaResult<Vec<ConsumerId>> {
-        self.set_bandwidth_ceiling_for_transport(participant_id, None, spatial_layer)
-            .await
-    }
-
     pub(crate) async fn set_bandwidth_ceiling_for_transport(
         &self,
         participant_id: &str,
-        expected: Option<TransportId>,
+        expected: TransportId,
         spatial_layer: u8,
     ) -> MediaResult<Vec<ConsumerId>> {
         let participant_lock = self.get_participant_lock(participant_id)?;
         let mut participant = participant_lock.lock().await;
-        if let Some(expected) = expected
-            && !participant
-                .recv_transport
-                .as_ref()
-                .is_some_and(|transport| transport.id() == expected && !transport.closed())
+        if !participant
+            .recv_transport
+            .as_ref()
+            .is_some_and(|transport| transport.id() == expected && !transport.closed())
         {
             return Err(MediaError::InvalidState(
                 "Receive transport changed".to_string(),
@@ -1276,15 +1267,16 @@ impl TransportManager {
     /// Returns a snapshot containing cloned media handles, not an exclusive
     /// owner. Fails if the session namespace is absent; callers must revalidate
     /// membership before mutating resources from the snapshot.
-    pub async fn get_participant(&self, participant_id: &str) -> MediaResult<ParticipantMedia> {
+    #[cfg(test)]
+    pub(crate) async fn get_participant(
+        &self,
+        participant_id: &str,
+    ) -> MediaResult<ParticipantMedia> {
         let participant_lock = self.get_participant_lock(participant_id)?;
         let participant = participant_lock.lock().await;
         Ok(participant.clone())
     }
 
-    /// Evicts this session namespace, then closes its media under its own lock.
-    /// A second removal returns `ParticipantNotFound`; an old generation's
-    /// cleanup cannot erase a replacement generation's BWE callback.
     /// Records where the participant's receive transport was placed. The lease
     /// lives with the participant's media, so every removal path forgets it.
     pub async fn attach_viewer_lease(
@@ -1298,6 +1290,9 @@ impl TransportManager {
         Ok(())
     }
 
+    /// Evicts this session namespace, then closes its media under its own lock.
+    /// A second removal returns `ParticipantNotFound`; an old generation's
+    /// cleanup cannot erase a replacement generation's BWE callback.
     pub async fn remove_participant(&self, participant_id: &str) -> MediaResult<()> {
         // Remove from outer map (brief write lock)
         let participant_lock = {
@@ -1307,8 +1302,9 @@ impl TransportManager {
 
         if let Some(lock) = participant_lock {
             let mut participant = lock.lock().await;
-            let lifecycle_id = if tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG)
-            {
+            let debug_enabled =
+                tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG);
+            let lifecycle_id = if debug_enabled {
                 lifecycle_participant_id(participant_id)
             } else {
                 None
@@ -1359,8 +1355,9 @@ impl TransportManager {
         participant_id: &str,
         transport_type: &'static str,
     ) {
-        let lifecycle_id = if tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG)
-        {
+        let debug_enabled =
+            tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG);
+        let lifecycle_id = if debug_enabled {
             lifecycle_participant_id(participant_id)
         } else {
             None

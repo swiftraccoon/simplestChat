@@ -1,3 +1,4 @@
+import { confirmsComposition } from './chat/composition-event';
 import type { ChatEntry, ChatReplyRef } from './protocol';
 import { AttachmentComposer } from './attachments';
 import { SavedPmDrafts } from './chat-store';
@@ -210,7 +211,7 @@ export function mountPmComposer(host: HTMLElement, options: Options): PmComposer
   composer.addEventListener('keydown', (event) => {
     if (
       event.key === 'Enter' &&
-      !event.isComposing &&
+      !confirmsComposition(event) &&
       (event.ctrlKey ||
         event.metaKey ||
         (!event.shiftKey && !window.matchMedia('(any-pointer: coarse)').matches))

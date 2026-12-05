@@ -279,7 +279,8 @@ impl RouterManager {
     }
 
     /// Viewer routers a room currently has on other workers.
-    pub async fn viewer_router_count(&self, room_id: &str) -> usize {
+    #[cfg(test)]
+    pub(crate) async fn viewer_router_count(&self, room_id: &str) -> usize {
         self.viewer_routers
             .lock()
             .await
@@ -288,7 +289,8 @@ impl RouterManager {
     }
 
     /// Live pipes feeding a room's viewer routers.
-    pub async fn pipe_count(&self, room_id: &str) -> usize {
+    #[cfg(test)]
+    pub(crate) async fn pipe_count(&self, room_id: &str) -> usize {
         self.viewer_routers
             .lock()
             .await
@@ -421,7 +423,7 @@ impl RouterManager {
     }
 
     /// Gets the consumer counter for the worker hosting a room's router
-    pub async fn get_consumer_counter_for_room(
+    pub(crate) async fn get_consumer_counter_for_room(
         &self,
         room_id: &str,
     ) -> MediaResult<Option<Arc<AtomicUsize>>> {
@@ -437,7 +439,7 @@ impl RouterManager {
 
     /// The consumer counter of the worker that hosts a participant's receive
     /// transport: its viewer worker when placed there, else the room's worker.
-    pub async fn get_consumer_counter_for_participant(
+    pub(crate) async fn get_consumer_counter_for_participant(
         &self,
         room_id: &str,
         participant_id: &str,
@@ -534,7 +536,8 @@ impl RouterManager {
     }
 
     /// Gets all active room IDs
-    pub async fn get_active_rooms(&self) -> Vec<String> {
+    #[cfg(test)]
+    pub(crate) async fn get_active_rooms(&self) -> Vec<String> {
         self.routers.read().await.keys().cloned().collect()
     }
 

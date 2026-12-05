@@ -803,8 +803,8 @@ impl RoomManager {
                 room.sanctions.insert(sanction_key, punitive.clone());
             }
 
-            // Invite-only rooms treat a persisted Member+ role as the backwards-
-            // compatible invitation. Unknown users wait for an explicit moderator
+            // Redeemed invitations grant a persisted Member+ role. Other users
+            // wait for an explicit moderator
             // admission even when the ordinary lobby toggle is off.
             let must_wait_for_invite = invite_only && role < roles::Role::Member;
             let ordinary_lobby = lobby_enabled && !is_first && role < roles::Role::Moderator;
@@ -839,7 +839,7 @@ impl RoomManager {
                     },
                 );
 
-                // Add to lobby map (reconnect_token set later by connection handler)
+                in_lobby_flag.store(true, Ordering::Release);
                 room.lobby.insert(
                     participant_id,
                     LobbyEntry {
@@ -920,24 +920,7 @@ impl RoomManager {
                 .participants
                 .values()
                 .filter(|p| p.id != participant_id)
-                .map(|p| ParticipantInfo {
-                    id: p.id,
-                    name: p.name.clone(),
-                    producers: p
-                        .producers
-                        .iter()
-                        .map(
-                            |(id, ProducerRecord { kind, source, .. })| ProducerMetadata {
-                                id: *id,
-                                kind: *kind,
-                                source: source.clone(),
-                            },
-                        )
-                        .collect(),
-                    role: p.role,
-                    authenticated: p.authenticated,
-                    chat_style: p.chat_style.clone(),
-                })
+                .map(ParticipantInfo::from)
                 .collect();
 
             // Serialize room settings for the joining client
@@ -1138,6 +1121,7 @@ impl RoomManager {
                 && room.participants.is_empty()
                 && room.lobby.is_empty();
             let eviction_token = if should_remove {
+                room.release_media_observers();
                 // Invalidate any join that cloned this Arc before we remove it.
                 room.deleting = true;
                 room.policy_revision = room.policy_revision.wrapping_add(1);
@@ -1184,7 +1168,8 @@ impl RoomManager {
                     Err(_) => {
                         warn!(
                             room = %room_id.log_handle(),
-                            "Timed out tearing down empty-room router; retaining room-ID reservation"
+                            "Timed out tearing down empty-room router; retaining room-ID \
+                                reservation"
                         );
                         false
                     }
@@ -1218,7 +1203,9 @@ impl RoomManager {
         let mut room = tokio::select! {
             biased;
             _ = self.drain.wait() => return Ok(()),
-            result = tokio::time::timeout(std::time::Duration::from_millis(100), room_lock.write()) => {
+            result = tokio::time::timeout(
+                std::time::Duration::from_millis(100), room_lock.write(),
+            ) => {
                 let Ok(room) = result else { return Ok(()); };
                 room
             }

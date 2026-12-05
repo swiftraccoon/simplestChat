@@ -285,7 +285,7 @@ async fn body<W: Wire, C: Clock, S: Cancellation>(
     send(
         &mut guests[0],
         json!({"type":"chatMessage","content":content,
-        "clientMessageId":client}),
+        "clientMessageId":client, "sequence":1}),
         timing,
         services.signals,
     )

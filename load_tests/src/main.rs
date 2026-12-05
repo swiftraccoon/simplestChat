@@ -4210,8 +4210,8 @@ mod chat_and_continuous_audio_tests {
             };
             let ClientMessage::ChatMessage {
                 content,
-                client_message_id: Some(id),
-                sequence: Some(1),
+                client_message_id: id,
+                sequence: 1,
                 ..
             } = serde_json::from_str(&text)?
             else {

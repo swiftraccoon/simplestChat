@@ -179,7 +179,8 @@ impl RoomManager {
                     // reconciliation/restart rather than creating a zombie.
                     warn!(
                         room = %room_id.log_handle(),
-                        "Room delete timed out; retaining tombstone because commit status is unknown"
+                        "Room delete timed out; retaining tombstone because commit status is \
+                            unknown"
                     );
                     return Err(room_delete_timeout("deleting the database row"));
                 }
@@ -229,6 +230,7 @@ impl RoomManager {
                 room.participants.clear();
                 room.lobby.clear();
                 room.producer_to_participant.clear();
+                room.release_media_observers();
                 participant_sessions
             } else {
                 Vec::new()
@@ -307,7 +309,8 @@ impl RoomManager {
                     Err(_) => {
                         warn!(
                             room = %room_id.log_handle(),
-                            "Timed out tearing down deleted-room router; retaining room-ID reservation"
+                            "Timed out tearing down deleted-room router; retaining room-ID \
+                                reservation"
                         );
                         false
                     }
@@ -469,8 +472,7 @@ impl RoomManager {
             room.participants.clear();
             room.lobby.clear();
             room.producer_to_participant.clear();
-            room.active_speaker_observer = None;
-            room.audio_level_observer = None;
+            room.release_media_observers();
             room.deleting = true;
             room.policy_revision = room.policy_revision.wrapping_add(1);
             sessions
@@ -564,8 +566,7 @@ impl RoomManager {
                         room.participants.clear();
                         room.lobby.clear();
                         room.producer_to_participant.clear();
-                        room.active_speaker_observer = None;
-                        room.audio_level_observer = None;
+                        room.release_media_observers();
                         remaining.fetch_sub(1, Ordering::Relaxed);
                         info!(
                             room = %room_id.log_handle(),

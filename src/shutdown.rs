@@ -54,6 +54,37 @@ impl DrainSignal {
     }
 }
 
+/// Wait for accepted database work before pool closure. Expired claims can
+/// be retried if the drain budget forces cancellation of an in-flight job.
+pub(crate) async fn drain_database_workers(
+    workers: &mut tokio::task::JoinSet<()>,
+    budget: Duration,
+) -> anyhow::Result<()> {
+    let result = run_stage("database workers", budget, async {
+        let mut clean = true;
+        while let Some(joined) = workers.join_next().await {
+            if let Err(error) = joined {
+                tracing::error!(%error, "Database worker stopped abnormally");
+                clean = false;
+            }
+        }
+        anyhow::ensure!(clean, "Database worker failed");
+        Ok::<_, anyhow::Error>(())
+    })
+    .await;
+    if result.is_err()
+        && tokio::time::timeout(Duration::from_secs(1), workers.shutdown())
+            .await
+            .is_err()
+    {
+        tracing::error!(
+            remaining = workers.len(),
+            "Database worker cancellation incomplete"
+        );
+    }
+    result
+}
+
 /// Run a cleanup stage within its budget. Failure is logged and returned so the
 /// caller can continue later stages without reporting a false successful exit.
 pub(crate) async fn run_stage<E: std::fmt::Display>(
@@ -72,7 +103,8 @@ pub(crate) async fn run_stage<E: std::fmt::Display>(
             Ok(())
         }
         Ok(Err(error)) => {
-            tracing::error!(stage, elapsed_ms = started.elapsed().as_millis(), %error, "Shutdown stage failed; continuing remaining cleanup");
+            tracing::error!(stage, elapsed_ms = started.elapsed().as_millis(), %error,
+                "Shutdown stage failed; continuing remaining cleanup");
             anyhow::bail!("Shutdown stage failed: {stage}")
         }
         Err(_) => {
@@ -90,6 +122,53 @@ pub(crate) async fn run_stage<E: std::fmt::Display>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn database_drain_waits_for_admitted_work_and_joins_on_timeout() {
+        let mut workers = tokio::task::JoinSet::new();
+        let (finish, accepted) = tokio::sync::oneshot::channel();
+        workers.spawn(async move {
+            accepted.await.unwrap();
+        });
+        {
+            let join = drain_database_workers(&mut workers, Duration::from_secs(2));
+            tokio::pin!(join);
+            assert!(futures_util::poll!(&mut join).is_pending());
+            finish.send(()).unwrap();
+            join.await.unwrap();
+        }
+        workers.spawn(std::future::pending());
+        assert!(
+            drain_database_workers(&mut workers, Duration::from_millis(10))
+                .await
+                .is_err()
+        );
+        assert!(workers.is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_non_yielding_worker_cannot_extend_cancellation_indefinitely() {
+        let mut workers = tokio::task::JoinSet::new();
+        let (started, running) = tokio::sync::oneshot::channel();
+        let (release, barrier) = std::sync::mpsc::channel();
+        workers.spawn(async move {
+            started.send(()).unwrap();
+            let _ = barrier.recv_timeout(Duration::from_secs(5));
+        });
+        running.await.unwrap();
+        let expired = tokio::time::timeout(
+            Duration::from_secs(3),
+            drain_database_workers(&mut workers, Duration::from_millis(10)),
+        )
+        .await;
+        assert!(expired.expect("cancellation stays bounded").is_err());
+        assert!(
+            !workers.is_empty(),
+            "this owner still has no completion receipt"
+        );
+        release.send(()).unwrap();
+        workers.shutdown().await;
+    }
 
     #[tokio::test]
     async fn drain_wakes_existing_and_late_waiters_and_closes_admission() {

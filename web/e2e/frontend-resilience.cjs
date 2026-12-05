@@ -55,6 +55,7 @@ const person = {
   role: 'user',
   authenticated: false,
   producers: [],
+  chatStyle: automaticStyle,
 };
 
 /** The expiry a sign-in states: fifteen minutes from now. */
@@ -197,6 +198,7 @@ async function run(runner = {}) {
             reconnectToken: 'owned-fixture',
             yourRole: 'user',
             yourName: 'Fixture guest',
+            yourChatStyle: automaticStyle,
             participants: [person],
             roomSettings: settings,
           });
@@ -212,6 +214,7 @@ async function run(runner = {}) {
               content: message.content,
               sentAt: new Date().toISOString(),
               revision: 0,
+              chatStyle: automaticStyle,
             },
           });
         if (message.type === 'getRouterRtpCapabilities')
@@ -1206,6 +1209,7 @@ async function run(runner = {}) {
         type: 'participantJoined',
         participantId: 'another',
         participantName: 'Another person',
+        chatStyle: automaticStyle,
         role: 'user',
         authenticated: false,
       });
@@ -1269,6 +1273,7 @@ async function run(runner = {}) {
             content: `Private fixture message ${index}`,
             sentAt: new Date().toISOString(),
             revision: 0,
+            chatStyle: automaticStyle,
           },
         });
       await input.fill('Unsent public draft');
@@ -1569,6 +1574,7 @@ function publicMessage(participantId, participantName, content) {
     content,
     sentAt: new Date().toISOString(),
     revision: 0,
+    chatStyle: automaticStyle,
   };
 }
 module.exports = { run };

@@ -898,7 +898,7 @@ async fn blocked_room_sql_keeps_chat_available_and_committed_control_outlives_it
             &owner.id,
             &owner.sender,
             "chat remains available during owned SQL wait".into(),
-            None,
+            (Uuid::new_v4().to_string(), 1),
             None,
         ))
         .await
@@ -1138,6 +1138,7 @@ impl DatabaseRoom {
         )
         .await
         .unwrap()
+        .message
     }
 
     /// `editor` edits `message` as its socket would; the tests expect a
@@ -1439,7 +1440,7 @@ async fn editing_a_message_whose_saved_row_expired_is_refused_and_leaves_the_roo
                 &fixture.member.id,
                 &fixture.member.sender,
                 "Soon expired".into(),
-                Some(client_message_id.clone()),
+                (client_message_id.clone(), 1),
                 None,
             )
             .await

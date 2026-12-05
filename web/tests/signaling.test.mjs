@@ -855,6 +855,12 @@ test('missing or unknown IDs and mismatched response types cannot consume a requ
   const pending = client.request({ type: 'createRecvTransport' }, 'transportCreated');
   const requestId = socket.sent[0].requestId;
   socket.receive(transportReply('missing-id'));
+  socket.receive({
+    type: 'iceRestarted',
+    transportId: 'unrequested',
+    iceParameters: { usernameFragment: 'test', password: 'test' },
+    iceServers: [],
+  });
   socket.receive(transportReply('unknown', 'unknown'));
   socket.receive({ type: 'producerCreated', requestId, producerId: 'wrong-type' });
   socket.receive({

@@ -165,7 +165,8 @@ async fn validate_renewal(
                 _ = sender.closed() => return RenewalOutcome::Interrupted,
                 _ = tokio::time::sleep_until(deadline) => break None,
                 notice = revocations.recv() => match notice {
-                    Ok((user, minimum_version)) if user != current.user || current.auth_version >= minimum_version => {},
+                    Ok((user, minimum_version))
+                        if user != current.user || current.auth_version >= minimum_version => {},
                     _ => return RenewalOutcome::Close,
                 },
                 candidate = &mut validation => break Some(candidate),

@@ -285,7 +285,8 @@ pub(crate) async fn fetch_directory_page(
         Vec::new()
     } else if let Some(pattern) = pattern {
         sqlx::query_as::<_, RoomListRow>(
-            r#"SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, moderated, description, image_version, secret, name_style, topic_style
+            r#"SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected,
+                      moderated, description, image_version, secret, name_style, topic_style
                FROM rooms
                WHERE secret = false AND id = ANY($1)
                  AND (display_name || E'\n' || COALESCE(topic, '')) ILIKE $2 ESCAPE E'\\'
@@ -297,7 +298,8 @@ pub(crate) async fn fetch_directory_page(
         .await?
     } else {
         sqlx::query_as::<_, RoomListRow>(
-            "SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, moderated, description, image_version, secret, name_style, topic_style
+            "SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, \
+                moderated, description, image_version, secret, name_style, topic_style
              FROM rooms WHERE secret = false AND id = ANY($1)
              ORDER BY created_at DESC, id DESC",
         )
@@ -342,7 +344,8 @@ pub(crate) async fn fetch_directory_page(
              )
              SELECT rooms.id, rooms.display_name, rooms.topic,
                     rooms.password_hash IS NOT NULL AS password_protected,
-                    rooms.moderated, rooms.description, rooms.image_version, rooms.secret, rooms.name_style, rooms.topic_style
+                    rooms.moderated, rooms.description, rooms.image_version, rooms.secret,
+                    rooms.name_style, rooms.topic_style
              FROM page JOIN rooms ON rooms.id = page.id
              ORDER BY page.created_at DESC, page.id DESC"#,
         )
@@ -354,7 +357,8 @@ pub(crate) async fn fetch_directory_page(
         .await?
     } else {
         sqlx::query_as::<_, RoomListRow>(
-            "SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, moderated, description, image_version, secret, name_style, topic_style
+            "SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, \
+                moderated, description, image_version, secret, name_style, topic_style
              FROM rooms WHERE secret = false AND NOT (id = ANY($3))
              ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2",
         )
@@ -424,13 +428,7 @@ pub(crate) async fn create_room(
                 error => room_database_error(error),
             }
         })?
-        .ok_or_else(|| {
-            (
-                StatusCode::CONFLICT,
-                "A live ad-hoc room already uses this room ID",
-            )
-                .into_response()
-        })?;
+        .ok_or_else(|| (StatusCode::CONFLICT, settings::ROOM_ID_CONFLICT).into_response())?;
 
     Ok(Json(RoomSettingsView::from(&room)))
 }
@@ -492,9 +490,20 @@ pub(crate) async fn owned_rooms(
         .map_err(IntoResponse::into_response)?
         .user
         .as_uuid();
-    let rows = sqlx::query_as::<_, RoomListRow>("SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, moderated, description, image_version, secret, name_style, topic_style FROM rooms WHERE owner_id = $1 ORDER BY created_at DESC LIMIT $2")
-        .bind(owner).bind(settings::MAX_PERSISTED_ROOMS_PER_OWNER).fetch_all(server.db_pool().ok_or_else(|| AuthError::NotConfigured.into_response())?)
-        .await.map_err(room_database_error)?;
+    let rows = sqlx::query_as::<_, RoomListRow>(
+        "SELECT id, display_name, topic, password_hash \
+        IS NOT NULL AS password_protected, moderated, description, image_version, secret, \
+        name_style, topic_style FROM rooms WHERE owner_id = $1 ORDER BY created_at DESC LIMIT $2",
+    )
+    .bind(owner)
+    .bind(settings::MAX_PERSISTED_ROOMS_PER_OWNER)
+    .fetch_all(
+        server
+            .db_pool()
+            .ok_or_else(|| AuthError::NotConfigured.into_response())?,
+    )
+    .await
+    .map_err(room_database_error)?;
     let mut response_headers = HeaderMap::new();
     response_headers.insert(
         header::CACHE_CONTROL,
@@ -586,7 +595,11 @@ pub(crate) async fn update_room_identity(
             .into_response()
             .into());
     }
-    let row = sqlx::query_as::<_, RoomListRow>("SELECT id, display_name, topic, password_hash IS NOT NULL AS password_protected, moderated, description, image_version, secret, name_style, topic_style FROM rooms WHERE id = $1 AND owner_id = $2")
+    let row = sqlx::query_as::<_, RoomListRow>(
+        "SELECT id, display_name, topic, password_hash \
+        IS NOT NULL AS password_protected, moderated, description, image_version, secret, \
+        name_style, topic_style FROM rooms WHERE id = $1 AND owner_id = $2",
+    )
     .bind(&id)
     .bind(owner)
     .fetch_optional(

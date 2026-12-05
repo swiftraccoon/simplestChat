@@ -276,8 +276,12 @@ async fn lock_private_accounts(
         return Err(Refusal::Unavailable("Private message unavailable".into()).into());
     }
     let people: Vec<ChatAccount> = sqlx::query_as(
-        "SELECT id,display_name,preferences,chat_color,chat_style,auth_version FROM users WHERE id=ANY($1) ORDER BY id FOR SHARE")
-        .bind(vec![sender, recipient]).fetch_all(connection).await?;
+        "SELECT id,display_name,preferences,chat_color,chat_style,auth_version FROM users \
+            WHERE id=ANY($1) ORDER BY id FOR SHARE",
+    )
+    .bind(vec![sender, recipient])
+    .fetch_all(connection)
+    .await?;
     let sender = people
         .iter()
         .find(|person| person.id == sender)
@@ -389,6 +393,35 @@ async fn reserve_private_message(
     Ok(())
 }
 
+pub(crate) struct MessageWrite {
+    pub(crate) message: ChatEntry,
+    pub(crate) created: bool,
+}
+
+// A retained attempt key distinguishes a delayed retry from a new message.
+// PostgreSQL returns NULL for an expired row, never its old message body.
+async fn saved_attempt(
+    connection: &mut PgConnection,
+    conversation: &str,
+    sender_session: Uuid,
+    attempt: &str,
+) -> Result<Option<ChatEntry>, RoomError> {
+    let saved: Option<Option<SqlJson<ChatEntry>>> = sqlx::query_scalar(
+        "SELECT CASE WHEN expires_at > clock_timestamp() THEN body END FROM chat_messages
+         WHERE conversation=$1 AND sender_session=$2 AND client_message_id=$3 FOR SHARE",
+    )
+    .bind(conversation)
+    .bind(sender_session)
+    .bind(attempt)
+    .fetch_optional(connection)
+    .await?;
+    match saved {
+        Some(Some(body)) => Ok(Some(body.0)),
+        Some(None) => Err(Refusal::NotFound("Message expired".into()).into()),
+        None => Ok(None),
+    }
+}
+
 /// A successful return means the durable write committed before live delivery.
 /// The caller holds room control, never its state lock, across this operation.
 /// A new private message is refused once its sender has spent the budget that
@@ -401,7 +434,7 @@ pub(crate) async fn persist_message(
     retention_days: i64,
     message: &ChatEntry,
     attachment_ids: &[Uuid],
-) -> Result<ChatEntry, RoomError> {
+) -> Result<MessageWrite, RoomError> {
     let mut tx = pool.begin().await?;
     if let Some(recipient) = message.recipient_id {
         let sender = message.participant_id.as_uuid();
@@ -422,12 +455,36 @@ pub(crate) async fn persist_message(
     )
     .await?;
     tx.commit().await?;
-    if saved.message_id == message.message_id
-        && let Some(recipient) = saved.recipient_id
+    if saved.created
+        && let Some(recipient) = saved.message.recipient_id
     {
         crate::push::enqueue(pool, recipient.as_uuid()).await;
     }
     Ok(saved)
+}
+
+fn replay_message(
+    existing: ChatEntry,
+    attempt: &ChatEntry,
+    attachment_ids: &[Uuid],
+) -> Result<MessageWrite, RoomError> {
+    if existing.removed_at.is_none()
+        && (existing
+            .attachments
+            .iter()
+            .map(|file| &file.id)
+            .ne(attachment_ids)
+            || (existing.edited_at.is_none()
+                && (existing.content != attempt.content
+                    || existing.reply_to.as_ref().map(|reply| reply.message_id)
+                        != attempt.reply_to.as_ref().map(|reply| reply.message_id))))
+    {
+        return Err(Refusal::Conflict("Message ID was already used".into()).into());
+    }
+    Ok(MessageWrite {
+        message: conversation_message(existing, attempt.recipient_id.is_some()),
+        created: false,
+    })
 }
 
 async fn insert_message(
@@ -438,7 +495,7 @@ async fn insert_message(
     retention_days: i64,
     message: &ChatEntry,
     attachment_ids: &[Uuid],
-) -> Result<ChatEntry, RoomError> {
+) -> Result<MessageWrite, RoomError> {
     let sender: Uuid = message.participant_id.as_uuid();
     let recipient = message.recipient_id.map(|id| id.as_uuid());
     let conversation = match (room, recipient) {
@@ -453,25 +510,15 @@ async fn insert_message(
         .execute(&mut *connection)
         .await?;
     let mut message = conversation_message(message.clone(), recipient.is_some());
-    let existing:Option<SqlJson<ChatEntry>>=sqlx::query_scalar("SELECT body FROM chat_messages WHERE conversation=$1 AND sender_session=$2 AND client_message_id=$3")
-        .bind(&conversation).bind(sender_session).bind(&message.client_message_id).fetch_optional(&mut *connection).await?;
-    if let Some(existing) = existing {
-        if existing.0.removed_at.is_none()
-            && (existing
-                .0
-                .attachments
-                .iter()
-                .map(|file| file.id)
-                .collect::<Vec<_>>()
-                != attachment_ids
-                || (existing.0.edited_at.is_none()
-                    && (existing.0.content != message.content
-                        || existing.0.reply_to.as_ref().map(|reply| &reply.message_id)
-                            != message.reply_to.as_ref().map(|reply| &reply.message_id))))
-        {
-            return Err(Refusal::Conflict("Message ID was already used".into()).into());
-        }
-        return Ok(conversation_message(existing.0, recipient.is_some()));
+    if let Some(existing) = saved_attempt(
+        connection,
+        &conversation,
+        sender_session,
+        &message.client_message_id,
+    )
+    .await?
+    {
+        return replay_message(existing, &message, attachment_ids);
     }
     // Only a new private message spends the sender's budget: a retry was
     // answered above with its saved message.
@@ -505,33 +552,39 @@ async fn insert_message(
     // The unique attempt key reconciles retries after an uncertain commit. Never
     // replace the saved body: moderation may already have removed that content.
     let inserted: Option<SqlJson<ChatEntry>> = sqlx::query_scalar(
-        "INSERT INTO chat_messages (id,conversation,room_id,sender_account,recipient_account,sender_session,client_message_id,sent_at,expires_at,body)
+        "INSERT INTO chat_messages (id,conversation,room_id,sender_account,recipient_account,\
+            sender_session,client_message_id,sent_at,expires_at,body)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (conversation,sender_session,client_message_id) DO NOTHING RETURNING body")
-        .bind(id).bind(&conversation).bind(room).bind(sender_authenticated.then_some(sender))
-        .bind(recipient).bind(sender_session).bind(&message.client_message_id).bind(at).bind(expires)
-        .bind(SqlJson(&message)).fetch_optional(&mut *connection).await?;
+         ON CONFLICT (conversation,sender_session,client_message_id) DO NOTHING RETURNING body",
+    )
+    .bind(id)
+    .bind(&conversation)
+    .bind(room)
+    .bind(sender_authenticated.then_some(sender))
+    .bind(recipient)
+    .bind(sender_session)
+    .bind(&message.client_message_id)
+    .bind(at)
+    .bind(expires)
+    .bind(SqlJson(&message))
+    .fetch_optional(&mut *connection)
+    .await?;
     let saved = if let Some(saved) = inserted {
         crate::attachments::bind_durable(connection, attachment_ids, id, room, expires).await?;
         saved.0
     } else {
-        let saved: Option<SqlJson<ChatEntry>> = sqlx::query_scalar(
-            "SELECT body FROM chat_messages WHERE conversation=$1 AND sender_session=$2 AND client_message_id=$3")
-            .bind(&conversation).bind(sender_session).bind(&message.client_message_id)
-            .fetch_optional(&mut *connection).await?;
+        let saved = saved_attempt(
+            connection,
+            &conversation,
+            sender_session,
+            &message.client_message_id,
+        )
+        .await?;
         // The row that refused the insert was deleted before this read: nothing
         // was written, so the send is refused rather than left in doubt.
         let saved = saved
             .ok_or_else(|| Refusal::Unavailable("Message could not be saved; try again".into()))?;
-        if saved.0.removed_at.is_none()
-            && saved.0.edited_at.is_none()
-            && (saved.0.content != message.content
-                || saved.0.reply_to.as_ref().map(|r| &r.message_id)
-                    != message.reply_to.as_ref().map(|r| &r.message_id))
-        {
-            return Err(Refusal::Conflict("Message ID was already used".into()).into());
-        }
-        return Ok(conversation_message(saved.0, recipient.is_some()));
+        return replay_message(saved, &message, attachment_ids);
     };
     if let Some(recipient) = recipient {
         let pairs = if sender < recipient {
@@ -540,15 +593,29 @@ async fn insert_message(
             [(recipient, sender), (sender, recipient)]
         };
         for (user, peer) in pairs {
-            sqlx::query("INSERT INTO chat_inbox (user_id,peer_id,conversation,last_message_id,last_sent_at,expires_at)
+            sqlx::query(
+                "INSERT INTO chat_inbox (user_id,peer_id,conversation,last_message_id,\
+                last_sent_at,expires_at)
                 VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (user_id,peer_id) DO UPDATE SET
-                last_message_id=EXCLUDED.last_message_id,last_sent_at=EXCLUDED.last_sent_at,expires_at=EXCLUDED.expires_at
-                WHERE (chat_inbox.last_sent_at,chat_inbox.last_message_id)<(EXCLUDED.last_sent_at,EXCLUDED.last_message_id)")
-                .bind(user).bind(peer).bind(&conversation).bind(id).bind(at).bind(expires)
-                .execute(&mut *connection).await?;
+                last_message_id=EXCLUDED.last_message_id,last_sent_at=EXCLUDED.last_sent_at,\
+                expires_at=EXCLUDED.expires_at
+                WHERE (chat_inbox.last_sent_at,\
+                chat_inbox.last_message_id)<(EXCLUDED.last_sent_at,EXCLUDED.last_message_id)",
+            )
+            .bind(user)
+            .bind(peer)
+            .bind(&conversation)
+            .bind(id)
+            .bind(at)
+            .bind(expires)
+            .execute(&mut *connection)
+            .await?;
         }
     }
-    Ok(saved)
+    Ok(MessageWrite {
+        message: saved,
+        created: true,
+    })
 }
 
 type MessageRow = (Uuid, DateTime<Utc>, SqlJson<ChatEntry>);
@@ -567,8 +634,14 @@ pub(crate) async fn page(
         .map_err(|message| Refusal::Invalid(message.into()))?;
     let limit = query.limit.unwrap_or(PAGE_LIMIT as u32) as usize;
     let read: Option<(Uuid, DateTime<Utc>)> = if let Some(account) = account {
-        sqlx::query_as("SELECT message_id,sent_at FROM chat_read_cursors WHERE user_id=$1 AND conversation=$2 AND expires_at>now()")
-            .bind(account).bind(conversation).fetch_optional(pool).await?
+        sqlx::query_as(
+            "SELECT message_id,sent_at FROM chat_read_cursors WHERE user_id=$1 \
+            AND conversation=$2 AND expires_at>now()",
+        )
+        .bind(account)
+        .bind(conversation)
+        .fetch_optional(pool)
+        .await?
     } else {
         None
     };
@@ -593,25 +666,49 @@ pub(crate) async fn page(
             .flatten()
     });
     let mut rows: Vec<MessageRow> = if let Some(anchor) = anchor {
-        let at:DateTime<Utc> = sqlx::query_scalar("SELECT sent_at FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now()")
-            .bind(conversation).bind(anchor).fetch_one(pool).await?;
+        let at: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT sent_at FROM chat_messages \
+            WHERE conversation=$1 AND id=$2 AND expires_at>now()",
+        )
+        .bind(conversation)
+        .bind(anchor)
+        .fetch_one(pool)
+        .await?;
         // Two bounded index walks provide context on either side without an OFFSET scan.
-        sqlx::query_as("(SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 AND expires_at>now()
+        sqlx::query_as(
+            "(SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 \
+            AND expires_at>now()
                 AND (sent_at,id)<($2,$3) ORDER BY sent_at DESC,id DESC LIMIT $4)
-            UNION ALL (SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 AND expires_at>now()
-                AND (sent_at,id)>=($2,$3) ORDER BY sent_at,id LIMIT $5)")
-            .bind(conversation).bind(at).bind(anchor).bind((limit/2) as i64).bind((limit-limit/2) as i64)
-            .fetch_all(pool).await?
+            UNION ALL (SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 \
+            AND expires_at>now()
+                AND (sent_at,id)>=($2,$3) ORDER BY sent_at,id LIMIT $5)",
+        )
+        .bind(conversation)
+        .bind(at)
+        .bind(anchor)
+        .bind((limit / 2) as i64)
+        .bind((limit - limit / 2) as i64)
+        .fetch_all(pool)
+        .await?
     } else if let Some(search) = &query.q {
         // Materialize only a bounded recent window; '%' and '_' are literal characters.
-        sqlx::query_as("WITH recent AS MATERIALIZED (
+        sqlx::query_as(
+            "WITH recent AS MATERIALIZED (
             SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 AND expires_at>now()
             ORDER BY sent_at DESC,id DESC LIMIT $6)
-            SELECT id,sent_at,body FROM recent WHERE ($2::timestamptz IS NULL OR (sent_at,id)<($2,$3))
+            SELECT id,sent_at,body FROM recent WHERE ($2::timestamptz IS NULL OR (sent_at,\
+            id)<($2,$3))
               AND body->>'removedAt' IS NULL AND position(lower($4) in lower(body->>'content'))>0
-            ORDER BY sent_at DESC,id DESC LIMIT $5")
-            .bind(conversation).bind(cursor.as_ref().map(|c|c.at)).bind(cursor.as_ref().map(|c|c.id))
-            .bind(search.trim()).bind((limit+1) as i64).bind(SEARCH_WINDOW).fetch_all(pool).await?
+            ORDER BY sent_at DESC,id DESC LIMIT $5",
+        )
+        .bind(conversation)
+        .bind(cursor.as_ref().map(|c| c.at))
+        .bind(cursor.as_ref().map(|c| c.id))
+        .bind(search.trim())
+        .bind((limit + 1) as i64)
+        .bind(SEARCH_WINDOW)
+        .fetch_all(pool)
+        .await?
     } else if query.after.is_some() {
         sqlx::query_as(
             "SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 AND expires_at>now()
@@ -624,10 +721,18 @@ pub(crate) async fn page(
         .fetch_all(pool)
         .await?
     } else {
-        sqlx::query_as("SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 AND expires_at>now()
-            AND ($2::timestamptz IS NULL OR (sent_at,id)<($2,$3)) ORDER BY sent_at DESC,id DESC LIMIT $4")
-            .bind(conversation).bind(cursor.as_ref().map(|c|c.at)).bind(cursor.as_ref().map(|c|c.id))
-            .bind((limit+1) as i64).fetch_all(pool).await?
+        sqlx::query_as(
+            "SELECT id,sent_at,body FROM chat_messages WHERE conversation=$1 \
+            AND expires_at>now()
+            AND ($2::timestamptz IS NULL OR (sent_at,id)<($2,$3)) ORDER BY sent_at DESC,id DESC \
+            LIMIT $4",
+        )
+        .bind(conversation)
+        .bind(cursor.as_ref().map(|c| c.at))
+        .bind(cursor.as_ref().map(|c| c.id))
+        .bind((limit + 1) as i64)
+        .fetch_all(pool)
+        .await?
     };
     let more = rows.len() > limit;
     rows.truncate(limit);
@@ -641,10 +746,20 @@ pub(crate) async fn page(
     } else if let (Some((first, first_at, _)), Some((last, last_at, _))) =
         (rows.first(), rows.last())
     {
-        let (older,newer):(bool,bool)=sqlx::query_as("SELECT
-            EXISTS(SELECT 1 FROM chat_messages WHERE conversation=$1 AND expires_at>now() AND (sent_at,id)<($2,$3)),
-            EXISTS(SELECT 1 FROM chat_messages WHERE conversation=$1 AND expires_at>now() AND (sent_at,id)>($4,$5))")
-            .bind(conversation).bind(first_at).bind(first).bind(last_at).bind(last).fetch_one(pool).await?;
+        let (older, newer): (bool, bool) = sqlx::query_as(
+            "SELECT
+            EXISTS(SELECT 1 FROM chat_messages WHERE conversation=$1 AND expires_at>now() \
+            AND (sent_at,id)<($2,$3)),
+            EXISTS(SELECT 1 FROM chat_messages WHERE conversation=$1 AND expires_at>now() \
+            AND (sent_at,id)>($4,$5))",
+        )
+        .bind(conversation)
+        .bind(first_at)
+        .bind(first)
+        .bind(last_at)
+        .bind(last)
+        .fetch_one(pool)
+        .await?;
         (
             older.then(|| encode_cursor(*first_at, *first)),
             newer.then(|| encode_cursor(*last_at, *last)),
@@ -679,9 +794,15 @@ pub(crate) async fn mark_read(
          ON CONFLICT (user_id,conversation) DO UPDATE SET
            message_id=EXCLUDED.message_id,sent_at=EXCLUDED.sent_at,
            expires_at=GREATEST(chat_read_cursors.expires_at,EXCLUDED.expires_at)
-         WHERE (chat_read_cursors.sent_at,chat_read_cursors.message_id)<(EXCLUDED.sent_at,EXCLUDED.message_id)
-         RETURNING message_id")
-        .bind(account).bind(conversation).bind(message).fetch_optional(&mut *transaction).await?;
+         WHERE (chat_read_cursors.sent_at,chat_read_cursors.message_id)<(EXCLUDED.sent_at,\
+         EXCLUDED.message_id)
+         RETURNING message_id",
+    )
+    .bind(account)
+    .bind(conversation)
+    .bind(message)
+    .fetch_optional(&mut *transaction)
+    .await?;
     // A rejected ON CONFLICT update still locks the existing cursor. Keep that
     // lock through this fresh read and COMMIT so concurrent devices receive the
     // authoritative cursor without reporting an unchanged row as a new event.
@@ -703,7 +824,8 @@ pub(crate) async fn mark_read(
             // original lifetime maximum without calling it a cursor advance.
             if requested_expiry > cursor_expiry {
                 sqlx::query(
-                    "UPDATE chat_read_cursors SET expires_at=$3 WHERE user_id=$1 AND conversation=$2",
+                    "UPDATE chat_read_cursors SET expires_at=$3 WHERE user_id=$1 \
+                        AND conversation=$2",
                 )
                 .bind(account)
                 .bind(conversation)
@@ -727,8 +849,14 @@ pub(crate) async fn save_reactions(
     reactions: &[crate::signaling::protocol::ChatReaction],
 ) -> Result<(), RoomError> {
     let id: Uuid = id.as_uuid();
-    sqlx::query("UPDATE chat_messages SET body=jsonb_set(body,'{reactions}',$2) WHERE id=$1 AND expires_at>now() AND body->>'removedAt' IS NULL")
-        .bind(id).bind(SqlJson(reactions)).execute(pool).await?;
+    sqlx::query(
+        "UPDATE chat_messages SET body=jsonb_set(body,'{reactions}',$2) WHERE id=$1 \
+        AND expires_at>now() AND body->>'removedAt' IS NULL",
+    )
+    .bind(id)
+    .bind(SqlJson(reactions))
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -778,9 +906,14 @@ pub(crate) async fn lookup_public(
     id: &MessageId,
 ) -> Result<Option<(ChatEntry, bool)>, RoomError> {
     let id: Uuid = id.as_uuid();
-    let row: Option<(SqlJson<ChatEntry>,bool)> = sqlx::query_as(
-        "SELECT body,sender_account IS NOT NULL FROM chat_messages WHERE room_id=$1 AND id=$2 AND expires_at>now()")
-        .bind(room).bind(id).fetch_optional(pool).await?;
+    let row: Option<(SqlJson<ChatEntry>, bool)> = sqlx::query_as(
+        "SELECT body,sender_account IS NOT NULL FROM chat_messages WHERE room_id=$1 AND id=$2 \
+            AND expires_at>now()",
+    )
+    .bind(room)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
     Ok(row.map(|(message, authenticated)| (message.0, authenticated)))
 }
 
@@ -796,19 +929,32 @@ pub(crate) async fn remove_public(
         .bind(public_conversation(room))
         .execute(&mut *connection)
         .await?;
-    let row: Option<(SqlJson<ChatEntry>,bool)> = sqlx::query_as(
-        "UPDATE chat_messages SET body=(body-'replyTo'-'attachments') || jsonb_build_object('content','','reactions','[]'::jsonb,'removedAt',COALESCE(body->>'removedAt',$3))
-         WHERE room_id=$1 AND id=$2 AND expires_at>now() RETURNING body,sender_account IS NOT NULL")
-        .bind(room).bind(id).bind(removed_at.to_rfc3339()).fetch_optional(&mut *connection).await?;
+    let row: Option<(SqlJson<ChatEntry>, bool)> = sqlx::query_as(
+        "UPDATE chat_messages SET body=(body-'replyTo'-'attachments') || \
+            jsonb_build_object('content','','reactions','[]'::jsonb,'removedAt',\
+            COALESCE(body->>'removedAt',$3))
+         WHERE room_id=$1 AND id=$2 AND expires_at>now() RETURNING body,sender_account IS NOT NULL",
+    )
+    .bind(room)
+    .bind(id)
+    .bind(removed_at.to_rfc3339())
+    .fetch_optional(&mut *connection)
+    .await?;
     sqlx::query("DELETE FROM attachments WHERE message_id=$1 AND room_id=$2")
         .bind(id)
         .bind(room)
         .execute(&mut *connection)
         .await?;
     {
-        sqlx::query("UPDATE chat_messages SET body=jsonb_set(body,'{replyTo,excerpt}','\"Message removed\"'::jsonb)
-            WHERE room_id=$1 AND body->'replyTo'->>'messageId'=$2")
-            .bind(room).bind(id.to_string()).execute(&mut *connection).await?;
+        sqlx::query(
+            "UPDATE chat_messages SET body=jsonb_set(body,'{replyTo,excerpt}',\
+            '\"Message removed\"'::jsonb)
+            WHERE room_id=$1 AND body->'replyTo'->>'messageId'=$2",
+        )
+        .bind(room)
+        .bind(id.to_string())
+        .execute(&mut *connection)
+        .await?;
     }
     sqlx::query("DELETE FROM chat_pins WHERE room_id=$1 AND message_id=$2")
         .bind(room)
@@ -1007,8 +1153,13 @@ pub(crate) async fn private_message(
     message: Uuid,
 ) -> Result<Option<ChatEntry>, RoomError> {
     let saved: Option<SqlJson<ChatEntry>> = sqlx::query_scalar(
-        "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now() AND body->>'removedAt' IS NULL",
-    ).bind(private_conversation(own, peer)).bind(message).fetch_optional(pool).await?;
+        "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now() \
+            AND body->>'removedAt' IS NULL",
+    )
+    .bind(private_conversation(own, peer))
+    .bind(message)
+    .fetch_optional(pool)
+    .await?;
     Ok(saved.map(|saved| conversation_message(saved.0, true)))
 }
 
@@ -1024,8 +1175,13 @@ async fn set_private_reaction_in_transaction(
         .execute(&mut *connection)
         .await?;
     let saved: SqlJson<ChatEntry> = sqlx::query_scalar(
-        "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now() AND body->>'removedAt' IS NULL FOR UPDATE",
-    ).bind(conversation).bind(message).fetch_one(&mut *connection).await?;
+        "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now() \
+            AND body->>'removedAt' IS NULL FOR UPDATE",
+    )
+    .bind(conversation)
+    .bind(message)
+    .fetch_one(&mut *connection)
+    .await?;
     let mut message = conversation_message(saved.0, true);
     message.reactions =
         super::social::set_reaction(&message.reactions, actor, &request.emoji, request.present)
@@ -1128,11 +1284,22 @@ pub(crate) async fn set_pin(
         .bind(room)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM chat_pins WHERE room_id=$1 AND message_id IN (SELECT id FROM chat_messages WHERE expires_at<=now() OR body->>'removedAt' IS NOT NULL)")
-        .bind(room).execute(&mut *tx).await?;
+    sqlx::query(
+        "DELETE FROM chat_pins WHERE room_id=$1 AND message_id IN (SELECT id \
+        FROM chat_messages WHERE expires_at<=now() OR body->>'removedAt' IS NOT NULL)",
+    )
+    .bind(room)
+    .execute(&mut *tx)
+    .await?;
     if pinned {
-        let available:bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM chat_messages WHERE room_id=$1 AND id=$2 AND expires_at>now() AND body->>'removedAt' IS NULL)")
-            .bind(room).bind(message).fetch_one(&mut *tx).await?;
+        let available: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM chat_messages \
+            WHERE room_id=$1 AND id=$2 AND expires_at>now() AND body->>'removedAt' IS NULL)",
+        )
+        .bind(room)
+        .bind(message)
+        .fetch_one(&mut *tx)
+        .await?;
         if !available {
             // The message was removed, expired or never sent: nothing is
             // written, so this refuses rather than leaving the commit in doubt,
@@ -1147,8 +1314,14 @@ pub(crate) async fn set_pin(
         .fetch_one(&mut *tx)
         .await?;
         if !existing {
-            let slot:Option<i64> = sqlx::query_scalar("SELECT s FROM generate_series(1::bigint,3::bigint) s WHERE NOT EXISTS(SELECT 1 FROM chat_pins WHERE room_id=$1 AND slot=s) ORDER BY s LIMIT 1")
-                .bind(room).fetch_optional(&mut *tx).await?;
+            let slot: Option<i64> = sqlx::query_scalar(
+                "SELECT s FROM generate_series(1::bigint,\
+                3::bigint) s WHERE NOT EXISTS(SELECT 1 FROM chat_pins WHERE room_id=$1 \
+                AND slot=s) ORDER BY s LIMIT 1",
+            )
+            .bind(room)
+            .fetch_optional(&mut *tx)
+            .await?;
             let slot = slot.ok_or_else(|| {
                 Refusal::Conflict(
                     "Unpin a message before pinning another; rooms keep up to three".into(),
@@ -1189,14 +1362,31 @@ pub(crate) async fn set_retention(pool: &PgPool, room: &str, days: i64) -> Resul
     if updated.rows_affected() != 1 {
         return Err(sqlx::Error::RowNotFound.into());
     }
-    sqlx::query("DELETE FROM chat_messages WHERE room_id=$1 AND ($2=0 OR sent_at<=now()-make_interval(days=>$2::integer))")
-        .bind(room).bind(days).execute(&mut *tx).await?;
+    sqlx::query(
+        "DELETE FROM chat_messages WHERE room_id=$1 \
+        AND ($2=0 OR sent_at<=now()-make_interval(days=>$2::integer))",
+    )
+    .bind(room)
+    .bind(days)
+    .execute(&mut *tx)
+    .await?;
     // Extending retention affects future messages only. Never extend a promise
     // already made when a message was saved under a shorter retention period.
-    sqlx::query("UPDATE chat_messages SET expires_at=LEAST(expires_at,sent_at+make_interval(days=>$2::integer)) WHERE room_id=$1")
-        .bind(room).bind(days).execute(&mut *tx).await?;
-    sqlx::query("UPDATE attachments a SET expires_at=LEAST(a.expires_at,m.expires_at) FROM chat_messages m WHERE a.message_id=m.id AND m.room_id=$1")
-        .bind(room).execute(&mut *tx).await?;
+    sqlx::query(
+        "UPDATE chat_messages SET expires_at=LEAST(expires_at,\
+        sent_at+make_interval(days=>$2::integer)) WHERE room_id=$1",
+    )
+    .bind(room)
+    .bind(days)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE attachments a SET expires_at=LEAST(a.expires_at,m.expires_at) \
+        FROM chat_messages m WHERE a.message_id=m.id AND m.room_id=$1",
+    )
+    .bind(room)
+    .execute(&mut *tx)
+    .await?;
     if days == 0 {
         sqlx::query("DELETE FROM chat_read_cursors WHERE conversation=$1")
             .bind(public_conversation(room))
@@ -1218,17 +1408,27 @@ pub(crate) async fn inbox(
     let cursor = decode_cursor(query.before.as_deref()).map_err(AuthError::InvalidInput)?;
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
     type Row = (Uuid, String, Uuid, DateTime<Utc>, SqlJson<ChatEntry>, i64);
-    let mut rows:Vec<Row>=sqlx::query_as("SELECT i.peer_id,u.display_name,i.last_message_id,i.last_sent_at,m.body,
+    let mut rows: Vec<Row> = sqlx::query_as(
+        "SELECT i.peer_id,u.display_name,i.last_message_id,\
+        i.last_sent_at,m.body,
         (SELECT count(*) FROM (SELECT 1 FROM chat_messages incoming
           LEFT JOIN chat_read_cursors r ON r.user_id=$1 AND r.conversation=i.conversation
-          WHERE incoming.conversation=i.conversation AND incoming.recipient_account=$1 AND incoming.expires_at>now()
-            AND (r.message_id IS NULL OR r.expires_at<=now() OR (incoming.sent_at,incoming.id)>(r.sent_at,r.message_id)) LIMIT 1000) unread)
-        FROM chat_inbox i JOIN users u ON u.id=i.peer_id JOIN chat_messages m ON m.id=i.last_message_id
+          WHERE incoming.conversation=i.conversation AND incoming.recipient_account=$1 \
+          AND incoming.expires_at>now()
+            AND (r.message_id IS NULL OR r.expires_at<=now() OR (incoming.sent_at,\
+            incoming.id)>(r.sent_at,r.message_id)) LIMIT 1000) unread)
+        FROM chat_inbox i JOIN users u ON u.id=i.peer_id JOIN chat_messages m ON \
+        m.id=i.last_message_id
         WHERE i.user_id=$1 AND i.expires_at>now() AND m.expires_at>now()
           AND ($2::timestamptz IS NULL OR (i.last_sent_at,i.last_message_id)<($2,$3))
-        ORDER BY i.last_sent_at DESC,i.last_message_id DESC LIMIT 51")
-        .bind(own).bind(cursor.as_ref().map(|c|c.at)).bind(cursor.as_ref().map(|c|c.id))
-        .fetch_all(pool).await.map_err(routes::database_error)?;
+        ORDER BY i.last_sent_at DESC,i.last_message_id DESC LIMIT 51",
+    )
+    .bind(own)
+    .bind(cursor.as_ref().map(|c| c.at))
+    .bind(cursor.as_ref().map(|c| c.id))
+    .fetch_all(pool)
+    .await
+    .map_err(routes::database_error)?;
     let more = rows.len() > PAGE_LIMIT;
     rows.truncate(PAGE_LIMIT);
     let next_cursor = if more {
@@ -1271,11 +1471,18 @@ pub(crate) async fn unread_summary(
     let principal = account::authenticated_principal(&server, &headers).await?;
     let own: Uuid = principal.user.as_uuid();
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
-    let unread_count:i64 = sqlx::query_scalar("SELECT count(*) FROM (
-        SELECT 1 FROM chat_messages m LEFT JOIN chat_read_cursors r ON r.user_id=$1 AND r.conversation=m.conversation
+    let unread_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM (
+        SELECT 1 FROM chat_messages m LEFT JOIN chat_read_cursors r ON r.user_id=$1 \
+        AND r.conversation=m.conversation
         WHERE m.recipient_account=$1 AND m.expires_at>now() AND m.body->>'removedAt' IS NULL
-          AND (r.message_id IS NULL OR r.expires_at<=now() OR (m.sent_at,m.id)>(r.sent_at,r.message_id)) LIMIT 1000) unread")
-        .bind(own).fetch_one(pool).await.map_err(routes::database_error)?;
+          AND (r.message_id IS NULL OR r.expires_at<=now() OR (m.sent_at,m.id)>(r.sent_at,\
+          r.message_id)) LIMIT 1000) unread",
+    )
+    .bind(own)
+    .fetch_one(pool)
+    .await
+    .map_err(routes::database_error)?;
     Ok((
         routes::no_store_headers(),
         Json(UnreadSummary { unread_count }),
@@ -1377,8 +1584,14 @@ async fn private_relationship(
     own: Uuid,
     peer: Uuid,
 ) -> Result<bool, RoomError> {
-    let conversation: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM chat_inbox WHERE user_id=$1 AND peer_id=$2 AND expires_at>now())")
-        .bind(own).bind(peer).fetch_one(&mut *connection).await?;
+    let conversation: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM chat_inbox \
+        WHERE user_id=$1 AND peer_id=$2 AND expires_at>now())",
+    )
+    .bind(own)
+    .bind(peer)
+    .fetch_one(&mut *connection)
+    .await?;
     Ok(conversation || crate::auth::discovery::accepted_contact(connection, own, peer).await?)
 }
 
@@ -1388,8 +1601,15 @@ async fn validate_private_session(
     own: Uuid,
 ) -> Result<(), AuthError> {
     principal.ensure_unexpired()?;
-    let current: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp() FOR SHARE)")
-        .bind(principal.sid).bind(own).fetch_one(connection).await.map_err(routes::database_error)?;
+    let current: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sessions WHERE id=$1 \
+        AND user_id=$2 AND expires_at>clock_timestamp() FOR SHARE)",
+    )
+    .bind(principal.sid)
+    .bind(own)
+    .fetch_one(connection)
+    .await
+    .map_err(routes::database_error)?;
     if !current {
         return Err(AuthError::InvalidToken);
     }
@@ -1457,14 +1677,19 @@ pub(super) async fn save_private_message(
         ));
     }
     write.lock_conversation().await?;
-    let existing:Option<SqlJson<ChatEntry>>=sqlx::query_scalar("SELECT body FROM chat_messages WHERE conversation=$1 AND sender_session=$2 AND client_message_id=$3 AND expires_at>now()")
-        .bind(&write.conversation).bind(own).bind(&request.client_message_id).fetch_optional(&mut *write.tx).await.map_err(routes::database_error)?;
-    if let Some(existing) = existing {
-        if (existing.0.edited_at.is_none() && existing.0.content != request.content)
-            || existing.0.reply_to.as_ref().map(|reply| reply.message_id)
+    if let Some(existing) = saved_attempt(
+        &mut write.tx,
+        &write.conversation,
+        own,
+        &request.client_message_id,
+    )
+    .await
+    .map_err(route_error)?
+    {
+        if (existing.edited_at.is_none() && existing.content != request.content)
+            || existing.reply_to.as_ref().map(|reply| reply.message_id)
                 != request.reply_to.map(MessageId::from)
             || existing
-                .0
                 .attachments
                 .iter()
                 .map(|file| file.id)
@@ -1473,15 +1698,22 @@ pub(super) async fn save_private_message(
         {
             return Err(AuthError::InvalidInput("Message ID was already used"));
         }
-        return Ok((conversation_message(existing.0, true), false));
+        principal.ensure_unexpired()?;
+        return Ok((conversation_message(existing, true), false));
     }
     if !write.allowed() {
         return Err(AuthError::InvalidInput("Private message unavailable"));
     }
     let reply_to = if let Some(id) = request.reply_to {
         let original: SqlJson<ChatEntry> = sqlx::query_scalar(
-            "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 AND expires_at>now() AND body->>'removedAt' IS NULL",
-        ).bind(&write.conversation).bind(id).fetch_one(&mut *write.tx).await.map_err(edit_error)?;
+            "SELECT body FROM chat_messages WHERE conversation=$1 AND id=$2 \
+                AND expires_at>now() AND body->>'removedAt' IS NULL",
+        )
+        .bind(&write.conversation)
+        .bind(id)
+        .fetch_one(&mut *write.tx)
+        .await
+        .map_err(edit_error)?;
         Some(crate::signaling::protocol::ChatReplyRef {
             message_id: MessageId::from(id),
             participant_id: original.0.participant_id,
@@ -1530,7 +1762,7 @@ pub(super) async fn save_private_message(
         error => route_error(error),
     })?;
     write.commit(principal).await?;
-    Ok((saved, true))
+    Ok((saved.message, saved.created))
 }
 
 impl super::RoomManager {
@@ -1617,32 +1849,65 @@ impl super::RoomManager {
     }
 }
 
-/// Physically erase expired data in bounded batches; read predicates already
-/// make expiry exact even while a large cleanup backlog remains.
-pub(crate) fn spawn_retention(pool: PgPool) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            interval.tick().await;
-            let result=tokio::time::timeout(std::time::Duration::from_secs(15), async {
-                for _ in 0..16 {
-                    let attachments=crate::attachments::cleanup(&pool).await?;
-                    let messages = sqlx::query("DELETE FROM chat_messages WHERE id IN (SELECT id FROM chat_messages WHERE expires_at<=now() ORDER BY expires_at LIMIT $1)")
-                        .bind(CLEANUP_BATCH).execute(&pool).await?.rows_affected();
-                    let inbox = sqlx::query("DELETE FROM chat_inbox WHERE (user_id,peer_id) IN (SELECT user_id,peer_id FROM chat_inbox WHERE expires_at<=now() ORDER BY expires_at LIMIT $1)")
-                        .bind(CLEANUP_BATCH).execute(&pool).await?.rows_affected();
-                    let cursors = sqlx::query("DELETE FROM chat_read_cursors WHERE (user_id,conversation) IN (SELECT user_id,conversation FROM chat_read_cursors WHERE expires_at<=now() ORDER BY expires_at LIMIT $1)")
-                        .bind(CLEANUP_BATCH).execute(&pool).await?.rows_affected();
-                    if attachments < CLEANUP_BATCH as u64 && messages < CLEANUP_BATCH as u64 && inbox < CLEANUP_BATCH as u64 && cursors < CLEANUP_BATCH as u64 { break; }
-                }
-                Ok::<_,RoomError>(())
-            }).await;
-            if !matches!(result, Ok(Ok(()))) {
-                tracing::warn!("Chat history cleanup incomplete; the next sweep retries");
-            }
+/// Erase one bounded batch per table. Row locks protect renewed expiry
+/// promises and let concurrent sweepers make progress on different rows.
+async fn cleanup_batch(pool: &PgPool) -> Result<bool, RoomError> {
+    let attachments = crate::attachments::cleanup(pool).await?;
+    let messages = sqlx::query(
+        "DELETE FROM chat_messages WHERE expires_at <= now() AND id IN (
+           SELECT id FROM chat_messages WHERE expires_at <= now()
+           ORDER BY expires_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(CLEANUP_BATCH)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    let inbox = sqlx::query(
+        "DELETE FROM chat_inbox WHERE expires_at <= now() AND (user_id, peer_id) IN (
+           SELECT user_id, peer_id FROM chat_inbox WHERE expires_at <= now()
+           ORDER BY expires_at, user_id, peer_id LIMIT $1 FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(CLEANUP_BATCH)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    let cursors = sqlx::query(
+        "DELETE FROM chat_read_cursors WHERE expires_at <= now() AND (user_id, conversation) IN (
+           SELECT user_id, conversation FROM chat_read_cursors WHERE expires_at <= now()
+           ORDER BY expires_at, user_id, conversation LIMIT $1 FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(CLEANUP_BATCH)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok([attachments, messages, inbox, cursors].contains(&(CLEANUP_BATCH as u64)))
+}
+
+/// Erase expired data. Reads enforce expiry while the sweep catches up.
+pub(crate) async fn retain_history(pool: PgPool, drain: crate::shutdown::DrainSignal) {
+    let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            biased;
+            () = drain.wait() => return,
+            _ = interval.tick() => {}
         }
-    })
+        let sweep = async {
+            for _ in 0..16 {
+                if drain.is_draining() || !cleanup_batch(&pool).await? {
+                    break;
+                }
+            }
+            Ok::<_, RoomError>(())
+        };
+        if !matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(15), sweep).await,
+            Ok(Ok(()))
+        ) {
+            tracing::warn!("Chat history cleanup incomplete; the next sweep retries");
+        }
+    }
 }
 
 #[cfg(test)]

@@ -90,3 +90,25 @@ for (const status of [400, 403, 409, 429, 408, 500, 503]) {
     assert.equal(f.timers.size, 0);
   });
 }
+
+test('a mutation deadline follows elapsed time across wall clock adjustments', async () => {
+  let wall = 1_000;
+  let elapsed = 1_000;
+  let afterFetch = () => {
+    wall += 16_000;
+  };
+  const f = await timedFixture({
+    Date: { now: () => wall },
+    performance: { now: () => elapsed },
+    fetch: async () => {
+      afterFetch();
+      return { ok: true, status: 204 };
+    },
+  });
+  await f.ui.api.deleteRoom('owned', 'token');
+  afterFetch = () => {
+    wall -= 30_000;
+    elapsed += 15_000;
+  };
+  await assert.rejects(f.ui.api.deleteRoom('owned', 'token'), f.ui.ApiOutcomeUnknownError);
+});

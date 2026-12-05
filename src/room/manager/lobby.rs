@@ -5,11 +5,6 @@ use super::super::*;
 use crate::limits::Budget;
 
 impl RoomManager {
-    /// Admit a participant from the lobby into the room.
-    ///
-    /// Moves the target from `room.lobby` to `room.participants`, sends
-    /// `LobbyAdmitted` + `RoomJoined` to the admitted participant via their
-    /// stored sender, and broadcasts `ParticipantJoined` to existing participants.
     /// Refuses one more participant once the room's own limit or the
     /// deployment's ceiling is reached. Joins and lobby admissions share it,
     /// so a participant queued while the room had space cannot be admitted
@@ -53,6 +48,11 @@ impl RoomManager {
         }
     }
 
+    /// Admit a participant from the lobby into the room.
+    ///
+    /// Moves the target from `room.lobby` to `room.participants`, sends
+    /// `LobbyAdmitted` + `RoomJoined` to the admitted participant via their
+    /// stored sender, and broadcasts `ParticipantJoined` to existing participants.
     pub(crate) async fn admit_from_lobby(
         &self,
         room_id: &RoomId,
@@ -147,24 +147,7 @@ impl RoomManager {
         let participants: Vec<ParticipantInfo> = room
             .participants
             .values()
-            .map(|p| ParticipantInfo {
-                id: p.id,
-                name: p.name.clone(),
-                producers: p
-                    .producers
-                    .iter()
-                    .map(
-                        |(id, ProducerRecord { kind, source, .. })| ProducerMetadata {
-                            id: *id,
-                            kind: *kind,
-                            source: source.clone(),
-                        },
-                    )
-                    .collect(),
-                role: p.role,
-                authenticated: p.authenticated,
-                chat_style: p.chat_style.clone(),
-            })
+            .map(ParticipantInfo::from)
             .collect();
 
         let (admitted_role, admitted_punitive) = lobby_admission_state(&room, &entry);

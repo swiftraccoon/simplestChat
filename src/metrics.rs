@@ -367,7 +367,9 @@ impl ServerMetrics {
         i.telemetry.render(&mut out);
         let _ = writeln!(
             out,
-            "# HELP simplestchat_memberships_total Established or restored room memberships by path, not successful browser media setup\n# TYPE simplestchat_memberships_total counter"
+            "# HELP simplestchat_memberships_total Established or restored room memberships by \
+                path, not successful browser media setup\n# TYPE simplestchat_memberships_total \
+                counter"
         );
         for (path, counter) in [
             ("direct_join", &i.joins_total),
@@ -382,7 +384,8 @@ impl ServerMetrics {
         }
         let _ = writeln!(
             out,
-            "# HELP simplestchat_media_worker_recoveries_total Attempted worker replacements by result\n# TYPE simplestchat_media_worker_recoveries_total counter"
+            "# HELP simplestchat_media_worker_recoveries_total Attempted worker replacements by \
+                result\n# TYPE simplestchat_media_worker_recoveries_total counter"
         );
         for (index, outcome) in ["failed", "ok"].iter().enumerate() {
             let _ = writeln!(
@@ -414,7 +417,8 @@ impl ServerMetrics {
         render_counter(
             &mut out,
             "simplestchat_messages_sent_total",
-            "Completed application text-frame writes including shutdown notices, not peer acknowledgements",
+            "Completed application text-frame writes including shutdown notices, not peer \
+                acknowledgements",
             i.messages_sent_total.load(Relaxed),
         );
         render_counter(
@@ -444,7 +448,8 @@ impl ServerMetrics {
         render_counter(
             &mut out,
             "simplestchat_api_requests_rejected_total",
-            "HTTP API requests answered 429 or 503 by rate limits, concurrency caps, the password lane or a busy service",
+            "HTTP API requests answered 429 or 503 by rate limits, concurrency caps, the \
+                password lane or a busy service",
             i.api_requests_rejected_total.load(Relaxed),
         );
         render_counter(
@@ -468,13 +473,15 @@ impl ServerMetrics {
         render_counter(
             &mut out,
             "simplestchat_joins_total",
-            "Direct JoinRoom admissions completed by the dispatcher, excluding lobby admission and reconnect",
+            "Direct JoinRoom admissions completed by the dispatcher, excluding lobby admission \
+                and reconnect",
             i.joins_total.load(Relaxed),
         );
         render_counter(
             &mut out,
             "simplestchat_leaves_total",
-            "Explicit room-leave operations completed by the dispatcher, excluding implicit or forced departures",
+            "Explicit room-leave operations completed by the dispatcher, excluding implicit or \
+                forced departures",
             i.leaves_total.load(Relaxed),
         );
         render_counter(
@@ -518,7 +525,8 @@ impl ServerMetrics {
         render_optional_gauge(
             &mut out,
             "simplestchat_participants_active",
-            "Room memberships including disconnected grace sessions but excluding lobbies, omitted on incomplete snapshot",
+            "Room memberships including disconnected grace sessions but excluding lobbies, \
+                omitted on incomplete snapshot",
             participants_active,
         );
         render_gauge(
@@ -531,7 +539,8 @@ impl ServerMetrics {
         // Histogram
         i.message_handling.render(
             "simplestchat_message_handling_seconds",
-            "Dispatched signaling operation elapsed time including waits, excluding parsing, early rejections and reconnect",
+            "Dispatched signaling operation elapsed time including waits, excluding parsing, \
+                early rejections and reconnect",
             &mut out,
         );
 
@@ -544,14 +553,16 @@ impl ServerMetrics {
         render_counter(
             &mut out,
             "simplestchat_consumer_layer_requests_total",
-            "Worker requests that changed a consumer's preferred layers (viewer ceiling and bandwidth tier merged server-side)",
+            "Worker requests that changed a consumer's preferred layers (viewer ceiling and \
+                bandwidth tier merged server-side)",
             i.consumer_layer_requests_total.load(Relaxed),
         );
         if let Some(saturation) = i.saturation.read().as_ref() {
             render_gauge(
                 &mut out,
                 "simplestchat_cpu_saturated",
-                "Whether the process is CPU saturated by cgroup throttling or pressure; readiness fails and fresh joins are refused while set",
+                "Whether the process is CPU saturated by cgroup throttling or pressure; \
+                    readiness fails and fresh joins are refused while set",
                 u64::from(saturation.saturated),
             );
             render_gauge(
@@ -581,7 +592,8 @@ impl ServerMetrics {
             render_gauge(
                 &mut out,
                 "simplestchat_memory_saturated",
-                "Whether memory in use has reached the configured share of the cgroup limit; readiness fails and fresh joins are refused while set",
+                "Whether memory in use has reached the configured share of the cgroup limit; \
+                    readiness fails and fresh joins are refused while set",
                 u64::from(saturation.memory_saturated),
             );
             render_gauge(
@@ -644,7 +656,8 @@ fn render_worker_cpu(out: &mut String, workers: &[WorkerCpuSnapshot]) {
     }
     let _ = writeln!(
         out,
-        "# HELP simplestchat_media_worker_cpu Share of one core each media worker thread used over the saturation window (Linux, from schedstat)"
+        "# HELP simplestchat_media_worker_cpu Share of one core each media worker thread used \
+            over the saturation window (Linux, from schedstat)"
     );
     let _ = writeln!(out, "# TYPE simplestchat_media_worker_cpu gauge");
     for worker in workers {
@@ -658,7 +671,8 @@ fn render_worker_cpu(out: &mut String, workers: &[WorkerCpuSnapshot]) {
     }
     let _ = writeln!(
         out,
-        "# HELP simplestchat_media_worker_saturated Whether the worker is CPU saturated; its rooms refuse fresh joins and new rooms are placed elsewhere"
+        "# HELP simplestchat_media_worker_saturated Whether the worker is CPU saturated; its \
+            rooms refuse fresh joins and new rooms are placed elsewhere"
     );
     let _ = writeln!(out, "# TYPE simplestchat_media_worker_saturated gauge");
     for worker in workers {
@@ -687,7 +701,8 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
         ),
         (
             "transports_available",
-            "Open receive transports found in inspected participants; incomplete when participant coverage is partial",
+            "Open receive transports found in inspected participants; incomplete when \
+                participant coverage is partial",
             quality.transports_available,
         ),
         (
@@ -702,7 +717,8 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
         ),
         (
             "sample_complete",
-            "One only when all participants and all discovered receive transports were successfully inspected",
+            "One only when all participants and all discovered receive transports were \
+                successfully inspected",
             u64::from(
                 quality.participants_available == quality.participants_sampled
                     && quality.transports_sampled == quality.transports_available
@@ -719,7 +735,9 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
     }
     let _ = writeln!(
         out,
-        "# HELP simplestchat_quality_sample_duration_seconds Wall time spent collecting the last sample\n# TYPE simplestchat_quality_sample_duration_seconds gauge\nsimplestchat_quality_sample_duration_seconds {}",
+        "# HELP simplestchat_quality_sample_duration_seconds Wall time spent collecting the \
+            last sample\n# TYPE simplestchat_quality_sample_duration_seconds gauge\n\
+            simplestchat_quality_sample_duration_seconds {}",
         quality.duration.as_secs_f64()
     );
     if let Some(timestamp) = quality
@@ -728,14 +746,19 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
     {
         let _ = writeln!(
             out,
-            "# HELP simplestchat_quality_sample_timestamp_seconds Unix time when the latest complete or partial sample finished\n# TYPE simplestchat_quality_sample_timestamp_seconds gauge\nsimplestchat_quality_sample_timestamp_seconds {}",
+            "# HELP simplestchat_quality_sample_timestamp_seconds Unix time when the latest \
+                complete or partial sample finished\n\
+                # TYPE simplestchat_quality_sample_timestamp_seconds gauge\n\
+                simplestchat_quality_sample_timestamp_seconds {}",
             timestamp.as_secs_f64()
         );
     }
     if let Some(at) = quality.completed_at {
         let _ = writeln!(
             out,
-            "# HELP simplestchat_quality_sample_age_seconds Seconds since the latest completed or partial sample was published\n# TYPE simplestchat_quality_sample_age_seconds gauge\nsimplestchat_quality_sample_age_seconds {}",
+            "# HELP simplestchat_quality_sample_age_seconds Seconds since the latest completed \
+                or partial sample was published\n# TYPE simplestchat_quality_sample_age_seconds \
+                gauge\nsimplestchat_quality_sample_age_seconds {}",
             at.elapsed().as_secs_f64()
         );
     }
@@ -763,7 +786,9 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
     );
     let _ = writeln!(
         out,
-        "# HELP simplestchat_quality_video_consumers_by_spatial_layer Video consumers in each current spatial layer; none includes paused or unknown layers\n# TYPE simplestchat_quality_video_consumers_by_spatial_layer gauge"
+        "# HELP simplestchat_quality_video_consumers_by_spatial_layer Video consumers in each \
+            current spatial layer; none includes paused or unknown layers\n\
+            # TYPE simplestchat_quality_video_consumers_by_spatial_layer gauge"
     );
     for (layer, count) in quality.video_consumers_by_spatial.iter().enumerate() {
         let label = if layer == quality.video_consumers_by_spatial.len() - 1 {
@@ -806,7 +831,8 @@ fn render_quality(out: &mut String, quality: &crate::media::quality::QualitySamp
     render_snapshot_buckets(
         out,
         "simplestchat_quality_downlink_loss",
-        "Fraction of RTP packets the viewer reported lost on sampled receive transports (transport-cc feedback)",
+        "Fraction of RTP packets the viewer reported lost on sampled receive transports \
+            (transport-cc feedback)",
         &loss_labels,
         &quality.loss_buckets,
         quality.loss_sum,

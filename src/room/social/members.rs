@@ -137,9 +137,20 @@ impl RoomManager {
             let released = release(room);
             let rows: Vec<(Uuid, String, roles::Role)> = tokio::time::timeout(
                 control::PERSISTENCE_TIMEOUT,
-                sqlx::query_as("WITH roster AS (SELECT owner_id AS user_id,5::smallint AS role FROM rooms WHERE id=$1 UNION ALL SELECT rr.user_id,rr.role FROM room_roles rr JOIN rooms r ON r.id=rr.room_id WHERE rr.room_id=$1 AND rr.user_id<>r.owner_id) SELECT u.id,u.display_name,roster.role FROM roster JOIN users u ON u.id=roster.user_id ORDER BY u.display_name,u.id LIMIT 101 OFFSET $2")
-                    .bind(room_id).bind(offset as i64).fetch_all(pool),
-            ).await.map_err(|_| Refusal::TimedOut("Member service timed out".into()))??;
+                sqlx::query_as(
+                    "WITH roster AS (SELECT owner_id AS user_id,5::smallint AS role \
+                    FROM rooms WHERE id=$1 UNION ALL SELECT rr.user_id,rr.role \
+                    FROM room_roles rr JOIN rooms r ON r.id=rr.room_id WHERE rr.room_id=$1 \
+                    AND rr.user_id<>r.owner_id) SELECT u.id,u.display_name,roster.role \
+                    FROM roster JOIN users u ON u.id=roster.user_id ORDER BY u.display_name,\
+                    u.id LIMIT 101 OFFSET $2",
+                )
+                .bind(room_id)
+                .bind(offset as i64)
+                .fetch_all(pool),
+            )
+            .await
+            .map_err(|_| Refusal::TimedOut("Member service timed out".into()))??;
             let room = request.reacquire(released).await?;
             rows.into_iter()
                 .map(|(id, name, role)| MemberEntry {

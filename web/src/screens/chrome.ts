@@ -1,3 +1,5 @@
+import { roomLink } from '../community/links';
+import { MEDIA_SHORTCUTS } from '../local-preferences';
 import type { Elements } from '../dom';
 import type { RoomClient } from '../room/client';
 import type { SettingsSheet } from '../settings-sheet';
@@ -8,6 +10,8 @@ import * as icons from '../icons';
 import { button, el, modal } from '../ui';
 
 interface ChromeServices {
+  readLocalPreference: (key: string) => string | null;
+  writeLocalPreference: (key: string, value: string) => void;
   getRoom: () => RoomClient | null;
   readonly settings: SettingsSheet;
   readonly telemetry: ClientTelemetry;
@@ -87,13 +91,19 @@ export function setupMenu(
 }
 
 /** Every global shortcut in one place; the call buttons also name their own. */
-export function showKeyboardShortcuts(): void {
+function showKeyboardShortcuts(enabled: boolean, setEnabled: (enabled: boolean) => void): void {
   const view = modal('Keyboard shortcuts');
+  const choice = el('input');
+  choice.type = 'checkbox';
+  choice.checked = enabled;
+  choice.addEventListener('change', () => setEnabled(choice.checked));
+  const label = el('label');
+  label.append(choice, document.createTextNode(' Enable room media shortcuts'));
   const list = el('dl', undefined, 'shortcut-list');
   const keys = (...names: string[]): HTMLElement => {
     const term = el('dt');
     names.forEach((name, index) => {
-      if (index) term.append(' or ');
+      if (index) term.append(document.createTextNode(' or '));
       term.append(el('kbd', name));
     });
     return term;
@@ -111,6 +121,7 @@ export function showKeyboardShortcuts(): void {
     el('dd', 'Close a menu or dialog'),
   );
   view.body.append(
+    label,
     el('p', 'Shortcuts work in a room whenever you are not typing in a text box.', 'setting-hint'),
     list,
     el(
@@ -232,16 +243,14 @@ export function mountChrome(elements: Elements, services: ChromeServices) {
       const activeRoom = services.getRoom();
       if (!activeRoom?.currentRoomId) return;
       const current = (): boolean => !scope.signal.aborted && services.getRoom() === activeRoom;
-      const url = new URL(window.location.href);
-      url.hash = activeRoom.currentRoomId;
-      url.search = '';
+      const url = roomLink(activeRoom.currentRoomId);
       // Phones offer their share sheet; desktops copy, as people expect there.
       if (!services.layout.desktop && typeof navigator.share === 'function') {
         if (!current()) return;
         try {
           await navigator.share({
             title: activeRoom.roomSettings?.displayName ?? activeRoom.currentRoomId,
-            url: url.toString(),
+            url: url,
           });
           return;
         } catch (error) {
@@ -251,10 +260,10 @@ export function mountChrome(elements: Elements, services: ChromeServices) {
       }
       if (!current()) return;
       try {
-        await navigator.clipboard.writeText(url.toString());
+        await navigator.clipboard.writeText(url);
         if (current()) services.notify('Room link copied');
       } catch {
-        if (current()) showCopyFallback(url.toString());
+        if (current()) showCopyFallback(url);
       }
     }, 'Could not copy the room link'),
   );
@@ -266,7 +275,24 @@ export function mountChrome(elements: Elements, services: ChromeServices) {
   ] as const)
     control.insertAdjacentHTML('afterbegin', icon);
   roomMoreBtn.insertAdjacentHTML('beforeend', icons.chevronDown());
-  listen(shortcutsBtn, 'click', showKeyboardShortcuts);
+  const shortcutsEnabled = (): boolean => services.readLocalPreference(MEDIA_SHORTCUTS) !== 'off';
+  const updateShortcutHints = (enabled: boolean): void => {
+    for (const [control, keys] of [
+      [micBtn, micBtn.querySelector('.ptt-label') ? 'Space T' : 'M'],
+      [camBtn, 'V'],
+      [screenBtn, 'S'],
+    ] as const) {
+      if (enabled) control.setAttribute('aria-keyshortcuts', keys);
+      else control.removeAttribute('aria-keyshortcuts');
+    }
+  };
+  updateShortcutHints(shortcutsEnabled());
+  const openShortcuts = (): void =>
+    showKeyboardShortcuts(shortcutsEnabled(), (enabled) => {
+      services.writeLocalPreference(MEDIA_SHORTCUTS, enabled ? 'on' : 'off');
+      updateShortcutHints(enabled);
+    });
+  listen(shortcutsBtn, 'click', openShortcuts);
   setupRoomMenu();
   setupAccountMenu();
   if (typeof ResizeObserver !== 'undefined') {
@@ -308,9 +334,9 @@ export function mountChrome(elements: Elements, services: ChromeServices) {
   }
 
   setButtonContent(chatSendBtn, icons.send());
-  setButtonContent(micBtn, icons.micOn(), 'Mic (M)');
-  setButtonContent(camBtn, icons.camOn(), 'Cam (V)');
-  setButtonContent(screenBtn, icons.screenShare(), 'Screen (S)');
+  setButtonContent(micBtn, icons.micOn(), 'Mic');
+  setButtonContent(camBtn, icons.camOn(), 'Cam');
+  setButtonContent(screenBtn, icons.screenShare(), 'Screen');
   // Hide screen share button if getDisplayMedia is not supported (mobile)
   if (!navigator.mediaDevices?.getDisplayMedia) {
     screenBtn.hidden = true;
@@ -379,7 +405,7 @@ export function mountChrome(elements: Elements, services: ChromeServices) {
   return {
     diagnosticsButton,
     setRoomToolsVisible,
-    showKeyboardShortcuts,
+    showKeyboardShortcuts: openShortcuts,
     showCopyFallback,
     showRoomExitNotice,
     setButtonContent,

@@ -115,6 +115,7 @@ async function cleanupWithin(action, milliseconds = 2000) {
 /** One outstanding request per sender; no frame history or credentials retained. */
 class Guest {
   constructor(url) {
+    this.chatSequence = 0;
     this.socket = new WebSocket(url);
     this.waiters = new Set();
     this.failure = null;
@@ -239,7 +240,7 @@ class Guest {
   async chat(content, clientMessageId) {
     const started = performance.now();
     const ack = await this.request(
-      { type: 'chatMessage', content, clientMessageId },
+      { type: 'chatMessage', content, clientMessageId, sequence: ++this.chatSequence },
       (message) => message.type === 'messageAck' && message.clientMessageId === clientMessageId,
     );
     check(

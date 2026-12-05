@@ -97,7 +97,8 @@ pub fn main() -> Result<std::process::ExitCode> {
             serde_json::json!({
                 "version": 2,
                 "settings": config.settings(),
-                "scope": "every setting parsed and validated; no listener, worker, database or relay is exercised"
+                "scope": "every setting parsed and validated; no listener, worker, database or \
+                    relay is exercised"
             })
         );
         return Ok(std::process::ExitCode::SUCCESS);
@@ -173,13 +174,6 @@ async fn run_server(config: Config, diagnostics: Diagnostics) -> Result<()> {
 
     let metrics = ServerMetrics::with_diagnostics(diagnostics);
     let db_pool = db::connect(&config.database).await?;
-    if let Some(pool) = &db_pool {
-        let _chat_retention = crate::room::history::spawn_retention(pool.clone());
-        // Moderation history and closed reports age out on their own.
-        let _retention =
-            crate::room::moderation::spawn_retention(pool.clone(), config.rooms.retention);
-    }
-
     let room_manager = Arc::new(
         RoomManager::new(
             ManagerSettings::from(&config),
@@ -219,11 +213,22 @@ async fn run_server(config: Config, diagnostics: Diagnostics) -> Result<()> {
 
     let mut signaling_server =
         SignalingServer::new(room_manager.clone(), metrics, db_pool.clone(), &config)?;
+    let mut database_workers = tokio::task::JoinSet::new();
     if let Some(pool) = &db_pool {
         // Push reads its signing key once and starts its worker; the server it
         // returns holds the key for the status route.
-        let (server, _notifications) = crate::push::start(pool, signaling_server).await?;
-        signaling_server = server;
+        signaling_server =
+            crate::push::start(pool, signaling_server, &mut database_workers).await?;
+        let drain = room_manager.drain_signal();
+        database_workers.spawn(crate::room::history::retain_history(
+            pool.clone(),
+            drain.clone(),
+        ));
+        database_workers.spawn(crate::room::moderation::retain_moderation(
+            pool.clone(),
+            config.rooms.retention,
+            drain,
+        ));
     }
 
     // Keep the HTTP future alive on signal: dropping it would skip Axum's
@@ -247,20 +252,32 @@ async fn run_server(config: Config, diagnostics: Diagnostics) -> Result<()> {
         Ok::<(), anyhow::Error>(())
     };
     // Eight seconds shared by HTTP/upgraded sockets and room membership,
-    // followed by six seconds for media and two seconds for the database.
-    let (network_result, rooms_result) = tokio::join!(
-        run_stage("HTTP and WebSockets", Duration::from_secs(8), network),
-        room_manager.shutdown(),
-    );
-    if network_result.is_err() {
-        error!(
-            remaining_connections = signaling_server.connection_count(),
-            remaining_password_jobs = signaling_server.pending_password_work(),
-            "Connection drain incomplete"
+    // followed by six seconds for media. Database workers drain alongside
+    // those stages and must join before the two-second pool close.
+    let foreground = async {
+        let (network_result, rooms_result) = tokio::join!(
+            run_stage("HTTP and WebSockets", Duration::from_secs(8), network),
+            room_manager.shutdown(),
         );
-    }
-    let media_result = room_manager.media_server().shutdown().await;
+        if network_result.is_err() {
+            error!(
+                remaining_connections = signaling_server.connection_count(),
+                remaining_password_jobs = signaling_server.pending_password_work(),
+                "Connection drain incomplete"
+            );
+        }
+        let media_result = room_manager.media_server().shutdown().await;
+        (network_result, rooms_result, media_result)
+    };
+    let ((network_result, rooms_result, media_result), workers_result) = tokio::join!(
+        foreground,
+        crate::shutdown::drain_database_workers(&mut database_workers, Duration::from_secs(12)),
+    );
     let database_result = run_stage("database pool", Duration::from_secs(2), async {
+        anyhow::ensure!(
+            database_workers.is_empty(),
+            "Database workers still hold the pool"
+        );
         if let Some(pool) = db_pool {
             pool.close().await;
         }
@@ -272,6 +289,7 @@ async fn run_server(config: Config, diagnostics: Diagnostics) -> Result<()> {
         network_result.is_ok()
             && rooms_result.is_ok()
             && media_result.is_ok()
+            && workers_result.is_ok()
             && database_result.is_ok(),
         "Server shutdown incomplete; see stage errors"
     );

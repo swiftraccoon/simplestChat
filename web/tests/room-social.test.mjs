@@ -29,7 +29,6 @@ async function harness(options = {}) {
   const records = {
     admissions: 0,
     localChanges: 0,
-    publicChats: [],
     departures: [],
     departureNames: [],
     retries: 0,
@@ -146,7 +145,6 @@ async function harness(options = {}) {
   };
   const events = {
     onParticipantsChanged() {},
-    onLocalStream() {},
     onLocalMediaChanged() {
       records.localChanges++;
     },
@@ -161,10 +159,7 @@ async function harness(options = {}) {
       if (name !== undefined) records.departureNames.push({ id, name });
     },
     onParticipantJoined() {},
-    onChatMessage(...args) {
-      records.publicChats.push(args);
-    },
-    onConnectionQuality() {},
+    onConnectionStats() {},
     onActiveSpeaker() {},
     onAudioLevels() {},
     onModeration() {},
@@ -714,13 +709,13 @@ test('private messages and acknowledgments dispatch only through the social even
   h.reply({ type: 'privateMessageReceived', message });
   h.reply({ type: 'messageAck', clientMessageId: 'draft', message });
   assert.equal(h.social.length, 2);
-  assert.deepEqual(h.records.publicChats, []);
-  h.room.sendPrivate('remote', 'outgoing', 'client-id');
+  h.room.sendPrivate('remote', 'outgoing', 'client-id', 1);
   assert.deepEqual(h.sent.at(-1), {
     type: 'privateMessage',
     targetParticipantId: 'remote',
     content: 'outgoing',
     clientMessageId: 'client-id',
+    sequence: 1,
   });
 });
 
@@ -749,7 +744,7 @@ test('snapshot restores nickname, role, sanctions and server permissions before 
   assert.equal(h.room.canBroadcast, false);
   assert.deepEqual(h.instances[0].reconciled, [['approved']]);
   assert.equal(h.records.localChanges, 1);
-  assert.throws(() => h.room.sendChat('blocked'), /not allowed/);
+  assert.throws(() => h.room.sendChat('blocked', 'draft', 1), /not allowed/);
   h.reply({ type: 'textUnmuted', participantId: 'local' });
   assert.equal(
     h.room.canChat,
@@ -780,7 +775,7 @@ test('moderated-room chat is gated before any snapshot, and nickname broadcasts 
   h.reply({ type: 'nicknameChanged', participantId: 'local', nickname: 'Alias' });
   assert.equal(h.room.nickname, 'Alias');
   h.reply({ type: 'roleChanged', participantId: 'local', newRole: 'member' });
-  h.room.sendChat('allowed', 'draft');
+  h.room.sendChat('allowed', 'draft', 1);
   assert.equal(h.sent.at(-1).type, 'chatMessage');
 });
 

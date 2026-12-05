@@ -119,12 +119,13 @@ async fn store(pool: &PgPool, emails: &[String], digests: &[String]) -> Result<(
     transaction.commit().await.map_err(|_| Refusal::Unconfirmed)
 }
 
-/// Initialize the named accounts' recovery keys. The keys go to `output`,
-/// completely, before the database is asked to store anything.
+/// Initialize the named accounts' recovery keys. The writer may be owned or
+/// borrowed. The complete document must be written and flushed successfully
+/// before any digest is stored.
 pub(crate) async fn issue(
     pool: &PgPool,
     emails: &[String],
-    output: &mut impl Write,
+    mut output: impl Write,
 ) -> Result<(), Refusal> {
     selection(emails).map_err(Refusal::Selection)?;
     let (document, digests) = generate(emails).ok_or(Refusal::Unchanged)?;

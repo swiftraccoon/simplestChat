@@ -350,7 +350,6 @@ async function fixture({
   );
   const chatModules = {};
   for (const concern of [
-    'store',
     'format',
     'mentions',
     'notifications',

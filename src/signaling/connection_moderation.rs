@@ -21,6 +21,7 @@ pub(super) async fn handle(
     match message {
         ClientMessage::CloseCam {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager
@@ -31,6 +32,7 @@ pub(super) async fn handle(
         ClientMessage::CamBan {
             target_participant_id,
             reason,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             validate_durable_reason(reason.as_deref())?;
@@ -47,6 +49,7 @@ pub(super) async fn handle(
 
         ClientMessage::CamUnban {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager
@@ -56,6 +59,7 @@ pub(super) async fn handle(
 
         ClientMessage::TextMute {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager
@@ -65,6 +69,7 @@ pub(super) async fn handle(
 
         ClientMessage::TextUnmute {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager
@@ -76,6 +81,7 @@ pub(super) async fn handle(
             target_participant_id,
             reason,
             report_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             validate_reason(reason.as_deref())?;
@@ -97,6 +103,7 @@ pub(super) async fn handle(
             reason,
             duration,
             report_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             validate_durable_reason(reason.as_deref())?;
@@ -114,7 +121,7 @@ pub(super) async fn handle(
                 .await?;
         }
 
-        ClientMessage::Unban { target_user_id } => {
+        ClientMessage::Unban { target_user_id, .. } => {
             let room_id = joined(current_room_id)?;
             room_manager
                 .unban_participant(room_id, participant_id, sender, target_user_id)
@@ -124,6 +131,7 @@ pub(super) async fn handle(
         ClientMessage::SetRole {
             target_participant_id,
             role,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             let new_role = *role;
@@ -138,7 +146,7 @@ pub(super) async fn handle(
                 .await?;
         }
 
-        ClientMessage::RequestVoice => {
+        ClientMessage::RequestVoice { .. } => {
             let room_id = joined(current_room_id)?;
             room_manager
                 .request_voice(room_id, participant_id, sender)
@@ -146,14 +154,14 @@ pub(super) async fn handle(
         }
 
         // === Room management ===
-        ClientMessage::UpdateRoomSettings { patch } => {
+        ClientMessage::UpdateRoomSettings { patch, .. } => {
             let room_id = joined(current_room_id)?;
             room_manager
                 .update_room_settings(room_id, participant_id, sender, patch.clone())
                 .await?;
         }
 
-        ClientMessage::SetTopic { topic } => {
+        ClientMessage::SetTopic { topic, .. } => {
             let room_id = joined(current_room_id)?;
             room_manager
                 .set_topic(room_id, participant_id, sender, topic.clone())
@@ -163,6 +171,7 @@ pub(super) async fn handle(
         // === Lobby ===
         ClientMessage::AdmitFromLobby {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager
@@ -172,6 +181,7 @@ pub(super) async fn handle(
 
         ClientMessage::DenyFromLobby {
             target_participant_id,
+            ..
         } => {
             let room_id = joined(current_room_id)?;
             room_manager

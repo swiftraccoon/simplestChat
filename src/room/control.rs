@@ -325,7 +325,8 @@ impl RoomManager {
         };
         warn!(
             room = %room_id.log_handle(),
-            "Room persistence outcome uncertain; retaining runtime tombstone and room-ID reservation until restart"
+            "Room persistence outcome uncertain; retaining runtime tombstone and room-ID \
+                reservation until restart"
         );
         let media = self.media_server.clone();
         let room_id = room_id.clone();

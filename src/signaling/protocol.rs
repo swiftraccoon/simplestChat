@@ -146,7 +146,7 @@ impl std::fmt::Debug for IceCredentials {
 }
 
 /// Client-to-Server messages
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(derive_more::Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -241,25 +241,24 @@ pub enum ClientMessage {
     },
     /// Send a chat message to the room
     ChatMessage {
+        #[debug(skip)]
         content: String,
         #[serde(default)]
         attachment_ids: Vec<uuid::Uuid>,
-        #[serde(default)]
-        client_message_id: Option<String>,
-        #[serde(default)]
-        sequence: Option<u64>,
+        client_message_id: String,
+        sequence: u64,
         /// The retained message this one answers, in the same conversation.
         #[serde(default)]
         reply_to: Option<MessageId>,
     },
     PrivateMessage {
         target_participant_id: ParticipantId,
+        #[debug(skip)]
         content: String,
         #[serde(default)]
         attachment_ids: Vec<uuid::Uuid>,
         client_message_id: String,
-        #[serde(default)]
-        sequence: Option<u64>,
+        sequence: u64,
         #[serde(default)]
         reply_to: Option<MessageId>,
     },
@@ -299,6 +298,7 @@ pub enum ClientMessage {
     EditChatMessage {
         request_id: String,
         message_id: MessageId,
+        #[debug(skip)]
         content: String,
         expected_revision: u32,
     },
@@ -379,28 +379,34 @@ pub enum ClientMessage {
     // === Moderation ===
     /// Force-close a participant's camera/screen producer
     CloseCam {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
     /// Ban a participant from producing video/screen
     CamBan {
+        request_id: String,
         target_participant_id: ParticipantId,
         reason: Option<String>,
     },
     /// Unban a participant from producing video/screen
     CamUnban {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
     /// Mute a participant's text chat
     TextMute {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
     /// Unmute a participant's text chat
     TextUnmute {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
     /// Kick a participant from the room; `report_id` names the open report
     /// this answers, which is resolved with it.
     Kick {
+        request_id: String,
         target_participant_id: ParticipantId,
         reason: Option<String>,
         #[serde(default)]
@@ -408,6 +414,7 @@ pub enum ClientMessage {
     },
     /// Ban a participant from the room; `report_id` as for `Kick`.
     Ban {
+        request_id: String,
         target_participant_id: ParticipantId,
         reason: Option<String>,
         duration: Option<u64>,
@@ -416,43 +423,51 @@ pub enum ClientMessage {
     },
     /// Lift a stored ban on an account
     Unban {
+        request_id: String,
         target_user_id: UserId,
     },
     /// Set a participant's role
     SetRole {
+        request_id: String,
         target_participant_id: ParticipantId,
         role: Role,
     },
     /// Request voice in a moderated room (sent by User/Guest)
-    RequestVoice,
+    RequestVoice {
+        request_id: String,
+    },
 
     // === Room management ===
     /// Update room settings (Admin+). The patch's fields sit beside `type`; the
-    /// envelope's other keys (`requestId`) are ignored as on every command, and
+    /// request ID is consumed by this command before applying the patch, and
     /// only the HTTP route, which reads `SettingsPatch` directly, rejects unknown
     /// fields.
     UpdateRoomSettings {
+        request_id: String,
         #[serde(flatten)]
         patch: SettingsPatch,
     },
     /// Set the room topic
     SetTopic {
+        request_id: String,
         topic: String,
     },
 
     // === Lobby ===
     /// Admit a participant from the lobby
     AdmitFromLobby {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
     /// Deny a participant from the lobby
     DenyFromLobby {
+        request_id: String,
         target_participant_id: ParticipantId,
     },
 }
 
 /// Server-to-Client messages
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(derive_more::Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -579,7 +594,9 @@ pub enum ServerMessage {
     MediaControlApplied,
     /// A room mutation completed. The request ID identifies only this command;
     /// state broadcasts remain independent and a timeout is not a rollback.
-    RoomControlApplied,
+    RoomControlApplied {
+        request_id: String,
+    },
     /// Result of reconnection attempt
     ReconnectResult {
         success: bool,
@@ -608,6 +625,7 @@ pub enum ServerMessage {
     ChatReceived {
         participant_id: ParticipantId,
         participant_name: String,
+        #[debug(skip)]
         content: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<ChatAttachment>,
@@ -890,20 +908,23 @@ where
     Ok(style)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(derive_more::Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatEntry {
     pub message_id: MessageId,
     pub client_message_id: String,
     pub participant_id: ParticipantId,
+    #[debug(skip)]
     pub participant_name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recipient_id: Option<ParticipantId>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[debug(skip)]
     pub recipient_name: Option<String>,
     /// True only for a retained conversation between two accounts, across rooms.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_conversation: Option<bool>,
+    #[debug(skip)]
     pub content: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<ChatAttachment>,
@@ -912,7 +933,6 @@ pub struct ChatEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_at: Option<DateTime<Utc>>,
     /// Monotonic body revision; removal remains terminal regardless of revision.
-    #[serde(default)]
     pub revision: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_at: Option<DateTime<Utc>>,
@@ -925,10 +945,11 @@ pub struct ChatEntry {
     pub reactions: Vec<ChatReaction>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(derive_more::Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatAttachment {
     pub id: uuid::Uuid,
+    #[debug(skip)]
     pub name: String,
     pub content_type: String,
     pub size: i64,
@@ -939,12 +960,14 @@ pub const REACTIONS: [&str; 8] = ["👍", "❤️", "😂", "😮", "😢", "�
 
 /// The message a reply answers, quoted by the server when the reply was sent, so
 /// the quote survives the original leaving history and cannot be forged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(derive_more::Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatReplyRef {
     pub message_id: MessageId,
     pub participant_id: ParticipantId,
+    #[debug(skip)]
     pub participant_name: String,
+    #[debug(skip)]
     pub excerpt: String,
 }
 
@@ -974,12 +997,14 @@ pub enum ChatRetryReason {
     StorageUnconfirmed,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(derive_more::Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RetryChatMessage {
     pub client_message_id: String,
     pub sequence: u64,
+    #[debug(skip)]
     pub chat_session_id: String,
+    #[debug(skip)]
     pub content: String,
     #[serde(default)]
     pub attachment_ids: Vec<uuid::Uuid>,
@@ -1244,7 +1269,7 @@ mod tests {
         .unwrap();
         assert_eq!(react.social_request(), Some(("r1", "reactToMessage")));
         let chat: ClientMessage = serde_json::from_value(json!({
-            "type": "chatMessage", "content": "hi", "clientMessageId": "c1", "replyTo": mid("m1").to_string()
+            "type": "chatMessage", "sequence":1, "content": "hi", "clientMessageId": "c1", "replyTo": mid("m1").to_string()
         }))
         .unwrap();
         assert!(
@@ -1265,7 +1290,7 @@ mod tests {
         );
         let mut entry: ChatEntry = serde_json::from_value(json!({
             "messageId": mid("m2").to_string(), "clientMessageId": "c2", "participantId": pid("p").to_string(),
-            "participantName": "P", "content": "hi", "sentAt": "2026-09-28T00:00:00Z"
+            "participantName": "P", "content": "hi", "revision":0, "sentAt": "2026-09-28T00:00:00Z"
         }))
         .unwrap();
         let bare = serde_json::to_value(&entry).unwrap();
@@ -1281,6 +1306,38 @@ mod tests {
             json!({"messageId": mid("m1").to_string(), "participantId": pid("q").to_string(), "participantName": "Q", "excerpt": "hello"})
         );
         assert_eq!(REACTIONS.len(), 8);
+    }
+
+    #[test]
+    fn nested_debug_excludes_chat_bodies_and_quotes_without_changing_the_wire() {
+        let canary = "fixture-private-text";
+        let entry: ChatEntry = serde_json::from_value(json!({
+            "messageId": mid("message"), "clientMessageId": "client", "participantId": pid("p"),
+            "participantName": "P", "content": canary, "revision":0, "sentAt": "2026-09-28T00:00:00Z",
+            "replyTo": { "messageId": mid("quote"), "participantId": pid("q"),
+                         "participantName": "Q", "excerpt": canary }
+        }))
+        .unwrap();
+        let server = ServerMessage::PrivateMessageReceived { message: entry };
+        let retry: ClientMessage = serde_json::from_value(json!({
+            "type": "retryChatMessage", "clientMessageId": "client", "chatSessionId": "session",
+            "sequence": 1, "content": canary, "targetParticipantId": pid("q")
+        }))
+        .unwrap();
+        for diagnostic in [
+            format!("{server:?}"),
+            format!("{server:#?}"),
+            format!("{retry:?}"),
+            format!("{retry:#?}"),
+        ] {
+            assert!(!diagnostic.contains(canary), "{diagnostic}");
+            assert!(!diagnostic.is_empty());
+        }
+        assert_eq!(
+            serde_json::to_value(server).unwrap()["message"]["replyTo"]["excerpt"],
+            canary
+        );
+        assert_eq!(serde_json::to_value(retry).unwrap()["content"], canary);
     }
 
     #[test]
@@ -1470,6 +1527,26 @@ mod tests {
         assert_eq!(terminal["type"], "roomClosed");
     }
 
+    #[test]
+    fn room_chat_requires_the_client_id_and_sequence() {
+        let mut public =
+            json!({"type":"chatMessage","content":"Hi","clientMessageId":"id","sequence":1});
+        let mut private = public.clone();
+        private["type"] = json!("privateMessage");
+        private["targetParticipantId"] = json!(pid("bob"));
+        for body in [&mut public, &mut private] {
+            assert!(serde_json::from_value::<ClientMessage>(body.clone()).is_ok());
+            for field in ["clientMessageId", "sequence"] {
+                let value = body.as_object_mut().unwrap().remove(field).unwrap();
+                assert!(
+                    serde_json::from_value::<ClientMessage>(body.clone()).is_err(),
+                    "{field}"
+                );
+                body[field] = value;
+            }
+        }
+    }
+
     fn assert_nullable_settings(
         message: &ClientMessage,
         expected_broadcasters: Option<Option<i32>>,
@@ -1484,6 +1561,7 @@ mod tests {
                     password,
                     ..
                 },
+            ..
         } = message
         else {
             panic!("expected a room settings patch");
@@ -1501,7 +1579,7 @@ mod tests {
     #[test]
     fn missing_nullable_settings_stay_omitted_on_roundtrip() {
         let message: ClientMessage = serde_json::from_value(json!({
-            "type": "updateRoomSettings", "allowChat": false,
+            "type": "updateRoomSettings", "requestId":"control", "allowChat": false,
         }))
         .unwrap();
         assert_nullable_settings(&message, None, None, None);
@@ -1517,7 +1595,7 @@ mod tests {
     #[test]
     fn explicit_null_clears_nullable_settings_on_roundtrip() {
         let value = json!({
-            "type": "updateRoomSettings",
+            "type": "updateRoomSettings", "requestId":"control",
             "maxBroadcasters": null, "maxParticipants": null, "password": null,
         });
         let message: ClientMessage = serde_json::from_value(value).unwrap();
@@ -1533,7 +1611,7 @@ mod tests {
     #[test]
     fn values_set_nullable_settings_on_roundtrip() {
         let value = json!({
-            "type": "updateRoomSettings",
+            "type": "updateRoomSettings", "requestId":"control",
             "maxBroadcasters": 4, "maxParticipants": 12, "password": "room-passphrase",
         });
         let message: ClientMessage = serde_json::from_value(value).unwrap();
@@ -1555,7 +1633,7 @@ mod tests {
     #[test]
     fn nullable_settings_have_independent_patch_states() {
         let message: ClientMessage = serde_json::from_value(json!({
-            "type": "updateRoomSettings", "maxBroadcasters": null, "password": "room-passphrase",
+            "type": "updateRoomSettings", "requestId":"control", "maxBroadcasters": null, "password": "room-passphrase",
         }))
         .unwrap();
         let serialized = serde_json::to_value(&message).unwrap();
@@ -1573,7 +1651,7 @@ mod tests {
             ("maxParticipants", json!(1.5)),
             ("password", json!(false)),
         ] {
-            let mut message = json!({"type": "updateRoomSettings"});
+            let mut message = json!({"type": "updateRoomSettings", "requestId":"control"});
             message[field] = value;
             assert!(serde_json::from_value::<ClientMessage>(message).is_err());
         }
@@ -1585,7 +1663,7 @@ mod tests {
             "type": "updateRoomSettings", "requestId": "settings-1", "moderated": true,
         }))
         .unwrap();
-        let ClientMessage::UpdateRoomSettings { patch } = message else {
+        let ClientMessage::UpdateRoomSettings { patch, .. } = message else {
             panic!("expected a room settings patch");
         };
         assert_eq!(patch.moderated, Some(true));

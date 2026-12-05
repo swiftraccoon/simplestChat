@@ -16,12 +16,12 @@ fn social_errors_keep_request_and_client_message_ids() {
     let error = RoomError::from(Refusal::RateLimited("Room chat rate limit exceeded".into()));
     let cases = [
         (
-            json!({"type": "chatMessage", "content": "hello", "clientMessageId": "public-1"}),
+            json!({"type": "chatMessage", "sequence":1, "content": "hello", "clientMessageId": "public-1"}),
             json!({"clientMessageId": "public-1"}),
         ),
         (
             json!({
-                "type": "privateMessage", "targetParticipantId": pid("bob"),
+                "type": "privateMessage", "sequence":1, "targetParticipantId": pid("bob"),
                 "content": "hello", "clientMessageId": "private-1",
             }),
             json!({"clientMessageId": "private-1"}),
@@ -57,9 +57,8 @@ fn social_errors_keep_request_and_client_message_ids() {
         );
     }
     for command in [
-        json!({"type": "chatMessage", "content": "uncorrelated"}),
         json!({"type": "createSendTransport"}),
-        json!({"type": "kick", "targetParticipantId": pid("bob")}),
+        json!({"type": "kick", "requestId":"control", "targetParticipantId": pid("bob")}),
     ] {
         let command: ClientMessage = serde_json::from_value(command).unwrap();
         assert!(
@@ -130,7 +129,7 @@ async fn a_refused_command_answers_with_its_own_code_and_text() {
     );
     fixture.join().await.unwrap();
     fixture
-        .send(json!({"type":"setTopic","topic":"bell\u{7}","requestId":"topic"}))
+        .send(json!({"type":"setTopic", "requestId":"control","topic":"bell\u{7}","requestId":"topic"}))
         .await
         .unwrap();
     assert_eq!(

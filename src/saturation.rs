@@ -412,7 +412,8 @@ impl SaturationMonitor {
                 if stat.is_none() && pressure.is_none() && !warned {
                     warned = true;
                     warn!(
-                        "CPU saturation monitor found neither cgroup throttling counters nor pressure; admission stays unguarded"
+                        "CPU saturation monitor found neither cgroup throttling counters nor \
+                            pressure; admission stays unguarded"
                     );
                 }
                 if let Some(stat) = stat {
@@ -451,7 +452,8 @@ impl SaturationMonitor {
                 if memory_used.is_none() && !noted_memory {
                     noted_memory = true;
                     info!(
-                        "No finite cgroup memory limit is readable; the memory saturation guard is inactive"
+                        "No finite cgroup memory limit is readable; the memory saturation guard \
+                            is inactive"
                     );
                 }
                 let memory_saturated = evaluate_memory(
@@ -530,7 +532,8 @@ impl SaturationMonitor {
                             warn!(
                                 worker = thread.index,
                                 utilization = utilization.unwrap_or(0.0),
-                                "media worker saturated: its rooms refuse fresh joins and new rooms go elsewhere"
+                                "media worker saturated: its rooms refuse fresh joins and new \
+                                    rooms go elsewhere"
                             );
                         } else {
                             info!(worker = thread.index, "media worker saturation cleared");
@@ -553,14 +556,16 @@ impl SaturationMonitor {
                 if !any_cpu_sample && !snapshots.is_empty() && !warned_workers {
                     warned_workers = true;
                     warn!(
-                        "CPU saturation monitor cannot read media worker thread time; per-worker admission stays unguarded"
+                        "CPU saturation monitor cannot read media worker thread time; \
+                            per-worker admission stays unguarded"
                     );
                 }
                 let all = any_reading && every_saturated;
                 if all != inner.workers_saturated.swap(all, Ordering::Relaxed) {
                     if all {
                         warn!(
-                            "every media worker is saturated: refusing new joins and reporting not ready"
+                            "every media worker is saturated: refusing new joins and reporting \
+                                not ready"
                         );
                     } else {
                         info!("a media worker has capacity again");

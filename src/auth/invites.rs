@@ -1,7 +1,11 @@
 //! Registration invitations: any account holds a few single-use codes that let
 //! someone register while registration is closed.
 
-use super::{account::authenticated_principal, routes, types::AuthError};
+use super::{
+    account::authenticated_principal,
+    routes,
+    types::{AuthError, Principal},
+};
 use crate::invite_codes;
 use crate::secret::SecretString;
 use crate::signaling::SignalingServer;
@@ -65,13 +69,10 @@ pub(crate) async fn consume_registration_invite(
 async fn caller(
     server: &SignalingServer,
     headers: &HeaderMap,
-) -> Result<(Uuid, PgPool), AuthError> {
-    let user = authenticated_principal(server, headers)
-        .await?
-        .user
-        .as_uuid();
+) -> Result<(Principal, PgPool), AuthError> {
+    let principal = authenticated_principal(server, headers).await?;
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?.clone();
-    Ok((user, pool))
+    Ok((principal, pool))
 }
 
 /// GET /api/auth/invites — the account's live registration codes.
@@ -80,8 +81,8 @@ pub(crate) async fn list(
     headers: HeaderMap,
 ) -> Result<(HeaderMap, Json<Vec<RegistrationInvite>>), AuthError> {
     let _permit = routes::acquire_auth_request(&server)?;
-    let (user, pool) = caller(&server, &headers).await?;
-    let invites = live_invites(&pool, user)
+    let (principal, pool) = caller(&server, &headers).await?;
+    let invites = live_invites(&pool, principal.user.as_uuid())
         .await
         .map_err(routes::database_error)?;
     Ok((routes::no_store_headers(), Json(invites)))
@@ -93,10 +94,11 @@ pub(crate) async fn create(
     headers: HeaderMap,
 ) -> Result<(HeaderMap, Json<CreatedRegistrationInvite>), AuthError> {
     let _permit = routes::acquire_auth_request(&server)?;
-    let (user, pool) = caller(&server, &headers).await?;
+    let (principal, pool) = caller(&server, &headers).await?;
     let code =
         invite_codes::generate().map_err(|error| AuthError::DatabaseError(error.to_string()))?;
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
+    let (user, _) = super::sessions::lock_current_session(&mut transaction, &principal).await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 71341))")
         .bind(user)
         .execute(&mut *transaction)
@@ -126,6 +128,7 @@ pub(crate) async fn create(
     .fetch_one(&mut *transaction)
     .await
     .map_err(routes::database_error)?;
+    super::sessions::ensure_locked_session_current(&mut transaction, &principal).await?;
     transaction.commit().await.map_err(routes::database_error)?;
     Ok((
         routes::no_store_headers(),
@@ -143,12 +146,12 @@ pub(crate) async fn revoke(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AuthError> {
     let _permit = routes::acquire_auth_request(&server)?;
-    let (user, pool) = caller(&server, &headers).await?;
+    let (principal, pool) = caller(&server, &headers).await?;
     let removed = sqlx::query(
         "DELETE FROM invites WHERE id = $1 AND kind = 'registration' AND created_by = $2",
     )
     .bind(id)
-    .bind(user)
+    .bind(principal.user)
     .execute(&pool)
     .await
     .map_err(routes::database_error)?

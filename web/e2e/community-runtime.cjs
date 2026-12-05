@@ -415,7 +415,30 @@ async function closeCommunityClients({
   return cleanupFailure;
 }
 
+// Deliver a transport failure notification on each owned native peer. The app still
+// sends the actual restart command and applies the server's actual credentials.
+function notifyIceFailures() {
+  const peers = window.__communityPeers.filter(
+    (peer) => peer.connectionState !== 'closed' && peer.remoteDescription,
+  );
+  if (peers.length !== 2) throw new Error('Expected two active native peers');
+  for (const peer of peers) {
+    const key = 'connectionState' in peer ? 'connectionState' : 'iceConnectionState';
+    const event = key.toLowerCase() + 'change';
+    const previous = Object.getOwnPropertyDescriptor(peer, key);
+    Object.defineProperty(peer, key, { configurable: true, value: 'failed' });
+    try {
+      peer.dispatchEvent(new Event(event));
+    } finally {
+      if (previous) Object.defineProperty(peer, key, previous);
+      else delete peer[key];
+      peer.dispatchEvent(new Event(event));
+    }
+  }
+}
+
 module.exports = {
+  notifyIceFailures,
   communityStartupReady,
   navigateCommunityPage,
   installCommunityCaptureObservation,

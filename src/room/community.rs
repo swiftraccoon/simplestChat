@@ -161,11 +161,24 @@ impl RoomManager {
                     .await?;
                 // The image version is the stored digest the listings carry and the
                 // image endpoint requires; migration 034 defines the function.
-                let updated = sqlx::query("UPDATE rooms SET display_name = $3, topic = $4, description = $5, image_url = CASE WHEN $9 THEN $6 ELSE image_url END, image_version = CASE WHEN $9 THEN room_image_version(id, $6) ELSE image_version END, name_style = $7, topic_style = $8, updated_at = now() WHERE id = $1 AND owner_id = $2")
-                    .bind(&room_id).bind(owner_id).bind(identity.display_name.trim()).bind(&identity.topic)
-                    .bind(&identity.description).bind(identity.image_url.clone().flatten())
-                    .bind(sqlx::types::Json(&identity.name_style)).bind(sqlx::types::Json(&identity.topic_style))
-                    .bind(identity.image_url.is_some()).execute(&mut *transaction).await?;
+                let updated = sqlx::query(
+                    "UPDATE rooms SET display_name = $3, topic = $4, \
+                    description = $5, image_url = CASE WHEN $9 THEN $6 ELSE image_url END, \
+                    image_version = CASE WHEN $9 THEN room_image_version(id, $6) ELSE \
+                    image_version END, name_style = $7, topic_style = $8, updated_at = now() \
+                    WHERE id = $1 AND owner_id = $2",
+                )
+                .bind(&room_id)
+                .bind(owner_id)
+                .bind(identity.display_name.trim())
+                .bind(&identity.topic)
+                .bind(&identity.description)
+                .bind(identity.image_url.clone().flatten())
+                .bind(sqlx::types::Json(&identity.name_style))
+                .bind(sqlx::types::Json(&identity.topic_style))
+                .bind(identity.image_url.is_some())
+                .execute(&mut *transaction)
+                .await?;
                 if updated.rows_affected() == 0 {
                     // A live room already verified this owner under control.
                     // Its missing durable row cannot leave cached policy live.
@@ -204,7 +217,8 @@ impl RoomManager {
                         .or_insert_with(Uuid::new_v4);
                     tracing::warn!(
                         room = %room_id.log_handle(),
-                        "Room identity persistence outcome uncertain; retaining room-ID reservation until restart"
+                        "Room identity persistence outcome uncertain; retaining room-ID \
+                            reservation until restart"
                     );
                 }
                 result?

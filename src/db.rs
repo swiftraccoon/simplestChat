@@ -51,7 +51,9 @@ pub(crate) fn append_error_metrics(out: &mut String) {
     use std::fmt::Write as _;
     let _ = writeln!(
         out,
-        "# HELP simplestchat_database_errors_total Database errors at instrumented API conversion boundaries, not all statements; cancelled includes statement deadlines\n# TYPE simplestchat_database_errors_total counter"
+        "# HELP simplestchat_database_errors_total Database errors at instrumented API \
+            conversion boundaries, not all statements; cancelled includes statement deadlines\n\
+            # TYPE simplestchat_database_errors_total counter"
     );
     for (kind, counter) in ERROR_KINDS.iter().zip(&DATABASE_ERRORS) {
         let _ = writeln!(
@@ -170,7 +172,8 @@ async fn verify_chat_indexes(pool: &PgPool, required: bool) -> anyhow::Result<()
     }
     if required && indexes.len() != 2 {
         bail!(
-            "database schema is behind this build (missing chat lookup indexes); run the migrations first"
+            "database schema is behind this build (missing chat lookup indexes); run the \
+                migrations first"
         );
     }
     Ok(())
@@ -200,6 +203,16 @@ async fn verify_schema(pool: &PgPool) -> anyhow::Result<()> {
             "database schema is behind this build (missing {}); run the migrations first",
             missing.join(", ")
         );
+    }
+    let current_chat_bodies: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM pg_constraint
+            WHERE conrelid='public.chat_messages'::regclass
+              AND conname='chat_message_revision_present' AND convalidated)",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !current_chat_bodies {
+        bail!("database schema is behind this build (chat message revisions); run the migrations");
     }
     verify_chat_indexes(pool, true).await
 }
@@ -233,7 +246,8 @@ fn require_verified_remote_database(options: &PgConnectOptions) -> anyhow::Resul
 
     if !local && !matches!(options.get_ssl_mode(), PgSslMode::VerifyFull) {
         bail!(
-            "remote DATABASE_URL host {host:?} must set sslmode=verify-full (and sslrootcert when the CA is not in the system trust store)"
+            "remote DATABASE_URL host {host:?} must set sslmode=verify-full (and sslrootcert \
+                when the CA is not in the system trust store)"
         );
     }
 

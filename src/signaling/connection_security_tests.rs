@@ -75,31 +75,25 @@ fn control_acknowledgement_preserves_fire_and_forget_and_echoes_request_ids() {
 }
 
 #[test]
-fn room_control_acknowledgement_requires_and_echoes_request_id() {
+fn room_control_acknowledgement_carries_exactly_one_request_id() {
     let metrics = ServerMetrics::new();
     let (sender, mut receiver) = mpsc::channel(2);
-    for request_id in [None, Some("room-control-1")] {
-        ReplySender {
-            metrics: &metrics,
-            sender: &sender,
-            request_id,
-        }
-        .acknowledge_room_control()
+    let reply = ReplySender {
+        metrics: &metrics,
+        sender: &sender,
+        request_id: Some("control"),
+    };
+    reply
+        .send(&ServerMessage::RoomControlApplied {
+            request_id: "control".into(),
+        })
         .unwrap();
-        if let Some(request_id) = request_id {
-            let reply: serde_json::Value =
-                serde_json::from_str(&receiver.try_recv().unwrap()).unwrap();
-            assert_eq!(
-                reply,
-                serde_json::json!({"type":"roomControlApplied", "requestId": request_id})
-            );
-        } else {
-            assert!(matches!(
-                receiver.try_recv(),
-                Err(mpsc::error::TryRecvError::Empty)
-            ));
-        }
-    }
+    let encoded = receiver.try_recv().unwrap();
+    assert_eq!(encoded.matches("requestId").count(), 1);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&encoded).unwrap(),
+        serde_json::json!({"type":"roomControlApplied", "requestId":"control"})
+    );
 }
 
 #[test]
@@ -332,14 +326,20 @@ fn media_mutation_budgets_cover_all_client_driven_mediasoup_ipc() {
             temporal_layer: Some(1),
         }
     ));
-    assert!(!is_media_mutation(&ClientMessage::RequestVoice));
-    assert!(!is_transport_mutation(&ClientMessage::RequestVoice));
-    assert!(!is_consumer_mutation(&ClientMessage::RequestVoice));
+    assert!(!is_media_mutation(&ClientMessage::RequestVoice {
+        request_id: "voice".into()
+    }));
+    assert!(!is_transport_mutation(&ClientMessage::RequestVoice {
+        request_id: "voice".into()
+    }));
+    assert!(!is_consumer_mutation(&ClientMessage::RequestVoice {
+        request_id: "voice".into()
+    }));
     assert!(!is_media_mutation(&ClientMessage::ChatMessage {
         content: "hello".to_string(),
         attachment_ids: Vec::new(),
-        client_message_id: None,
-        sequence: None,
+        client_message_id: "gate-chat".into(),
+        sequence: 1,
         reply_to: None,
     }));
 }
@@ -510,26 +510,32 @@ async fn reconnect_rate_state_is_isolated_between_session_incarnations() {
 #[test]
 fn admin_mutation_budget_covers_moderation_and_settings_messages() {
     assert!(is_admin_mutation(&ClientMessage::CloseCam {
+        request_id: "policy".into(),
         target_participant_id: pid("target"),
     }));
     assert!(is_admin_mutation(&ClientMessage::SetTopic {
+        request_id: "policy".into(),
         topic: "topic".to_string(),
     }));
     assert!(is_admin_mutation(&ClientMessage::UpdateRoomSettings {
+        request_id: "policy".into(),
         patch: SettingsPatch {
             moderated: Some(true),
             ..Default::default()
         }
     }));
     assert!(is_admin_mutation(&ClientMessage::DenyFromLobby {
+        request_id: "policy".into(),
         target_participant_id: pid("target"),
     }));
-    assert!(!is_admin_mutation(&ClientMessage::RequestVoice));
+    assert!(!is_admin_mutation(&ClientMessage::RequestVoice {
+        request_id: "voice".into()
+    }));
     assert!(!is_admin_mutation(&ClientMessage::ChatMessage {
         content: "hello".to_string(),
         attachment_ids: Vec::new(),
-        client_message_id: None,
-        sequence: None,
+        client_message_id: "gate-chat".into(),
+        sequence: 1,
         reply_to: None,
     }));
 }

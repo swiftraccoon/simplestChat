@@ -84,7 +84,8 @@ impl IntoResponse for AuthError {
             AuthError::ServiceBusy => (StatusCode::SERVICE_UNAVAILABLE, "Service busy"),
             AuthError::PreferencesSynchronizationFailed => (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "Preferences were saved, but active rooms could not be updated. Retry to synchronize them.",
+                "Preferences were saved, but active rooms could not be updated. Retry to \
+                    synchronize them.",
             ),
             AuthError::RegistrationDisabled => (StatusCode::FORBIDDEN, "Registration is disabled"),
             AuthError::InviteRequired => (

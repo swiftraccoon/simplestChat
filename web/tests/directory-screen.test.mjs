@@ -374,3 +374,20 @@ test('disposal cancels search, requests and saved-room ownership including late 
   assert.equal(f.timers.size, 0);
   assert.equal(f.calls.length, 1);
 });
+
+test('a failed favorites read keeps rooms available and offers a retry without claiming unsaved rooms', async () => {
+  const f = await fixture();
+  f.store.accountId = 'owner';
+  f.store.token = 'token';
+  f.api.rooms = async () => [room()];
+  f.api.savedRooms = async () => {
+    throw new Error('unavailable');
+  };
+  await f.screen.load();
+  assert.ok(f.elements.roomList.querySelector('.room-card'));
+  assert.equal(f.favorites.length, 0);
+  f.api.savedRooms = async () => ({ rooms: [{ favorite: true, room: room() }] });
+  f.elements.roomList.querySelector('.directory-retry').click();
+  await Promise.all(f.tasks);
+  assert.equal(f.favorites[0].favorite, true);
+});

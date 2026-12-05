@@ -708,7 +708,7 @@ export class MediaManager {
    * This handles the library's asynchronous rejection; a fulfilled operation
    * only means credentials were applied, not that connectivity has recovered.
    */
-  async handleIceRestarted(
+  private async handleIceRestarted(
     transportId: string,
     iceParameters: mediasoupClient.types.IceParameters,
     iceServers?: RTCIceServer[],

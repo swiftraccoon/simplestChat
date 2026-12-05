@@ -102,11 +102,10 @@ test('only the server’s explicit true marker identifies a durable account conv
   assert.equal(received(guest).message.accountConversation, undefined);
 });
 
-test('a message without a look wears the automatic one rather than being dropped', () => {
+test('a server message must carry its confirmed chat appearance', () => {
   const bare = { ...chat };
   delete bare.chatStyle;
-  const decoded = decode({ type: 'chatReceived', ...bare });
-  assert.deepEqual(decoded.chatStyle, { color: null, style: 'accent' });
+  assert.throws(() => decode({ type: 'chatReceived', ...bare }), invalid);
 });
 // Exactly what the server's RoomSettingsView writes for a default room named Room
 // (src/room/settings.rs pins the same object): no owner, and no limit or topic key
@@ -634,15 +633,16 @@ test('normalizes Rust null optionals without losing meaningful false, zero, or e
   });
 });
 
-test('accepts current address-only and legacy ip-only ICE candidates, but requires an address', () => {
+test('requires the wire ICE address and derives the local client alias from it', () => {
   const transport = fixtures.find((value) => value.type === 'transportCreated');
-  assert.deepEqual(decode(transport).iceCandidates[0], { ...candidate, ip: candidate.address });
-  const { address, ...legacy } = candidate;
-  assert.deepEqual(
-    decode({ ...transport, iceCandidates: [{ ...legacy, ip: address }] }).iceCandidates[0],
-    { ...candidate, ip: address },
-  );
-  assert.throws(() => decode({ ...transport, iceCandidates: [legacy] }), invalid);
+  const decodeCandidate = (entry) =>
+    decode({ ...transport, iceCandidates: [entry] }).iceCandidates[0];
+  const { address, ...rest } = candidate;
+  const expected = { ...candidate, ip: address };
+  assert.deepEqual(decodeCandidate(candidate), expected);
+  assert.deepEqual(decodeCandidate({ ...candidate, ip: 'other.invalid' }), expected);
+  assert.throws(() => decodeCandidate({ ...rest, ip: address }), invalid);
+  assert.throws(() => decodeCandidate(rest), invalid);
 });
 
 test('decoded media remains accepted by the installed client validators', () => {
@@ -698,17 +698,19 @@ test('video VP8/RTX parameters and an ad-hoc snapshot with null settings remain 
   assert.equal(restored.data.roomSettings, null);
 });
 
-test('a chat style from a newer peer degrades instead of dropping the message', () => {
-  const changed = decode({
-    type: 'chatStyleChanged',
-    participantId: 'participant',
-    chatStyle: { color: 'Neon Green', style: 'glow' },
-  });
-  assert.deepEqual(changed.chatStyle, { color: null, style: 'accent' });
-  assert.throws(
-    () => decode({ type: 'chatStyleChanged', participantId: 'participant', chatStyle: 'rose' }),
-    invalid,
-  );
+test('chat looks must use the shared palette and treatments', () => {
+  for (const style of [
+    undefined,
+    {},
+    'rose',
+    { color: 'neon', style: 'text' },
+    { color: null, style: 'glow' },
+  ]) {
+    assert.throws(
+      () => decode({ type: 'chatStyleChanged', participantId: 'participant', chatStyle: style }),
+      invalid,
+    );
+  }
   const saved = decode({
     type: 'socialResponse',
     requestId: 'request',
@@ -720,12 +722,11 @@ test('a chat style from a newer peer degrades instead of dropping the message', 
 
 test('rejects missing or mistyped required top-level fields for every variant', () => {
   const optionals = {
-    roomJoined: ['roomSettings', 'yourChatStyle'],
-    participantJoined: ['chatStyle'],
+    roomJoined: ['roomSettings'],
     transportCreated: ['iceServers'],
     newProducer: ['source'],
     reconnectResult: ['reconnectToken'],
-    chatReceived: ['chatStyle', 'replyTo', 'removedAt'],
+    chatReceived: ['replyTo', 'removedAt'],
     socialError: ['requestId', 'clientMessageId'],
     participantKicked: ['reason'],
     participantBanned: ['reason'],

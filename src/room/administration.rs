@@ -65,7 +65,10 @@ impl SettingsPatch {
         }
         let mut updated = current.clone();
         settings::apply_settings_update(&mut updated, self);
-        if matches!((updated.max_broadcasters, updated.max_participants), (Some(broadcasters), Some(participants)) if broadcasters > participants)
+        if updated
+            .max_broadcasters
+            .zip(updated.max_participants)
+            .is_some_and(|(broadcasters, participants)| broadcasters > participants)
         {
             return Err(Refusal::Invalid(
                 "Maximum broadcasters cannot exceed maximum participants".into(),
@@ -360,8 +363,15 @@ impl Context {
                 .ok_or_else(|| database_error(sqlx::Error::RowNotFound))?;
             // FOR UPDATE predicates may have been evaluated before a row-lock
             // wait. Check the current clock again after every admission lock.
-            let session_expires_at: Option<DateTime<Utc>> = sqlx::query_scalar("SELECT expires_at FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp()")
-                .bind(principal.sid).bind(user).fetch_optional(&mut *transaction).await.map_err(database_error)?;
+            let session_expires_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+                "SELECT expires_at FROM sessions WHERE id=$1 AND user_id=$2 \
+                AND expires_at>clock_timestamp()",
+            )
+            .bind(principal.sid)
+            .bind(user)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(database_error)?;
             let session_expires_at =
                 session_expires_at.ok_or_else(|| AuthError::InvalidToken.into_response())?;
             if Utc::now() >= principal.expires_at {
@@ -440,8 +450,14 @@ impl Context {
     async fn recheck_expiry(&mut self) -> Result<(), RoomError> {
         let session = self.session;
         let user = self.user;
-        let expiry:Option<DateTime<Utc>>=sqlx::query_scalar("SELECT expires_at FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp()")
-            .bind(session).bind(user).fetch_optional(self.connection()?).await?;
+        let expiry: Option<DateTime<Utc>> = sqlx::query_scalar(
+            "SELECT expires_at FROM sessions \
+            WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp()",
+        )
+        .bind(session)
+        .bind(user)
+        .fetch_optional(self.connection()?)
+        .await?;
         self.session_expires_at =
             expiry.ok_or_else(|| Refusal::Unauthorized("Sign-in expired; sign in again".into()))?;
         if Utc::now() >= self.expires_at {
@@ -714,11 +730,31 @@ impl Context {
             None => None,
         };
         let room_id = self.room_id.clone();
-        sqlx::query("UPDATE rooms SET moderated=$2,lobby_enabled=$3,guests_allowed=$4,guests_can_broadcast=$5,max_broadcasters=$6,max_participants=$7,allow_screen_sharing=$8,allow_chat=$9,allow_video=$10,require_registration=$11,invite_only=$12,push_to_talk=$13,secret=$14,password_hash=CASE WHEN $15 THEN $16 ELSE password_hash END,updated_at=now() WHERE id=$1")
-            .bind(&room_id).bind(updated.moderated).bind(updated.lobby_enabled).bind(updated.guests_allowed).bind(updated.guests_can_broadcast)
-            .bind(updated.max_broadcasters).bind(updated.max_participants).bind(updated.allow_screen_sharing).bind(updated.allow_chat).bind(updated.allow_video)
-            .bind(updated.require_registration).bind(updated.invite_only).bind(updated.push_to_talk).bind(updated.secret).bind(hash.is_some()).bind(hash.clone().flatten())
-            .execute(self.connection()?).await?;
+        sqlx::query(
+            "UPDATE rooms SET moderated=$2,lobby_enabled=$3,guests_allowed=$4,\
+            guests_can_broadcast=$5,max_broadcasters=$6,max_participants=$7,\
+            allow_screen_sharing=$8,allow_chat=$9,allow_video=$10,require_registration=$11,\
+            invite_only=$12,push_to_talk=$13,secret=$14,password_hash=CASE WHEN $15 THEN $16 \
+            ELSE password_hash END,updated_at=now() WHERE id=$1",
+        )
+        .bind(&room_id)
+        .bind(updated.moderated)
+        .bind(updated.lobby_enabled)
+        .bind(updated.guests_allowed)
+        .bind(updated.guests_can_broadcast)
+        .bind(updated.max_broadcasters)
+        .bind(updated.max_participants)
+        .bind(updated.allow_screen_sharing)
+        .bind(updated.allow_chat)
+        .bind(updated.allow_video)
+        .bind(updated.require_registration)
+        .bind(updated.invite_only)
+        .bind(updated.push_to_talk)
+        .bind(updated.secret)
+        .bind(hash.is_some())
+        .bind(hash.clone().flatten())
+        .execute(self.connection()?)
+        .await?;
         let view = RoomSettingsView::from(&updated);
         let response = json!({"role":self.role.name(),"settings":view});
         Ok((Publication::Settings(updated, hash), response))
@@ -1251,19 +1287,24 @@ impl Context {
                 };
                 // Merge saved membership and current participants before paging.
                 let rows: Vec<MemberRow> = sqlx::query_as(
-                    "WITH roster AS (SELECT owner_id AS user_id, 5::smallint AS role FROM rooms WHERE id = $1
+                    "WITH roster AS (SELECT owner_id AS user_id, 5::smallint AS role FROM rooms \
+                        WHERE id = $1
                                      UNION ALL
-                                     SELECT rr.user_id, rr.role FROM room_roles rr JOIN rooms r ON r.id = rr.room_id
+                                     SELECT rr.user_id, rr.role FROM room_roles rr \
+                                     JOIN rooms r ON r.id = rr.room_id
                                      WHERE rr.room_id = $1 AND rr.user_id <> r.owner_id),
                           live AS (SELECT * FROM jsonb_to_recordset($3)
                                    AS p(id uuid, name text, role smallint, authenticated boolean)),
-                          combined AS (SELECT u.id AS id, u.display_name AS name, roster.role AS role,
+                          combined AS (SELECT u.id AS id, u.display_name AS name, roster.role \
+                          AS role,
                                               true AS authenticated,
-                                              EXISTS(SELECT FROM live WHERE live.id = u.id) AS online
+                                              EXISTS(SELECT FROM live WHERE live.id = u.id) AS \
+                                              online
                                        FROM roster JOIN users u ON u.id = roster.user_id
                                        UNION ALL
                                        SELECT id, name, role, authenticated, true FROM live
-                                       WHERE NOT EXISTS(SELECT FROM roster WHERE roster.user_id = live.id))
+                                       WHERE NOT EXISTS(SELECT FROM roster \
+                                       WHERE roster.user_id = live.id))
                      SELECT id, name, role, authenticated, online FROM combined
                      ORDER BY name, id LIMIT $4 OFFSET $2",
                 )

@@ -221,8 +221,8 @@ export type ClientMessage =
       type: 'chatMessage';
       content: string;
       attachmentIds?: string[];
-      clientMessageId?: string;
-      sequence?: number;
+      clientMessageId: string;
+      sequence: number;
       /** The retained message this one answers, in the same conversation. */
       replyTo?: string;
     }
@@ -232,7 +232,7 @@ export type ClientMessage =
       content: string;
       attachmentIds?: string[];
       clientMessageId: string;
-      sequence?: number;
+      sequence: number;
       replyTo?: string;
     }
   | ({ type: 'retryChatMessage' } & RetryChatMessage)
@@ -358,33 +358,40 @@ export type ClientMessage =
     }
   | {
       type: 'closeCam';
+      requestId: string;
       targetParticipantId: string;
     }
   | {
       type: 'camBan';
+      requestId: string;
       targetParticipantId: string;
       reason?: string;
     }
   | {
       type: 'camUnban';
+      requestId: string;
       targetParticipantId: string;
     }
   | {
       type: 'textMute';
+      requestId: string;
       targetParticipantId: string;
     }
   | {
       type: 'textUnmute';
+      requestId: string;
       targetParticipantId: string;
     }
   | {
       type: 'kick';
+      requestId: string;
       targetParticipantId: string;
       reason?: string;
       reportId?: string;
     }
   | {
       type: 'ban';
+      requestId: string;
       targetParticipantId: string;
       reason?: string;
       duration?: number;
@@ -392,27 +399,36 @@ export type ClientMessage =
     }
   | {
       type: 'unban';
+      requestId: string;
       targetUserId: string;
     }
   | {
       type: 'setRole';
+      requestId: string;
       targetParticipantId: string;
       role: Role;
     }
-  | { type: 'requestVoice' }
+  | {
+      type: 'requestVoice';
+      requestId: string;
+    }
   | ({
       type: 'updateRoomSettings';
+      requestId: string;
     } & SettingsPatch)
   | {
       type: 'setTopic';
+      requestId: string;
       topic: string;
     }
   | {
       type: 'admitFromLobby';
+      requestId: string;
       targetParticipantId: string;
     }
   | {
       type: 'denyFromLobby';
+      requestId: string;
       targetParticipantId: string;
     };
 
@@ -543,7 +559,10 @@ export type ServerMessage =
       consumerId: string;
     }
   | { type: 'mediaControlApplied'; requestId?: string }
-  | { type: 'roomControlApplied'; requestId?: string }
+  | {
+      type: 'roomControlApplied';
+      requestId: string;
+    }
   | {
       type: 'reconnectResult';
       requestId?: string;

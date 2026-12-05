@@ -998,6 +998,19 @@
     box-shadow: var(--shadow-panel);
   }
 
+  .controls [aria-keyshortcuts='M'] .btn-tooltip::after {
+    content: ' (M)';
+  }
+  .controls [aria-keyshortcuts='Space T'] .btn-tooltip::after {
+    content: ' (Space/T)';
+  }
+  .controls [aria-keyshortcuts='V'] .btn-tooltip::after {
+    content: ' (V)';
+  }
+  .controls [aria-keyshortcuts='S'] .btn-tooltip::after {
+    content: ' (S)';
+  }
+
   .controls button:hover .btn-tooltip,
   .controls button:focus-visible .btn-tooltip {
     opacity: 1;

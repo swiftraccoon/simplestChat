@@ -2,7 +2,7 @@ import { createScope } from '../disposable';
 import type { ChatEntry } from '../protocol';
 import type { RoomClient } from '../room/client';
 import type { Elements } from '../dom';
-import type { ChatStore } from './store';
+import type { ChatStore } from '../chat-store';
 import type { SocialChatOptions } from './context';
 import type { Preferences } from './preferences';
 

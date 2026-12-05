@@ -50,13 +50,12 @@ test('update control remains actionable after an in-call refusal and never reloa
   assert.equal(toastContainer.children.length, 0);
 });
 
-test('legacy absolute bandwidth qualities can request evidence but cannot color the local health indicator', async () => {
+test('server connection statistics prompt a fresh local health sample', async () => {
   const f = await roomScreenFixture();
   await f.connect();
   let samples = 0;
   f.services.callHealth.sample = () => samples++;
-  f.state.events.onConnectionQuality('good');
-  f.state.events.onConnectionQuality('poor');
-  assert.equal(samples, 2);
+  f.state.events.onConnectionStats();
+  assert.equal(samples, 1);
   f.controller.dispose();
 });

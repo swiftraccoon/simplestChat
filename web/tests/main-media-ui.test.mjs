@@ -659,3 +659,29 @@ test('scroll-button icon initialization preserves the unread badge for SocialCha
   assert.equal(document.getElementById('unread-badge'), unreadBadge);
   assert.equal(unreadBadge.parentNode, scrollBottomBtn);
 });
+
+test('disabling room shortcuts prevents global character-key activation', async () => {
+  const f = await roomScreenFixture({ room: { hasMedia: true } });
+  f.services.readLocalPreference = (key) => (key === 'simplestchat.mediaShortcuts' ? 'off' : null);
+  assert.ok(f.controller.shortcutsBlocked({ key: 'v', target: f.document.body }));
+});
+
+test('focused microphone supports keyboard hold and release with global shortcuts off', async () => {
+  const calls = [];
+  const f = await roomScreenFixture({ mode: 'ptt' });
+  await f.connect({
+    hasMedia: true,
+    unmuteAudio: async () => calls.push('on'),
+    muteAudio: () => calls.push('off'),
+  });
+  f.services.readLocalPreference = () => 'off';
+  calls.length = 0;
+  for (const key of ['Enter', ' ']) {
+    f.key('keydown', 't');
+    assert.deepEqual(calls, []);
+    f.elements.micBtn.emit('keydown', { key, preventDefault() {} });
+    f.elements.micBtn.emit('keyup', { key, preventDefault() {} });
+    await flush();
+    assert.deepEqual(calls.splice(0), ['on', 'off']);
+  }
+});

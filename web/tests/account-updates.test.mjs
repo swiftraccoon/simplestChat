@@ -19,6 +19,7 @@ test('SSE accepts fragmented CRLF, comments and multiline JSON without partial d
 
 test('SSE bounds partial lines and cumulative event data and rejects malformed scopes and peers', () => {
   for (const wire of [
+    'data: {"type":"change","scope":["notifications"]}\n\n',
     'x'.repeat(8193),
     'data: ' + 'x'.repeat(4100) + '\n' + 'data: ' + 'x'.repeat(4100),
     'data: null\n\n',
@@ -27,9 +28,9 @@ test('SSE bounds partial lines and cumulative event data and rejects malformed s
     'data: {"type":"change","scope":"password"}\n\n',
     'data: {"type":"change","scope":"inbox","peerId":"bad"}\n\n',
   ]) {
-    assert.throws(() =>
-      new AccountEventDecoder(() => assert.fail('invalid event delivered')).push(wire),
-    );
+    const delivered = [];
+    assert.throws(() => new AccountEventDecoder((event) => delivered.push(event)).push(wire));
+    assert.deepEqual(delivered, []);
   }
 });
 

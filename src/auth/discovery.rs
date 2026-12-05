@@ -109,8 +109,14 @@ async fn require_session(
     own: Uuid,
 ) -> Result<(), AuthError> {
     let live: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp() FOR SHARE")
-        .bind(principal.sid).bind(own).fetch_optional(connection).await.map_err(routes::database_error)?;
+        "SELECT id FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp() \
+            FOR SHARE",
+    )
+    .bind(principal.sid)
+    .bind(own)
+    .fetch_optional(connection)
+    .await
+    .map_err(routes::database_error)?;
     live.map(|_| ()).ok_or(AuthError::InvalidToken)
 }
 
@@ -126,9 +132,14 @@ pub(crate) async fn list_contacts(
         "SELECT u.id,u.display_name,c.status,c.requester_id FROM contacts c JOIN users u
          ON u.id=CASE WHEN c.low_id=$1 THEN c.high_id ELSE c.low_id END
          WHERE (c.low_id=$1 OR c.high_id=$1)
-           AND (c.status='accepted' OR (c.status='pending' AND c.requested_at>now()-interval '14 days'))
-         ORDER BY c.status,u.display_name,u.id LIMIT 100")
-        .bind(own).fetch_all(pool).await.map_err(routes::database_error)?;
+           AND (c.status='accepted' OR (c.status='pending' AND c.requested_at>now()-interval \
+           '14 days'))
+         ORDER BY c.status,u.display_name,u.id LIMIT 100",
+    )
+    .bind(own)
+    .fetch_all(pool)
+    .await
+    .map_err(routes::database_error)?;
     Ok((
         routes::no_store_headers(),
         Json(ContactsPage {
@@ -167,10 +178,22 @@ async fn request_contact(
         return Ok(false);
     }
     let (low, high) = ordered_pair(own, peer);
-    sqlx::query("DELETE FROM contacts WHERE (low_id=$1 OR high_id=$1) AND status<>'accepted' AND updated_at<now()-interval '30 days'")
-        .bind(own).execute(&mut *tx).await.map_err(routes::database_error)?;
-    let recent: i64 = sqlx::query_scalar("SELECT count(*) FROM contacts WHERE requester_id=$1 AND requested_at>now()-interval '1 day'")
-        .bind(own).fetch_one(&mut *tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "DELETE FROM contacts WHERE (low_id=$1 OR high_id=$1) AND status<>'accepted' \
+        AND updated_at<now()-interval '30 days'",
+    )
+    .bind(own)
+    .execute(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM contacts WHERE requester_id=$1 \
+        AND requested_at>now()-interval '1 day'",
+    )
+    .bind(own)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     if recent >= MAX_REQUESTS_PER_DAY {
         return Err(AuthError::RateLimited);
     }
@@ -188,9 +211,14 @@ async fn request_contact(
     }
     let counts: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT u.id,(SELECT count(*) FROM contacts c WHERE (c.low_id=u.id OR c.high_id=u.id)
-         AND (c.status='accepted' OR (c.status='pending' AND c.requested_at>now()-interval '14 days')))
-         FROM users u WHERE u.id=ANY($1)")
-        .bind(vec![own, peer]).fetch_all(&mut *tx).await.map_err(routes::database_error)?;
+         AND (c.status='accepted' OR (c.status='pending' AND c.requested_at>now()-interval '14 \
+         days')))
+         FROM users u WHERE u.id=ANY($1)",
+    )
+    .bind(vec![own, peer])
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     if counts
         .iter()
         .any(|(id, count)| *id == own && *count >= MAX_CONTACTS)
@@ -202,9 +230,18 @@ async fn request_contact(
     if counts.iter().any(|(_, count)| *count >= MAX_CONTACTS) {
         return Ok(false);
     }
-    sqlx::query("INSERT INTO contacts (low_id,high_id,requester_id,status) VALUES ($1,$2,$3,'pending')
-         ON CONFLICT (low_id,high_id) DO UPDATE SET requester_id=$3,status='pending',requested_at=now(),updated_at=now()")
-        .bind(low).bind(high).bind(own).execute(&mut *tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "INSERT INTO contacts (low_id,high_id,requester_id,status) \
+        VALUES ($1,$2,$3,'pending')
+         ON CONFLICT (low_id,high_id) DO UPDATE SET requester_id=$3,status='pending',\
+         requested_at=now(),updated_at=now()",
+    )
+    .bind(low)
+    .bind(high)
+    .bind(own)
+    .execute(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     tx.commit().await.map_err(routes::database_error)?;
     Ok(true)
 }
@@ -258,16 +295,33 @@ async fn change_contact(
         if allowed != Some(true) {
             return Err(AuthError::InvalidInput("Contact request unavailable"));
         }
-        let changed = sqlx::query("UPDATE contacts SET status='accepted',updated_at=now()
-            WHERE low_id=$1 AND high_id=$2 AND requester_id=$3 AND status='pending' AND requested_at>now()-interval '14 days'")
-            .bind(low).bind(high).bind(peer).execute(&mut *tx).await.map_err(routes::database_error)?;
+        let changed = sqlx::query(
+            "UPDATE contacts SET status='accepted',updated_at=now()
+            WHERE low_id=$1 AND high_id=$2 AND requester_id=$3 AND status='pending' \
+            AND requested_at>now()-interval '14 days'",
+        )
+        .bind(low)
+        .bind(high)
+        .bind(peer)
+        .execute(&mut *tx)
+        .await
+        .map_err(routes::database_error)?;
         if changed.rows_affected() == 0 {
             return Err(AuthError::InvalidInput("Contact request unavailable"));
         }
         true
     } else {
-        sqlx::query("UPDATE contacts SET status='declined',updated_at=now() WHERE low_id=$1 AND high_id=$2 AND status<>'declined'")
-            .bind(low).bind(high).execute(&mut *tx).await.map_err(routes::database_error)?.rows_affected() > 0
+        sqlx::query(
+            "UPDATE contacts SET status='declined',updated_at=now() WHERE low_id=$1 \
+            AND high_id=$2 AND status<>'declined'",
+        )
+        .bind(low)
+        .bind(high)
+        .execute(&mut *tx)
+        .await
+        .map_err(routes::database_error)?
+        .rows_affected()
+            > 0
     };
     tx.commit().await.map_err(routes::database_error)?;
     Ok(changed)
@@ -329,8 +383,14 @@ pub(crate) async fn accepted_contact(
     peer: Uuid,
 ) -> Result<bool, sqlx::Error> {
     let (low, high) = ordered_pair(own, peer);
-    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM contacts WHERE low_id=$1 AND high_id=$2 AND status='accepted')")
-        .bind(low).bind(high).fetch_one(connection).await
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM contacts WHERE low_id=$1 AND high_id=$2 \
+        AND status='accepted')",
+    )
+    .bind(low)
+    .bind(high)
+    .fetch_one(connection)
+    .await
 }
 
 #[derive(Serialize)]
@@ -357,10 +417,15 @@ async fn visible_saved_entries(
     own: Uuid,
 ) -> Result<Vec<(String, bool, Option<DateTime<Utc>>)>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT s.room_id,s.favorite,s.last_visited FROM saved_rooms s JOIN rooms r ON r.id=s.room_id
-         WHERE s.user_id=$1 AND (r.secret=false OR r.owner_id=$1 OR EXISTS(SELECT 1 FROM room_roles m WHERE m.room_id=r.id AND m.user_id=$1))
-         ORDER BY s.favorite DESC,s.last_visited DESC NULLS LAST,s.room_id LIMIT 150")
-        .bind(own).fetch_all(pool).await
+        "SELECT s.room_id,s.favorite,s.last_visited FROM saved_rooms s \
+            JOIN rooms r ON r.id=s.room_id
+         WHERE s.user_id=$1 AND (r.secret=false OR r.owner_id=$1 OR EXISTS(SELECT 1 \
+         FROM room_roles m WHERE m.room_id=r.id AND m.user_id=$1))
+         ORDER BY s.favorite DESC,s.last_visited DESC NULLS LAST,s.room_id LIMIT 150",
+    )
+    .bind(own)
+    .fetch_all(pool)
+    .await
 }
 
 pub(crate) async fn saved_rooms(
@@ -378,9 +443,16 @@ pub(crate) async fn saved_rooms(
     // Repeat visibility in the details query so a concurrent membership removal
     // cannot expose an unlisted room between these two bounded reads.
     let rooms: Vec<RoomListRow> = sqlx::query_as(
-        "SELECT r.id,r.display_name,r.topic,r.password_hash IS NOT NULL AS password_protected,r.moderated,r.description,r.image_version,r.secret,r.name_style,r.topic_style
-         FROM rooms r WHERE r.id=ANY($1) AND (r.secret=false OR r.owner_id=$2 OR EXISTS(SELECT 1 FROM room_roles m WHERE m.room_id=r.id AND m.user_id=$2))")
-        .bind(ids).bind(own).fetch_all(pool).await.map_err(routes::database_error)?;
+        "SELECT r.id,r.display_name,r.topic,r.password_hash IS NOT NULL AS password_protected,\
+            r.moderated,r.description,r.image_version,r.secret,r.name_style,r.topic_style
+         FROM rooms r WHERE r.id=ANY($1) AND (r.secret=false OR r.owner_id=$2 OR EXISTS(SELECT \
+         1 FROM room_roles m WHERE m.room_id=r.id AND m.user_id=$2))",
+    )
+    .bind(ids)
+    .bind(own)
+    .fetch_all(pool)
+    .await
+    .map_err(routes::database_error)?;
     let mut details: std::collections::HashMap<crate::ids::RoomId, RoomListRow> = rooms
         .into_iter()
         .map(|room| (room.id.clone(), room))
@@ -425,9 +497,16 @@ async fn save_favorite(
     let mut tx = pool.begin().await.map_err(routes::database_error)?;
     let own = lock_room_account(&mut tx, principal).await?;
     if favorite {
-        let visible: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM rooms r WHERE r.id=$1
-            AND (r.secret=false OR r.owner_id=$2 OR EXISTS(SELECT 1 FROM room_roles m WHERE m.room_id=r.id AND m.user_id=$2)))")
-            .bind(room).bind(own).fetch_one(&mut *tx).await.map_err(routes::database_error)?;
+        let visible: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM rooms r WHERE r.id=$1
+            AND (r.secret=false OR r.owner_id=$2 OR EXISTS(SELECT 1 FROM room_roles m \
+            WHERE m.room_id=r.id AND m.user_id=$2)))",
+        )
+        .bind(room)
+        .bind(own)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(routes::database_error)?;
         if !visible {
             return Err(AuthError::InvalidInput("Room unavailable"));
         }
@@ -495,9 +574,15 @@ pub(crate) async fn save_room(
 }
 
 async fn trim_recent(connection: &mut PgConnection, own: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM saved_rooms WHERE user_id=$1 AND NOT favorite AND room_id IN
-        (SELECT room_id FROM saved_rooms WHERE user_id=$1 AND NOT favorite ORDER BY last_visited DESC,room_id OFFSET $2)")
-        .bind(own).bind(MAX_RECENT).execute(connection).await?;
+    sqlx::query(
+        "DELETE FROM saved_rooms WHERE user_id=$1 AND NOT favorite AND room_id IN
+        (SELECT room_id FROM saved_rooms WHERE user_id=$1 AND NOT favorite \
+        ORDER BY last_visited DESC,room_id OFFSET $2)",
+    )
+    .bind(own)
+    .bind(MAX_RECENT)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 
@@ -515,9 +600,15 @@ pub(crate) async fn record_room_visit(
     if exists.is_none() {
         return Ok(());
     }
-    sqlx::query("INSERT INTO saved_rooms (user_id,room_id,last_visited) SELECT $1,id,now() FROM rooms WHERE id=$2
-        ON CONFLICT (user_id,room_id) DO UPDATE SET last_visited=now()")
-        .bind(own).bind(room).execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO saved_rooms (user_id,room_id,last_visited) SELECT $1,id,now() \
+        FROM rooms WHERE id=$2
+        ON CONFLICT (user_id,room_id) DO UPDATE SET last_visited=now()",
+    )
+    .bind(own)
+    .bind(room)
+    .execute(&mut *tx)
+    .await?;
     trim_recent(&mut tx, own).await?;
     tx.commit().await
 }

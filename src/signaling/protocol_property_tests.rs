@@ -59,8 +59,8 @@ fn boundary_properties_chat_text_and_unsigned_sequences_survive_json_escaping() 
         let message = ClientMessage::ChatMessage {
             attachment_ids: Vec::new(),
             content: text.clone(),
-            client_message_id: Some(format!("case-{case}")),
-            sequence: Some(sequence),
+            client_message_id: format!("case-{case}"),
+            sequence,
             reply_to: None,
         };
         let encoded = serde_json::to_vec(&message).unwrap();
@@ -75,11 +75,8 @@ fn boundary_properties_chat_text_and_unsigned_sequences_survive_json_escaping() 
             panic!("chat operation changed in case {case}");
         };
         assert_eq!(content, text);
-        assert_eq!(decoded_sequence, Some(sequence));
-        assert_eq!(
-            client_message_id.as_deref(),
-            Some(format!("case-{case}").as_str())
-        );
+        assert_eq!(decoded_sequence, sequence);
+        assert_eq!(client_message_id, format!("case-{case}"));
     }
 }
 
@@ -119,12 +116,12 @@ fn boundary_properties_integer_fields_reject_values_outside_their_wire_types() {
         Role::Owner,
     ] {
         let name = json!(role.name());
-        let body = json!({"type":"setRole", "targetParticipantId": pid("target").to_string(), "role":name});
+        let body = json!({"type":"setRole", "requestId":"control", "targetParticipantId": pid("target").to_string(), "role":name});
         let decoded: ClientMessage = serde_json::from_value(body).unwrap();
         assert_eq!(serde_json::to_value(decoded).unwrap()["role"], name);
     }
     for invalid in [json!(2), json!("Owner"), json!("superuser"), json!(null)] {
-        let body = json!({"type":"setRole", "targetParticipantId": pid("target").to_string(), "role":invalid});
+        let body = json!({"type":"setRole", "requestId":"control", "targetParticipantId": pid("target").to_string(), "role":invalid});
         assert!(serde_json::from_value::<ClientMessage>(body).is_err());
     }
     // This checks Serde integer bounds, not the smaller authorized role/layer range.
@@ -139,7 +136,7 @@ fn boundary_properties_integer_fields_reject_values_outside_their_wire_types() {
             "chatMessage",
             "sequence",
             u64::MAX,
-            json!({"content":"text"}),
+            json!({"content":"text","clientMessageId":"range"}),
         ),
     ] {
         for invalid in [json!(-1), json!(1.5), json!("1"), json!(true)] {
@@ -168,7 +165,7 @@ fn boundary_properties_nullable_settings_preserve_every_independent_patch_combin
     for broadcaster in 0..3 {
         for participants in 0..3 {
             for password in 0..3 {
-                let mut body = json!({"type":"updateRoomSettings"});
+                let mut body = json!({"type":"updateRoomSettings", "requestId":"control"});
                 for (field, state, value) in [
                     ("maxBroadcasters", broadcaster, json!(12)),
                     ("maxParticipants", participants, json!(30)),

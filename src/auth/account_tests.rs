@@ -229,6 +229,201 @@ async fn wait_for_preference_query_lock(pool: &PgPool, application: &str, query:
 }
 
 #[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn retired_authority_cannot_commit_an_in_flight_invite_or_credential_change() {
+    use crate::room::{invites, roles::Role};
+    let (pool, application) = preference_pool().await;
+    let server = crate::signaling::fixtures::account_server(pool.clone()).await;
+    let password = Uuid::new_v4().to_string();
+    let digest = crate::auth::password::hash_account_password(&password).unwrap();
+    for operation in ["registration", "room", "password", "recovery"] {
+        let principal = preference_account(&pool).await;
+        let user = principal.user;
+        let room = format!("fixture-{}", user);
+        sqlx::query("INSERT INTO rooms(id,owner_id,display_name) VALUES($1,$2,'Fixture')")
+            .bind(&room)
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET password_hash=$2 WHERE id=$1")
+            .bind(user)
+            .bind(&digest)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let bearer = crate::signaling::fixtures::bearer(&pool, principal.sid).await;
+        // Both orders are meaningful: an invite already issued must be
+        // erased, and an issuance that was waiting must fail after retirement.
+        if operation == "registration" {
+            assert!(
+                crate::auth::invites::create(State(server.clone()), bearer.clone())
+                    .await
+                    .is_ok()
+            );
+        }
+        if operation == "room" {
+            assert!(
+                invites::create(
+                    State(server.clone()),
+                    bearer.clone(),
+                    Path(room.clone()),
+                    Json(invites::CreateRoomInviteRequest {
+                        role: Role::Member,
+                        uses: None,
+                        days: None,
+                    })
+                )
+                .await
+                .is_ok()
+            );
+        }
+        let mut retirement = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE")
+            .bind(user)
+            .execute(&mut *retirement)
+            .await
+            .unwrap();
+        let state = State(server.clone());
+        let current_password = password.clone().into();
+        let handler_room = room.clone();
+        let handler = tokio::spawn(async move {
+            match operation {
+                "registration" => crate::auth::invites::create(state, bearer)
+                    .await
+                    .into_response(),
+                "room" => invites::create(
+                    state,
+                    bearer,
+                    Path(handler_room),
+                    Json(invites::CreateRoomInviteRequest {
+                        role: Role::Member,
+                        uses: None,
+                        days: None,
+                    }),
+                )
+                .await
+                .into_response(),
+                "password" => change_password(
+                    state,
+                    bearer,
+                    Json(ChangePasswordRequest {
+                        current_password,
+                        new_password: Uuid::new_v4().to_string().into(),
+                    }),
+                )
+                .await
+                .into_response(),
+                "recovery" => create_recovery_key(
+                    state,
+                    bearer,
+                    Json(RecoveryKeyRequest { current_password }),
+                )
+                .await
+                .into_response(),
+                _ => unreachable!(),
+            }
+        });
+        wait_for_preference_lock(&pool, &application).await;
+        if matches!(operation, "registration" | "room") {
+            sqlx::query("UPDATE users SET auth_version=auth_version+1 WHERE id=$1")
+                .bind(user)
+                .execute(&mut *retirement)
+                .await
+                .unwrap();
+            invites::revoke_issued_invites(&mut *retirement, user.as_uuid())
+                .await
+                .unwrap();
+        }
+        sqlx::query("DELETE FROM sessions WHERE id=$1")
+            .bind(principal.sid)
+            .execute(&mut *retirement)
+            .await
+            .unwrap();
+        retirement.commit().await.unwrap();
+        assert_eq!(
+            handler.await.unwrap().status(),
+            StatusCode::UNAUTHORIZED,
+            "{operation}"
+        );
+        let stored: (String, Option<String>, i64) = sqlx::query_as(
+            "SELECT password_hash, recovery_key_hash,
+             (SELECT count(*) FROM invites WHERE created_by=$1) FROM users WHERE id=$1",
+        )
+        .bind(user)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, (digest.clone(), None, 0), "{operation}");
+        sqlx::query("DELETE FROM rooms WHERE id=$1")
+            .bind(room)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id=$1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn selective_revocation_rolls_back_when_the_caller_expires_waiting_on_its_target() {
+    let (pool, application) = preference_pool().await;
+    let caller = preference_account(&pool).await;
+    let target = session::create_session(
+        &pool,
+        &caller.user.as_uuid(),
+        &session::generate_refresh_token().unwrap(),
+    )
+    .await
+    .unwrap();
+    let server = crate::signaling::fixtures::account_server(pool.clone()).await;
+    let headers = crate::signaling::fixtures::bearer(&pool, caller.sid).await;
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM sessions WHERE id=$1 FOR UPDATE")
+        .bind(target)
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let expiry: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "UPDATE session_access_tokens SET expires_at=clock_timestamp()+interval '2 seconds'
+         WHERE session_id=$1 RETURNING expires_at",
+    )
+    .bind(caller.sid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let request = tokio::spawn(crate::auth::sessions::revoke(
+        State(server),
+        headers,
+        Path(target),
+    ));
+    wait_for_preference_query_lock(&pool, &application, "DELETE FROM sessions WHERE user_id =%")
+        .await;
+    let remaining = (expiry - chrono::Utc::now()).to_std().unwrap_or_default();
+    tokio::time::sleep(remaining + std::time::Duration::from_millis(30)).await;
+    blocker.rollback().await.unwrap();
+    assert_eq!(
+        request.await.unwrap().into_response().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let still_live: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE id=$1)")
+        .bind(target)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(still_live);
+    sqlx::query("DELETE FROM users WHERE id=$1")
+        .bind(caller.user)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 #[ignore = "requires migrated disposable TEST_DATABASE_URL"]
 async fn database_preference_patches_merge_concurrent_fields_and_repeat_ignore_safely() {
     let (pool, _) = preference_pool().await;
@@ -806,6 +1001,58 @@ fn avatar_version(profile: &serde_json::Value, account: Uuid) -> String {
         "{version}"
     );
     version.to_owned()
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn a_dormant_room_id_collision_is_a_conflict_and_preserves_the_original() {
+    let (pool, _) = preference_pool().await;
+    let principal = preference_account(&pool).await;
+    let metrics = crate::metrics::ServerMetrics::new();
+    let rooms = crate::room::RoomManager::new_for_connection_tests_with_pool(
+        metrics.clone(),
+        Some(pool.clone()),
+    )
+    .await;
+    let server = SignalingServer::new(
+        std::sync::Arc::new(rooms),
+        metrics,
+        Some(pool.clone()),
+        &crate::config::Config::for_tests(),
+    )
+    .unwrap();
+    let fixture = ProfileFixture {
+        pool,
+        server,
+        principal,
+    };
+    let room = format!("duplicate-{}", Uuid::new_v4());
+    let create = |name| {
+        axum::body::Body::from(serde_json::json!({"id": &room, "display_name": name}).to_string())
+    };
+    for (name, expected) in [
+        ("Original", StatusCode::OK),
+        ("Duplicate", StatusCode::CONFLICT),
+    ] {
+        let request = axum::http::Request::post("/api/rooms")
+            .header(axum::http::header::CONTENT_TYPE, "application/json");
+        assert_eq!(
+            fixture.send(request, create(name), true).await.status(),
+            expected
+        );
+    }
+    let original: String = sqlx::query_scalar("SELECT display_name FROM rooms WHERE id=$1")
+        .bind(&room)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+    assert_eq!(original, "Original");
+    sqlx::query("DELETE FROM rooms WHERE id=$1")
+        .bind(room)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    fixture.close().await;
 }
 
 #[tokio::test]

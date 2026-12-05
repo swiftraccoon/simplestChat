@@ -34,11 +34,19 @@ pub(crate) enum Fault {
 /// One response: its status, its `Set-Cookie` headers in order, and the body
 /// of a successful answer, or why that body could not be taken. The head
 /// stands either way: its cookies count even when the body fails.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub(crate) struct Answer {
     pub(crate) status: u16,
     pub(crate) cookies: Vec<String>,
     pub(crate) body: Result<Vec<u8>, Fault>,
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Answer")
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 
 enum Framing {

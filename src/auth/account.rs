@@ -14,7 +14,7 @@
 
 use super::{
     access_tokens, password_policy, routes, session,
-    sessions::lock_current_session,
+    sessions::{ensure_locked_session_current, lock_current_session},
     types::{AuthError, Principal},
 };
 use crate::ids::UserId;
@@ -416,29 +416,6 @@ pub(crate) async fn patch_preferences(
     Ok((routes::no_store_headers(), Json(preferences)))
 }
 
-/// The session row is already locked. Its admission predicate may have been
-/// evaluated before a lock wait, so use a fresh clock after the wait and before
-/// committing the preference operation.
-async fn ensure_preference_session_current(
-    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    id: Uuid,
-    principal: &Principal,
-) -> Result<(), AuthError> {
-    let live: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM sessions
-         WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp())",
-    )
-    .bind(principal.sid)
-    .bind(id)
-    .fetch_one(&mut **transaction)
-    .await
-    .map_err(routes::database_error)?;
-    if !live {
-        return Err(AuthError::InvalidToken);
-    }
-    principal.ensure_unexpired()
-}
-
 async fn current_preferences(
     pool: &PgPool,
     principal: &Principal,
@@ -446,14 +423,14 @@ async fn current_preferences(
     principal.ensure_unexpired()?;
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
     let (id, _) = lock_current_session(&mut transaction, principal).await?;
-    ensure_preference_session_current(&mut transaction, id, principal).await?;
+    ensure_locked_session_current(&mut transaction, principal).await?;
     let saved = sqlx::query_scalar("SELECT preferences FROM users WHERE id=$1")
         .bind(id)
         .fetch_optional(&mut *transaction)
         .await
         .map_err(routes::database_error)?;
     let preferences = stored_preferences(saved, id)?;
-    ensure_preference_session_current(&mut transaction, id, principal).await?;
+    ensure_locked_session_current(&mut transaction, principal).await?;
     transaction.commit().await.map_err(routes::database_error)?;
     Ok((id, preferences))
 }
@@ -466,7 +443,7 @@ async fn save_preferences(
     principal.ensure_unexpired()?;
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
     let (id, _) = lock_current_session(&mut transaction, principal).await?;
-    ensure_preference_session_current(&mut transaction, id, principal).await?;
+    ensure_locked_session_current(&mut transaction, principal).await?;
     let saved = sqlx::query_scalar("SELECT preferences FROM users WHERE id=$1")
         .bind(id)
         .fetch_one(&mut *transaction)
@@ -488,7 +465,7 @@ async fn save_preferences(
     .execute(&mut *transaction)
     .await
     .map_err(routes::database_error)?;
-    ensure_preference_session_current(&mut transaction, id, principal).await?;
+    ensure_locked_session_current(&mut transaction, principal).await?;
     transaction.commit().await.map_err(routes::database_error)?;
     Ok((id, preferences))
 }
@@ -918,12 +895,22 @@ pub(crate) async fn change_password(
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
     let id = principal.user.as_uuid();
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
-    let changed = sqlx::query("UPDATE users SET password_hash = $2, auth_version = auth_version + 1, updated_at = now() WHERE id = $1 AND password_hash = $3 AND auth_version = $4")
-        .bind(id).bind(new_hash).bind(old_hash).bind(principal.auth_version)
-        .execute(&mut *transaction).await.map_err(routes::database_error)?;
+    lock_current_session(&mut transaction, &principal).await?;
+    let changed = sqlx::query(
+        "UPDATE users SET password_hash = $2, auth_version = auth_version + 1, updated_at = now()
+         WHERE id = $1 AND password_hash = $3 AND auth_version = $4",
+    )
+    .bind(id)
+    .bind(new_hash)
+    .bind(old_hash)
+    .bind(principal.auth_version)
+    .execute(&mut *transaction)
+    .await
+    .map_err(routes::database_error)?;
     if changed.rows_affected() == 0 {
         return Err(AuthError::InvalidCredentials);
     }
+    ensure_locked_session_current(&mut transaction, &principal).await?;
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(id)
         .execute(&mut *transaction)
@@ -932,6 +919,7 @@ pub(crate) async fn change_password(
     crate::room::invites::revoke_issued_invites(&mut *transaction, id)
         .await
         .map_err(routes::database_error)?;
+    principal.ensure_unexpired()?;
     transaction.commit().await.map_err(routes::database_error)?;
     server.revoke_account_sessions(principal.user, principal.auth_version + 1);
     Ok((
@@ -991,11 +979,24 @@ pub(crate) async fn create_recovery_key(
     let key_hash = recovery_hash(&key)?;
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
     let id = principal.user.as_uuid();
-    let updated = sqlx::query("UPDATE users SET recovery_key_hash = $2, updated_at = now() WHERE id = $1 AND password_hash = $3 AND auth_version = $4")
-        .bind(id).bind(key_hash).bind(old_hash).bind(principal.auth_version).execute(pool).await.map_err(routes::database_error)?;
+    let mut transaction = pool.begin().await.map_err(routes::database_error)?;
+    lock_current_session(&mut transaction, &principal).await?;
+    let updated = sqlx::query(
+        "UPDATE users SET recovery_key_hash = $2, updated_at = now()
+         WHERE id = $1 AND password_hash = $3 AND auth_version = $4",
+    )
+    .bind(id)
+    .bind(key_hash)
+    .bind(old_hash)
+    .bind(principal.auth_version)
+    .execute(&mut *transaction)
+    .await
+    .map_err(routes::database_error)?;
     if updated.rows_affected() == 0 {
         return Err(AuthError::InvalidCredentials);
     }
+    ensure_locked_session_current(&mut transaction, &principal).await?;
+    transaction.commit().await.map_err(routes::database_error)?;
     Ok((
         routes::no_store_headers(),
         Json(RecoveryKeyResponse {
@@ -1013,8 +1014,18 @@ async fn consume_recovery(
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
     // Conditional UPDATE takes the user lock, atomically consumes this key, and
     // serializes with password changes, session issuance, and refresh rotation.
-    let (id, version): (Uuid, i64) = sqlx::query_as("UPDATE users SET password_hash = $3, recovery_key_hash = NULL, auth_version = auth_version + 1, updated_at = now() WHERE email = $1 AND recovery_key_hash = $2 RETURNING id, auth_version")
-        .bind(email).bind(key_hash).bind(new_hash).fetch_optional(&mut *transaction).await.map_err(routes::database_error)?.ok_or(AuthError::InvalidCredentials)?;
+    let (id, version): (Uuid, i64) = sqlx::query_as(
+        "UPDATE users SET password_hash = $3, \
+        recovery_key_hash = NULL, auth_version = auth_version + 1, updated_at = now() \
+        WHERE email = $1 AND recovery_key_hash = $2 RETURNING id, auth_version",
+    )
+    .bind(email)
+    .bind(key_hash)
+    .bind(new_hash)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(routes::database_error)?
+    .ok_or(AuthError::InvalidCredentials)?;
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
         .bind(id)
         .execute(&mut *transaction)

@@ -846,7 +846,8 @@ async fn metrics_handler(State(server): State<SignalingServer>, headers: HeaderM
     crate::metrics::append_gauge(
         &mut body,
         "simplestchat_connection_permits_in_use",
-        "Connection permits held by accepted sockets and by handshake authentication work; MAX_CONNECTIONS is enforced against this, not against connections_active",
+        "Connection permits held by accepted sockets and by handshake authentication work; \
+            MAX_CONNECTIONS is enforced against this, not against connections_active",
         server.connection_count() as u64,
     );
     use std::fmt::Write as _;
@@ -854,14 +855,18 @@ async fn metrics_handler(State(server): State<SignalingServer>, headers: HeaderM
     let revision = server.source_revision.as_deref().unwrap_or("unknown");
     let _ = writeln!(
         body,
-        "# HELP simplestchat_build_info Deployed server source revision\n# TYPE simplestchat_build_info gauge\nsimplestchat_build_info{{revision=\"{revision}\"}} 1"
+        "# HELP simplestchat_build_info Deployed server source revision\n\
+            # TYPE simplestchat_build_info gauge\n\
+            simplestchat_build_info{{revision=\"{revision}\"}} 1"
     );
     if let Some(pool) = &server.db_pool {
         let total = pool.size() as u64;
         let idle = pool.num_idle() as u64;
         let _ = writeln!(
             body,
-            "# HELP simplestchat_db_pool_connections Current idle and in-use connections plus configured maximum; component reads are not atomic\n# TYPE simplestchat_db_pool_connections gauge"
+            "# HELP simplestchat_db_pool_connections Current idle and in-use connections plus \
+                configured maximum; component reads are not atomic\n\
+                # TYPE simplestchat_db_pool_connections gauge"
         );
         for (state, count) in [
             ("idle", idle),
@@ -876,7 +881,8 @@ async fn metrics_handler(State(server): State<SignalingServer>, headers: HeaderM
     }
     let _ = writeln!(
         body,
-        "# HELP simplestchat_password_work_in_use Password jobs holding permits including jobs whose request was cancelled\n# TYPE simplestchat_password_work_in_use gauge"
+        "# HELP simplestchat_password_work_in_use Password jobs holding permits including jobs \
+            whose request was cancelled\n# TYPE simplestchat_password_work_in_use gauge"
     );
     for (lane, count) in [
         (
@@ -894,7 +900,8 @@ async fn metrics_handler(State(server): State<SignalingServer>, headers: HeaderM
     }
     let _ = writeln!(
         body,
-        "# HELP simplestchat_password_work_capacity Configured maximum concurrent password jobs\n# TYPE simplestchat_password_work_capacity gauge"
+        "# HELP simplestchat_password_work_capacity Configured maximum concurrent password \
+            jobs\n# TYPE simplestchat_password_work_capacity gauge"
     );
     for (lane, capacity) in [
         ("auth", server.max_password_work),
@@ -1075,7 +1082,11 @@ async fn observe_http_request(
     let route = request.extensions().get::<MatchedPath>().cloned();
     let method = request.method().as_str().to_owned();
     let request_id = uuid::Uuid::new_v4().to_string();
-    let span = tracing::info_span!("http_request", request_id = %request_id, route = telemetry::route_label(route.as_ref()));
+    let span = tracing::info_span!(
+        "http_request",
+        request_id = %request_id,
+        route = telemetry::route_label(route.as_ref()),
+    );
     let mut response = next.run(request).instrument(span).await;
     metrics.telemetry().record_http(
         route.as_ref(),
@@ -1281,7 +1292,10 @@ fn is_loopback_host(host: &str) -> bool {
 /// The application's own content security policy. The reverse proxy carries
 /// the same text as a default for responses it answers itself (`Caddyfile`),
 /// so a handler's tighter policy is what the browser receives.
-pub(crate) const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'";
+pub(crate) const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; base-uri 'none'; \
+    object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src \
+    'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; \
+    font-src 'self'";
 
 /// The fixed security headers every response carries. `security/http-policy.json`
 /// (written by `cargo run -q -p xtask -- http-policy`) carries this table and the

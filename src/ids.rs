@@ -16,11 +16,8 @@ use uuid::Uuid;
 pub const MAX_ROOM_ID_LEN: usize = 128;
 
 /// A room identifier: 1 to 128 ASCII letters, digits, hyphens or underscores.
-#[derive(
-    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, sqlx::Type,
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[sqlx(transparent)]
 pub struct RoomId(String);
 
 /// Why a room identifier was refused.
@@ -117,19 +114,59 @@ impl From<RoomId> for String {
     }
 }
 
+impl sqlx::Type<sqlx::Postgres> for RoomId {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        <String as sqlx::Type<sqlx::Postgres>>::type_info()
+    }
+
+    fn compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <String as sqlx::Type<sqlx::Postgres>>::compatible(ty)
+    }
+}
+
+impl sqlx::postgres::PgHasArrayType for RoomId {
+    fn array_type_info() -> sqlx::postgres::PgTypeInfo {
+        <String as sqlx::postgres::PgHasArrayType>::array_type_info()
+    }
+
+    fn array_compatible(ty: &sqlx::postgres::PgTypeInfo) -> bool {
+        <String as sqlx::postgres::PgHasArrayType>::array_compatible(ty)
+    }
+}
+
+impl sqlx::Encode<'_, sqlx::Postgres> for RoomId {
+    fn encode_by_ref(
+        &self,
+        buf: &mut sqlx::postgres::PgArgumentBuffer,
+    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+        <String as sqlx::Encode<'_, sqlx::Postgres>>::encode_by_ref(&self.0, buf)
+    }
+}
+
+impl sqlx::Decode<'_, sqlx::Postgres> for RoomId {
+    fn decode(value: sqlx::postgres::PgValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
+        Ok(Self::new(
+            <&str as sqlx::Decode<'_, sqlx::Postgres>>::decode(value)?,
+        )?)
+    }
+}
+
+// Accept documentation and explicit visibility. Configuration belongs on the
+// invocation so it applies to the type and all its implementations together.
 macro_rules! uuid_id {
-    ($(#[$doc:meta])* $name:ident) => {
-        uuid_id!(@define $(#[$doc])* $name, #[derive(sqlx::Type)] #[sqlx(transparent)]);
+    ($(#[doc = $doc:literal])* $visibility:vis struct $name:ident) => {
+        uuid_id!(@define $(#[doc = $doc])* $visibility struct $name,
+            #[derive(sqlx::Type)] #[sqlx(transparent)]);
     };
-    ($(#[$doc:meta])* $name:ident, text) => {
-        uuid_id!(@define $(#[$doc])* $name,);
+    ($(#[doc = $doc:literal])* $visibility:vis struct $name:ident, text) => {
+        uuid_id!(@define $(#[doc = $doc])* $visibility struct $name,);
     };
-    (@define $(#[$doc:meta])* $name:ident, $(#[$attr:meta])*) => {
-        $(#[$doc])*
+    (@define $(#[doc = $doc:literal])* $visibility:vis struct $name:ident, $(#[$attr:meta])*) => {
+        $(#[doc = $doc])*
         $(#[$attr])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
         #[serde(transparent)]
-        pub struct $name(Uuid);
+        $visibility struct $name(Uuid);
 
         impl $name {
             /// Mint a fresh random identifier.
@@ -173,7 +210,7 @@ macro_rules! uuid_id {
 
 uuid_id!(
     /// A participant: the account's subject for signed-in users, a fresh UUID for guests.
-    ParticipantId,
+    pub struct ParticipantId,
     text
 );
 
@@ -207,11 +244,11 @@ impl sqlx::Decode<'_, sqlx::Postgres> for ParticipantId {
 
 uuid_id!(
     /// A chat message.
-    MessageId
+    pub struct MessageId
 );
 uuid_id!(
     /// A registered account.
-    UserId
+    pub struct UserId
 );
 
 /// Deterministic identifiers for tests: names stay readable while the types stay real.
@@ -329,6 +366,45 @@ mod tests {
         assert_eq!(serde_json::to_string(&id).unwrap(), "\"lobby\"");
         assert!(serde_json::from_str::<RoomId>("\"bad room\"").is_err());
         assert!(serde_json::from_str::<RoomId>("\"\"").is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+    async fn room_ids_validate_during_sql_decoding() {
+        let pool = sqlx::PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        for text in ["", "invalid/slash", "é", &"x".repeat(129), "valid-A_1"] {
+            let decoded = sqlx::query_scalar::<_, RoomId>("SELECT $1::text")
+                .bind(text)
+                .fetch_one(&pool)
+                .await;
+            assert_eq!(decoded.ok(), RoomId::new(text).ok());
+        }
+        let valid = vec![RoomId::new("one").unwrap(), RoomId::new("two-2").unwrap()];
+        for query in ["SELECT $1::text[]", "SELECT $1::varchar[]"] {
+            let decoded: Vec<RoomId> = sqlx::query_scalar(query)
+                .bind(&valid)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(decoded, valid);
+            let invalid = sqlx::query_scalar::<_, Vec<RoomId>>(query)
+                .bind(vec!["valid", "invalid/room"])
+                .fetch_one(&pool)
+                .await;
+            assert!(matches!(invalid, Err(sqlx::Error::ColumnDecode { .. })));
+        }
+    }
+
+    #[test]
+    fn private_uuid_ids_can_be_defined_where_they_are_used() {
+        uuid_id!(struct LocalId, text);
+        let id = LocalId::random();
+        assert_eq!(
+            id.to_string().parse::<LocalId>().unwrap().as_uuid(),
+            id.as_uuid()
+        );
     }
 
     #[test]

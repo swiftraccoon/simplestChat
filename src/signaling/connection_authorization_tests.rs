@@ -65,7 +65,7 @@ async fn authenticated_join_uses_requested_room_name_without_changing_identity()
                     room_manager: &manager,
                     turn_config: &None,
                     reconnect_token: &mut reconnect,
-                    bwe_sender: &None,
+                    stats: &mut None,
                     is_authenticated: true,
                     client_ip: None,
                 },
@@ -151,7 +151,7 @@ async fn authenticated_join_validates_the_requested_room_name() {
                 room_manager: &manager,
                 turn_config: &None,
                 reconnect_token: &mut reconnect,
-                bwe_sender: &None,
+                stats: &mut None,
                 is_authenticated: true,
                 client_ip: None,
             },
@@ -192,7 +192,7 @@ async fn authorization_dispatch_rejects_every_room_operation_after_sender_or_mem
             room_manager: &manager,
             turn_config: &None,
             reconnect_token: &mut reconnect,
-            bwe_sender: &None,
+            stats: &mut None,
             is_authenticated: false,
             client_ip: None,
         },
@@ -234,7 +234,7 @@ async fn authorization_dispatch_rejects_every_room_operation_after_sender_or_mem
                     room_manager: &manager,
                     turn_config: &None,
                     reconnect_token: &mut reconnect,
-                    bwe_sender: &None,
+                    stats: &mut None,
                     is_authenticated: false,
                     client_ip: None,
                 },
@@ -259,27 +259,49 @@ async fn authorization_dispatch_rejects_every_room_operation_after_sender_or_mem
 
 #[tokio::test]
 async fn authorization_dispatch_lobby_policy_covers_every_decoded_operation() {
+    let mut socket = heartbeat_tests::Fixture::new().await;
+    let (_moderator, _moderator_sender, _receiver) = heartbeat_tests::install_lobby(&socket).await;
+    let waiting = socket.join().await.unwrap();
+    assert_eq!(waiting["type"], "lobbyWaiting");
+    let room_id = rid("heartbeat-test");
+    let state = socket.manager.room_for_connection_tests(&room_id);
+    let (participant, sender, lobby) = {
+        let room = state.read().await;
+        let entry = room.lobby.values().next().unwrap();
+        (
+            entry.participant_id,
+            entry.sender.clone(),
+            entry.in_lobby_flag.clone(),
+        )
+    };
     let metrics = ServerMetrics::new();
-    let manager = Arc::new(RoomManager::new_for_connection_tests(metrics.clone()).await);
-    let (sender, mut receiver) = mpsc::channel(8);
     let reply = ReplySender {
         metrics: &metrics,
         sender: &sender,
         request_id: Some("policy"),
     };
-    let lobby = Arc::new(AtomicBool::new(true));
-    let participant = ParticipantId::random();
-    let mut room = Some(rid("policy-room"));
+    let mut room = Some(room_id);
     let mut reconnect = Uuid::new_v4().to_string();
-    let mut allowed = Vec::new();
+    let mut join = None;
+    let mut leave = None;
     for row in manifest().websocket {
         match row.lobby.as_str() {
             "socket-authentication" => {
                 assert_eq!(row.boundary, "current-session-renewal");
                 continue;
             }
+            "socket-reconnect" => {
+                assert_eq!(row.variant, "Reconnect");
+                let result = socket.request(row.body, "reconnectResult").await.unwrap();
+                assert_eq!(result["success"], false);
+                continue;
+            }
             "allow" => {
-                allowed.push(row.variant);
+                match row.variant.as_str() {
+                    "JoinRoom" => join = Some(row.body),
+                    "LeaveRoom" => leave = Some(row.body),
+                    other => panic!("unexercised waiting-room allowance: {other}"),
+                }
                 continue;
             }
             "deny" => {}
@@ -293,10 +315,10 @@ async fn authorization_dispatch_lobby_policy_covers_every_decoded_operation() {
                 current_room_id: &mut room,
                 in_lobby: &lobby,
                 reply: &reply,
-                room_manager: &manager,
+                room_manager: &socket.manager,
                 turn_config: &None,
                 reconnect_token: &mut reconnect,
-                bwe_sender: &None,
+                stats: &mut None,
                 is_authenticated: false,
                 client_ip: None,
             },
@@ -310,12 +332,27 @@ async fn authorization_dispatch_lobby_policy_covers_every_decoded_operation() {
             row.operation
         );
     }
-    assert_eq!(
-        allowed,
-        ["JoinRoom", "LeaveRoom", "Reconnect", "ChatMessage"]
-    );
-    assert!(receiver.try_recv().is_err());
-    manager.drain_signal().begin_draining();
+    socket.observe_alive(Duration::from_secs(1)).await.unwrap();
+    socket
+        .send(leave.expect("leave is allowed while waiting"))
+        .await
+        .unwrap();
+    socket
+        .send(serde_json::json!({"type":"getRouterRtpCapabilities"}))
+        .await
+        .unwrap();
+    let refusal = socket.next_message().await.unwrap();
+    assert_eq!(refusal["message"], "Not in a room");
+    assert!(state.read().await.lobby.is_empty());
+    assert_eq!(socket.join().await.unwrap()["type"], "lobbyWaiting");
+    socket.observe_alive(Duration::from_secs(1)).await.unwrap();
+    let joined = socket
+        .request(join.expect("join is allowed while waiting"), "roomJoined")
+        .await
+        .unwrap();
+    assert_eq!(joined["participantId"], participant.to_string());
+    assert!(state.read().await.lobby.is_empty());
+    socket.finish().await;
 }
 
 #[tokio::test]
@@ -347,7 +384,7 @@ async fn authorization_dispatch_moderation_checks_actor_and_target_roles() {
                 room_manager: &manager,
                 turn_config: &None,
                 reconnect_token: &mut Uuid::new_v4().to_string(),
-                bwe_sender: &None,
+                stats: &mut None,
                 is_authenticated: false,
                 client_ip: None,
             },
@@ -385,9 +422,11 @@ async fn authorization_dispatch_moderation_checks_actor_and_target_roles() {
             // the production administration rate bucket or weakening it.
             for message in [
                 ClientMessage::CloseCam {
+                    request_id: "policy".into(),
                     target_participant_id: *target,
                 },
                 ClientMessage::SetRole {
+                    request_id: "policy".into(),
                     target_participant_id: *target,
                     role: target_role,
                 },
@@ -402,7 +441,7 @@ async fn authorization_dispatch_moderation_checks_actor_and_target_roles() {
                         room_manager: &manager,
                         turn_config: &None,
                         reconnect_token: &mut String::new(),
-                        bwe_sender: &None,
+                        stats: &mut None,
                         is_authenticated: false,
                         client_ip: None,
                     },
@@ -451,7 +490,7 @@ async fn authorization_dispatch_moderation_checks_actor_and_target_roles() {
                     room_manager: &manager,
                     turn_config: &None,
                     reconnect_token: &mut String::new(),
-                    bwe_sender: &None,
+                    stats: &mut None,
                     is_authenticated: false,
                     client_ip: None,
                 },

@@ -569,7 +569,8 @@ impl RoomManager {
             .close_producer(&media_participant_id, producer_id)
             .await?;
 
-        // Remove from room's participant tracking, observer maps, and notify others (per-room write lock)
+        // Remove from room's participant tracking, observer maps, and notify others (per-room
+        // write lock)
         let (active_obs, audio_obs, was_audio) = {
             let room_lock = self.get_room(room_id)?;
             let mut room = room_lock.write().await;
@@ -846,7 +847,7 @@ impl RoomManager {
         let pending = transports
             .set_bandwidth_ceiling_for_transport(
                 &media_participant_id,
-                Some(expected_transport),
+                expected_transport,
                 spatial_layer,
             )
             .await?;

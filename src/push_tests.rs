@@ -240,7 +240,7 @@ impl IsolatedPushDatabase {
         let sender = Uuid::new_v4();
         let conversation = format!("pm:{sender}:{user}");
         sqlx::query("INSERT INTO chat_messages(id,conversation,sender_account,recipient_account,sender_session,client_message_id,sent_at,expires_at,body)
-            VALUES($1,$2,$3,$4,$3,$1::text,now(),now()+interval '90 days','{}'::jsonb)")
+            VALUES($1,$2,$3,$4,$3,$1::text,now(),now()+interval '90 days',jsonb_build_object('revision',0))")
             .bind(id).bind(&conversation).bind(sender).bind(user).execute(&self.pool).await.unwrap();
         (id, conversation)
     }
@@ -348,7 +348,9 @@ async fn push_start_attaches_the_key_it_creates() {
     let before: i64 = sqlx::query_scalar(keys).fetch_one(&db.pool).await.unwrap();
     assert_eq!(before, 0);
     let server = crate::signaling::fixtures::account_server(db.pool.clone()).await;
-    let (server, worker) = start(&db.pool, server).await.unwrap();
+    let drain = server.room_manager().drain_signal();
+    let mut workers = tokio::task::JoinSet::new();
+    let server = start(&db.pool, server, &mut workers).await.unwrap();
     let after: i64 = sqlx::query_scalar(keys).fetch_one(&db.pool).await.unwrap();
     assert_eq!(after, 1, "the start created the signing key");
     let stored = load_key(&db.pool).await.unwrap();
@@ -365,8 +367,121 @@ async fn push_start_attaches_the_key_it_creates() {
     .unwrap();
     assert_eq!(body["publicKey"], stored.public.as_str());
     assert_eq!(body["enabled"], false);
-    worker.abort();
-    assert!(worker.await.unwrap_err().is_cancelled());
+    drain.begin_draining();
+    crate::shutdown::drain_database_workers(&mut workers, Duration::from_secs(5))
+        .await
+        .unwrap();
+    db.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn drain_finishes_an_admitted_notification_before_closing_the_pool() {
+    let db = IsolatedPushDatabase::new().await;
+    let principal = db.session(db.user().await).await;
+    save_subscription(
+        &db.pool,
+        &principal,
+        "https://fcm.googleapis.com/fcm/send/fixture",
+    )
+    .await
+    .unwrap();
+    // Without an unread message the delivery needs no network. Hold its
+    // completion update after it has claimed the subscription.
+    enqueue(&db.pool, principal.user.as_uuid()).await;
+    db.due().await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION hold_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN PERFORM pg_advisory_xact_lock(7219647820751042); RETURN NEW; END; $$;
+         CREATE TRIGGER hold_completion BEFORE UPDATE OF pending_since ON push_subscriptions
+         FOR EACH ROW EXECUTE FUNCTION hold_completion();",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    let mut blocker = db.pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(7219647820751042)")
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let server = crate::signaling::fixtures::account_server(db.pool.clone()).await;
+    let drain = server.room_manager().drain_signal();
+    let mut workers = tokio::task::JoinSet::new();
+    let _server = start(&db.pool, server, &mut workers).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(4), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+                 AND query LIKE 'UPDATE push_subscriptions SET pending_since=CASE%'
+                 AND wait_event_type='Lock')",
+            )
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    drain.begin_draining();
+    let joined = crate::shutdown::drain_database_workers(&mut workers, Duration::from_secs(4));
+    tokio::pin!(joined);
+    assert!(futures_util::poll!(&mut joined).is_pending());
+    blocker.rollback().await.unwrap();
+    joined.await.unwrap();
+    let settled: bool =
+        sqlx::query_scalar("SELECT pending_since IS NULL AND attempts=0 FROM push_subscriptions")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert!(settled);
+    // A later worker that was still trying to claim when drain started
+    // leaves the next notification due, without spending a delivery attempt.
+    enqueue(&db.pool, principal.user.as_uuid()).await;
+    db.due().await;
+    let drain = crate::shutdown::DrainSignal::default();
+    let mut blocker = db.pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE push_subscriptions IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let claim = tokio::spawn({
+        let pool = db.pool.clone();
+        let drain = drain.clone();
+        async move { claim_pending(&pool, &drain).await.unwrap() }
+    });
+    tokio::time::timeout(Duration::from_secs(4), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+                 AND query LIKE 'WITH due AS (SELECT id FROM push_subscriptions%'
+                 AND wait_event_type='Lock')",
+            )
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    drain.begin_draining();
+    blocker.rollback().await.unwrap();
+    assert!(claim.await.unwrap().is_empty());
+    let due: bool = sqlx::query_scalar(
+        "SELECT attempts=0 AND pending_since IS NOT NULL AND next_attempt_at<=now()
+         FROM push_subscriptions",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    assert!(due);
     db.close().await;
 }
 
@@ -388,15 +503,25 @@ async fn database_notifications_coalesce_pending_generations_and_suppress_read_r
     enqueue(&db.pool, user).await;
     enqueue(&db.pool, user).await;
     assert!(
-        claim_pending(&db.pool).await.unwrap().is_empty(),
+        claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+            .await
+            .unwrap()
+            .is_empty(),
         "coalescing delay is respected"
     );
     db.due().await;
-    let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+    let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     assert_eq!(pending.generation, 2);
     assert_eq!(pending.attempts, 1);
     assert!(
-        claim_pending(&db.pool).await.unwrap().is_empty(),
+        claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+            .await
+            .unwrap()
+            .is_empty(),
         "claimed entries cannot be claimed twice immediately"
     );
     assert!(still_unread(&db.pool, &pending).await.unwrap());
@@ -414,7 +539,11 @@ async fn database_notifications_coalesce_pending_generations_and_suppress_read_r
         "a message arriving during delivery owns a newer generation"
     );
     db.due().await;
-    let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+    let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     assert_eq!(pending.generation, 3);
     sqlx::query(
         "INSERT INTO chat_read_cursors(user_id,conversation,message_id,sent_at,expires_at)
@@ -438,12 +567,14 @@ async fn database_notifications_coalesce_pending_generations_and_suppress_read_r
         still_unread(&db.pool, &pending).await.unwrap(),
         "expired markers cannot suppress new retained unread data"
     );
-    sqlx::query("UPDATE chat_messages SET body=jsonb_build_object('removedAt',now()::text)")
-        .execute(&db.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE chat_messages SET body=body || jsonb_build_object('removedAt',now()::text)",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
     assert!(!still_unread(&db.pool, &pending).await.unwrap());
-    sqlx::query("UPDATE chat_messages SET body='{}'::jsonb")
+    sqlx::query("UPDATE chat_messages SET body=body - 'removedAt'")
         .execute(&db.pool)
         .await
         .unwrap();
@@ -496,7 +627,11 @@ async fn database_notifications_bound_retries_and_remove_expired_endpoints() {
     enqueue(&db.pool, user).await;
     for attempt in 1..=5 {
         db.due().await;
-        let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+        let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
         assert_eq!(pending.attempts, attempt);
         finish_delivery(&db.pool, &pending, Delivery::Retry)
             .await
@@ -511,7 +646,11 @@ async fn database_notifications_bound_retries_and_remove_expired_endpoints() {
     }
     enqueue(&db.pool, user).await;
     db.due().await;
-    let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+    let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     finish_delivery(&db.pool, &pending, Delivery::Expired)
         .await
         .unwrap();
@@ -544,7 +683,11 @@ async fn database_notifications_obey_account_and_peer_policy_without_advancing_u
         .unwrap();
     enqueue(&db.pool, user).await;
     db.due().await;
-    let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+    let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     assert!(still_unread(&db.pool, &pending).await.unwrap());
     sqlx::query(
         "INSERT INTO account_notification_preferences(user_id,private_messages) VALUES($1,FALSE)",
@@ -630,7 +773,11 @@ async fn database_notifications_quiet_hours_follow_midnight_and_daylight_saving(
     db.incoming(user).await;
     enqueue(&db.pool, user).await;
     db.due().await;
-    let pending = claim_pending(&db.pool).await.unwrap().pop().unwrap();
+    let pending = claim_pending(&db.pool, &crate::shutdown::DrainSignal::default())
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
     sqlx::query("INSERT INTO account_notification_preferences(user_id,quiet_start,quiet_end,quiet_timezone) VALUES($1,1320,420,'America/New_York')")
         .bind(user).execute(&db.pool).await.unwrap();
     for (instant, allowed) in [

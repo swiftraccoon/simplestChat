@@ -99,7 +99,7 @@ struct HistoryEntry {
 
 struct ChatReceipt {
     sender_session: Uuid,
-    sequence: Option<u64>,
+    sequence: u64,
     accepted_at: std::time::Instant,
     bytes: usize,
     message: ChatEntry,
@@ -111,7 +111,7 @@ struct PreparedChat {
     sender_session: Uuid,
     sender_authenticated: bool,
     recipient: Option<(String, Uuid, mpsc::Sender<crate::OutboundJson>)>,
-    sequence: Option<u64>,
+    sequence: u64,
     receipt_bytes: usize,
     now: std::time::Instant,
     persist: bool,
@@ -121,9 +121,9 @@ struct PreparedChat {
 struct ChatAttempt {
     content: String,
     attachment_ids: Vec<Uuid>,
-    client_message_id: Option<String>,
+    client_message_id: String,
     recipient_id: Option<ParticipantId>,
-    sequence: Option<u64>,
+    sequence: u64,
     retry_session: Option<String>,
     reply_to: Option<MessageId>,
 }
@@ -1313,7 +1313,7 @@ impl RoomManager {
         sender_id: &ParticipantId,
         expected_sender: &mpsc::Sender<crate::OutboundJson>,
         content: String,
-        client_message_id: Option<String>,
+        (client_message_id, sequence): (String, u64),
         recipient_id: Option<&ParticipantId>,
     ) -> Result<(), RoomError> {
         let command = match recipient_id {
@@ -1321,16 +1321,15 @@ impl RoomManager {
                 target_participant_id: target.to_owned(),
                 content,
                 attachment_ids: Vec::new(),
-                client_message_id: client_message_id
-                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
-                sequence: None,
+                client_message_id,
+                sequence,
                 reply_to: None,
             },
             None => ClientMessage::ChatMessage {
                 content,
                 attachment_ids: Vec::new(),
                 client_message_id,
-                sequence: None,
+                sequence,
                 reply_to: None,
             },
         };
@@ -1371,7 +1370,7 @@ impl RoomManager {
             } => ChatAttempt {
                 content: content.clone(),
                 attachment_ids: attachment_ids.clone(),
-                client_message_id: Some(client_message_id.clone()),
+                client_message_id: client_message_id.clone(),
                 recipient_id: Some(*target_participant_id),
                 sequence: *sequence,
                 retry_session: None,
@@ -1380,9 +1379,9 @@ impl RoomManager {
             ClientMessage::RetryChatMessage(message) => ChatAttempt {
                 content: message.content.clone(),
                 attachment_ids: message.attachment_ids.clone(),
-                client_message_id: Some(message.client_message_id.clone()),
+                client_message_id: message.client_message_id.clone(),
                 recipient_id: message.target_participant_id,
-                sequence: Some(message.sequence),
+                sequence: message.sequence,
                 retry_session: Some(message.chat_session_id.clone()),
                 reply_to: message.reply_to,
             },
@@ -1503,9 +1502,11 @@ impl RoomManager {
                     )
                     .await;
                 prepared.message = match persisted {
-                    Ok(message) => {
-                        manager.account_updates().private_message(&message);
-                        message
+                    Ok(saved) => {
+                        // A live saved receipt can re-establish delivery in this
+                        // room after its in-memory receipt was evicted.
+                        manager.account_updates().private_message(&saved.message);
+                        saved.message
                     }
                     Err(error) => {
                         return chat_persistence_failure(
@@ -1723,14 +1724,32 @@ impl RoomManager {
     }
 
     #[cfg(test)]
+    fn test_send_sequence(room: &Room, sender_id: &ParticipantId, client_message_id: &str) -> u64 {
+        let Some(sender) = room.participants.get(sender_id) else {
+            return 1;
+        };
+        room.social
+            .receipts
+            .iter()
+            .find(|receipt| {
+                receipt.sender_session == sender.media_session_id
+                    && receipt.message.client_message_id == client_message_id
+            })
+            .map_or(sender.social.chat_high_water + 1, |receipt| {
+                receipt.sequence
+            })
+    }
+
+    #[cfg(test)]
     fn process_social_chat(
         room: &mut Room,
         sender_id: &ParticipantId,
         expected_sender: &mpsc::Sender<crate::OutboundJson>,
         content: String,
-        client_message_id: Option<String>,
+        client_message_id: String,
         recipient_id: Option<&ParticipantId>,
     ) -> Result<(), RoomError> {
+        let sequence = Self::test_send_sequence(room, sender_id, &client_message_id);
         Self::process_chat_attempt(
             room,
             sender_id,
@@ -1740,7 +1759,7 @@ impl RoomManager {
                 attachment_ids: Vec::new(),
                 client_message_id,
                 recipient_id: recipient_id.copied(),
-                sequence: None,
+                sequence,
                 retry_session: None,
                 reply_to: None,
             },
@@ -1786,11 +1805,10 @@ impl RoomManager {
         if !crate::attachments::valid_ids(&attachment_ids) {
             return Err(Refusal::Invalid("Attach at most four different files".into()).into());
         }
-        let client_message_id = client_message_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         if !valid_correlation_id(&client_message_id) {
             return Err(Refusal::Invalid("Invalid message ID".into()).into());
         }
-        if sequence.is_some_and(|value| value == 0 || value > MAX_CHAT_SEQUENCE) {
+        if !(1..=MAX_CHAT_SEQUENCE).contains(&sequence) {
             return Err(Refusal::Invalid("Invalid chat attempt".into()).into());
         }
         room.ensure_live()?;
@@ -1847,9 +1865,7 @@ impl RoomManager {
         }
         // This watermark survives receipt expiry and history eviction for the
         // exact membership. Missing older attempts must never be broadcast again.
-        if let Some(sequence) = sequence
-            && sequence <= sender.social.chat_high_water
-        {
+        if sequence <= sender.social.chat_high_water {
             return unknown(if sequence == sender.social.chat_high_water {
                 ChatRetryReason::ReceiptExpired
             } else {
@@ -2058,9 +2074,7 @@ impl RoomManager {
         // The caller bound the sender under this lock; were it gone, it would
         // have no watermark to advance, and the message is already delivered,
         // so there is nothing to refuse.
-        if let Some(sequence) = sequence
-            && let Some(sender) = room.participants.get_mut(sender_id)
-        {
+        if let Some(sender) = room.participants.get_mut(sender_id) {
             sender.social.chat_high_water = sequence;
         }
         room.social.remember(
@@ -2139,24 +2153,7 @@ impl RoomManager {
                 .participants
                 .values()
                 .filter(|p| p.id != actor.id)
-                .map(|p| ParticipantInfo {
-                    id: p.id,
-                    name: p.name.clone(),
-                    role: p.role,
-                    authenticated: p.authenticated,
-                    chat_style: p.chat_style.clone(),
-                    producers: p
-                        .producers
-                        .iter()
-                        .map(
-                            |(id, ProducerRecord { kind, source, .. })| ProducerMetadata {
-                                id: *id,
-                                kind: *kind,
-                                source: source.clone(),
-                            },
-                        )
-                        .collect(),
-                })
+                .map(ParticipantInfo::from)
                 .collect(),
             messages: room
                 .social

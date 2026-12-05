@@ -43,9 +43,49 @@ pub(super) async fn disposable_account_pool() -> sqlx::PgPool {
         .unwrap()
 }
 
+enum MembershipEvent {
+    Registered(tokio::sync::oneshot::Sender<()>),
+    WaitingReceiver(tokio::sync::oneshot::Sender<()>),
+    Stats(mpsc::Sender<crate::media::types::ReceiveBandwidthEstimate>),
+}
+
+tokio::task_local! {
+    static MEMBERSHIP_EVENTS: Option<mpsc::UnboundedSender<MembershipEvent>>;
+}
+
+pub(super) async fn after_lobby_registration() {
+    pause_at(MembershipEvent::Registered).await;
+}
+
+pub(super) async fn waiting_receiver_gate() {
+    pause_at(MembershipEvent::WaitingReceiver).await;
+}
+
+async fn pause_at(event: fn(tokio::sync::oneshot::Sender<()>) -> MembershipEvent) {
+    let (resume, wait) = tokio::sync::oneshot::channel();
+    let observed = MEMBERSHIP_EVENTS
+        .try_with(|events| {
+            events
+                .as_ref()
+                .is_some_and(|events| events.send(event(resume)).is_ok())
+        })
+        .unwrap_or(false);
+    if observed {
+        wait.await.unwrap();
+    }
+}
+
+pub(super) fn stats_started(sender: &mpsc::Sender<crate::media::types::ReceiveBandwidthEstimate>) {
+    let _ = MEMBERSHIP_EVENTS.try_with(|events| {
+        if let Some(events) = events {
+            let _ = events.send(MembershipEvent::Stats(sender.clone()));
+        }
+    });
+}
+
 pub(super) struct Fixture {
     peer: Peer,
-    manager: Arc<RoomManager>,
+    pub(super) manager: Arc<RoomManager>,
     metrics: ServerMetrics,
     grace: GracePeriodMap,
     completed: mpsc::Receiver<()>,
@@ -75,6 +115,15 @@ impl Fixture {
         pool: Option<sqlx::PgPool>,
         renewal_authenticator: Option<RenewalAuthenticator>,
     ) -> Self {
+        Self::with_membership_events(principal, pool, renewal_authenticator, None).await
+    }
+
+    async fn with_membership_events(
+        principal: Option<Principal>,
+        pool: Option<sqlx::PgPool>,
+        renewal_authenticator: Option<RenewalAuthenticator>,
+        events: Option<mpsc::UnboundedSender<MembershipEvent>>,
+    ) -> Self {
         let metrics = ServerMetrics::new();
         let manager = Arc::new(
             RoomManager::new_for_connection_tests_with_pool(metrics.clone(), pool.clone()).await,
@@ -91,6 +140,7 @@ impl Fixture {
                 let grace = grace.clone();
                 let revocations = revocations.clone();
                 move |upgrade: WebSocketUpgrade| {
+                    let events = events.clone();
                     let principal = principal.clone();
                     let pool = pool.clone();
                     let renewal_authenticator = renewal_authenticator.clone();
@@ -102,26 +152,30 @@ impl Fixture {
                     let permits = permits.clone();
                     async move {
                         upgrade.on_upgrade(move |socket| async move {
-                            handle_connection_with_timing(
-                                socket,
-                                manager,
-                                None,
-                                grace,
-                                metrics,
-                                permits.acquire_owned().await.unwrap(),
-                                principal,
-                                None,
-                                pool,
-                                crate::attachments::GrantKey::generate().unwrap(),
-                                revocations,
-                                renewal_authenticator,
-                                ConnectionTiming {
-                                    idle_timeout: TEST_IDLE,
-                                    heartbeat_interval: Duration::from_millis(75),
-                                    membership_timeout: Duration::from_millis(25),
-                                },
-                            )
-                            .await;
+                            MEMBERSHIP_EVENTS
+                                .scope(
+                                    events,
+                                    handle_connection_with_timing(
+                                        socket,
+                                        manager,
+                                        None,
+                                        grace,
+                                        metrics,
+                                        permits.acquire_owned().await.unwrap(),
+                                        principal,
+                                        None,
+                                        pool,
+                                        crate::attachments::GrantKey::generate().unwrap(),
+                                        revocations,
+                                        renewal_authenticator,
+                                        ConnectionTiming {
+                                            idle_timeout: TEST_IDLE,
+                                            heartbeat_interval: Duration::from_millis(75),
+                                            membership_timeout: Duration::from_millis(25),
+                                        },
+                                    ),
+                                )
+                                .await;
                             let _ = completed_tx.send(()).await;
                         })
                     }
@@ -219,7 +273,7 @@ impl Fixture {
 
     /// Polling tungstenite drives its automatic protocol Pong, as browsers do.
     /// No application request is sent during this observation window.
-    async fn observe_alive(&mut self, duration: Duration) -> anyhow::Result<usize> {
+    pub(super) async fn observe_alive(&mut self, duration: Duration) -> anyhow::Result<usize> {
         let deadline = tokio::time::Instant::now() + duration;
         let mut pings = 0;
         loop {
@@ -281,17 +335,22 @@ async fn quiet_joined_socket_survives_multiple_idle_windows() {
     );
 }
 
-#[tokio::test]
-async fn quiet_lobby_socket_survives_without_gaining_room_admission() {
-    let mut fixture = Fixture::new().await;
-    let (owner_sender, _owner_receiver) = mpsc::channel(16);
+pub(super) async fn install_lobby(
+    fixture: &Fixture,
+) -> (
+    ParticipantId,
+    mpsc::Sender<crate::OutboundJson>,
+    mpsc::Receiver<crate::OutboundJson>,
+) {
+    let (owner_sender, owner_receiver) = mpsc::channel(16);
+    let owner = ParticipantId::random();
     fixture
         .manager
         .add_participant(
             &rid("heartbeat-test"),
-            ParticipantId::random(),
+            owner,
             "Owner".into(),
-            owner_sender,
+            owner_sender.clone(),
             false,
             Arc::new(AtomicBool::new(false)),
             None,
@@ -327,6 +386,16 @@ async fn quiet_lobby_socket_survives_without_gaining_room_admission() {
         guests_can_broadcast: true,
         topic: None,
     });
+    (owner, owner_sender, owner_receiver)
+}
+
+#[tokio::test]
+async fn quiet_lobby_socket_survives_without_gaining_room_admission() {
+    let mut fixture = Fixture::new().await;
+    let (_owner, _sender, _receiver) = install_lobby(&fixture).await;
+    let room = fixture
+        .manager
+        .room_for_connection_tests(&rid("heartbeat-test"));
     let joined = fixture.join().await.unwrap();
     let observed = fixture.observe_alive(TEST_IDLE * 3).await;
     let room_state = room.read().await;
@@ -340,6 +409,154 @@ async fn quiet_lobby_socket_survives_without_gaining_room_admission() {
     );
     assert!(observed.unwrap() >= 3);
     assert_eq!(membership, (1, 1), "heartbeat cannot admit a lobby member");
+}
+
+async fn next_event(observer: &mut mpsc::UnboundedReceiver<MembershipEvent>) -> MembershipEvent {
+    tokio::time::timeout(Duration::from_secs(3), observer.recv())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn admission_before_join_returns_rebinds_bandwidth_and_preserves_grace() {
+    let (events, mut observer) = mpsc::unbounded_channel();
+    let mut fixture = Fixture::with_membership_events(None, None, None, Some(events)).await;
+    let (moderator, moderator_sender, _receiver) = install_lobby(&fixture).await;
+    let joined = fixture
+        .request(
+            serde_json::json!({
+                "type":"joinRoom", "roomId":"first-room", "participantName":"Viewer"
+            }),
+            "roomJoined",
+        )
+        .await
+        .unwrap();
+    let id = joined_id(&joined);
+    fixture
+        .request(
+            serde_json::json!({"type":"createRecvTransport"}),
+            "transportCreated",
+        )
+        .await
+        .unwrap();
+    let MembershipEvent::Stats(first_sender) = next_event(&mut observer).await else {
+        panic!("first membership did not own bandwidth statistics");
+    };
+
+    fixture.observe_alive(Duration::from_secs(1)).await.unwrap();
+    let waiting = fixture.join().await.unwrap();
+    assert_eq!(waiting["type"], "lobbyWaiting");
+    let MembershipEvent::Registered(resume) = next_event(&mut observer).await else {
+        panic!("waiting membership started bandwidth statistics");
+    };
+    let room = rid("heartbeat-test");
+    fixture
+        .manager
+        .admit_from_lobby(&room, &moderator, &moderator_sender, &id)
+        .await
+        .unwrap();
+    resume.send(()).unwrap();
+    let joined = loop {
+        let message = fixture.next_message().await.unwrap();
+        if message["type"] == "roomJoined" {
+            break message;
+        }
+    };
+    let token = joined["reconnectToken"].as_str().unwrap();
+    let transport = fixture
+        .request(
+            serde_json::json!({"type":"createRecvTransport"}),
+            "transportCreated",
+        )
+        .await
+        .unwrap();
+    let MembershipEvent::Stats(second_sender) = next_event(&mut observer).await else {
+        panic!("admitted membership did not own bandwidth statistics");
+    };
+    assert!(!first_sender.same_channel(&second_sender));
+    tokio::time::timeout(Duration::from_secs(2), first_sender.closed())
+        .await
+        .unwrap();
+    second_sender
+        .send(crate::media::types::ReceiveBandwidthEstimate {
+            transport_id: serde_json::from_value(transport["transportId"].clone()).unwrap(),
+            bitrate: 200_000,
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while let Some(event) = fixture.peer.next().await {
+            if let PeerMessage::Text(text) = event.unwrap() {
+                let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
+                if frame["type"] == "connectionStats" {
+                    assert_eq!(frame["availableBitrate"], 200_000);
+                    return;
+                }
+            }
+        }
+        panic!("socket closed before current receiver statistics");
+    })
+    .await
+    .unwrap();
+    fixture.peer.close(None).await.unwrap();
+    assert!(fixture.wait_for_completion().await);
+    let retained = fixture
+        .grace
+        .remove_if_token_matches(&room, &id, token, None)
+        .expect("admitted socket owns reconnect grace");
+    retained.timer.abort();
+    fixture.finish().await;
+}
+
+#[tokio::test]
+async fn receiver_command_observed_while_waiting_cannot_create_an_unsubscribed_transport() {
+    let (events, mut observer) = mpsc::unbounded_channel();
+    let mut fixture = Fixture::with_membership_events(None, None, None, Some(events)).await;
+    let (moderator, sender, _receiver) = install_lobby(&fixture).await;
+    assert_eq!(fixture.join().await.unwrap()["type"], "lobbyWaiting");
+    let MembershipEvent::Registered(resume) = next_event(&mut observer).await else {
+        panic!("expected lobby registration");
+    };
+    resume.send(()).unwrap();
+    fixture
+        .send(serde_json::json!({"type":"createRecvTransport", "requestId":"before"}))
+        .await
+        .unwrap();
+    let MembershipEvent::WaitingReceiver(resume) = next_event(&mut observer).await else {
+        panic!("expected receiver to sample the waiting membership");
+    };
+    let room = rid("heartbeat-test");
+    let state = fixture.manager.room_for_connection_tests(&room);
+    let id = *state.read().await.lobby.keys().next().unwrap();
+    fixture
+        .manager
+        .admit_from_lobby(&room, &moderator, &sender, &id)
+        .await
+        .unwrap();
+    resume.send(()).unwrap();
+    loop {
+        let response = fixture.next_message().await.unwrap();
+        if response["requestId"] == "before" {
+            assert_eq!(response["type"], "error");
+            assert_eq!(
+                response["message"],
+                "Cannot perform this action while waiting in lobby"
+            );
+            break;
+        }
+    }
+    let transports = fixture.manager.media_server().transport_manager();
+    assert_eq!(transports.bwe_subscriptions(), 0);
+    fixture
+        .request(
+            serde_json::json!({"type":"createRecvTransport", "requestId":"after"}),
+            "transportCreated",
+        )
+        .await
+        .unwrap();
+    assert_eq!(transports.bwe_subscriptions(), 1);
+    fixture.finish().await;
 }
 
 #[test]

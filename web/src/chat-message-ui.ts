@@ -1,3 +1,4 @@
+import { confirmsComposition } from './chat/composition-event';
 import type { ChatEntry } from './protocol';
 import { asyncButton, button, el, field, modal } from './ui';
 
@@ -128,7 +129,7 @@ export function editMessageDialog(
     },
   );
   composer.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey)) {
+    if (event.key === 'Enter' && !confirmsComposition(event) && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       save.click();
     }

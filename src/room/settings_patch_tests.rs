@@ -145,7 +145,8 @@ async fn apply_wire_patch(
     owner: &Participant,
     patch: Value,
 ) {
-    let ClientMessage::UpdateRoomSettings { patch } = serde_json::from_value(patch).unwrap() else {
+    let ClientMessage::UpdateRoomSettings { patch, .. } = serde_json::from_value(patch).unwrap()
+    else {
         panic!("expected a room settings patch");
     };
     manager
@@ -198,7 +199,7 @@ async fn wire_settings_set_omit_and_clear_are_persisted() {
             &room_id,
             &owner,
             json!({
-                "type": "updateRoomSettings", "password": "room-passphrase",
+                "type": "updateRoomSettings", "requestId":"control", "password": "room-passphrase",
                 "maxParticipants": 12, "maxBroadcasters": 4,
             }),
         )
@@ -212,7 +213,7 @@ async fn wire_settings_set_omit_and_clear_are_persisted() {
             &room_id,
             &owner,
             json!({
-                "type": "updateRoomSettings", "allowChat": false,
+                "type": "updateRoomSettings", "requestId":"control", "allowChat": false,
             }),
         )
         .await;
@@ -226,7 +227,7 @@ async fn wire_settings_set_omit_and_clear_are_persisted() {
             &room_id,
             &owner,
             json!({
-                "type": "updateRoomSettings", "maxBroadcasters": null,
+                "type": "updateRoomSettings", "requestId":"control", "maxBroadcasters": null,
             }),
         )
         .await;
@@ -240,7 +241,7 @@ async fn wire_settings_set_omit_and_clear_are_persisted() {
             &room_id,
             &owner,
             json!({
-                "type": "updateRoomSettings", "password": null, "maxParticipants": null,
+                "type": "updateRoomSettings", "requestId":"control", "password": null, "maxParticipants": null,
             }),
         )
         .await;
@@ -336,7 +337,7 @@ async fn room_passwords_match_across_unicode_normalization() {
             &manager,
             &room_id,
             &owner,
-            json!({ "type": "updateRoomSettings", "password": patched_decomposed }),
+            json!({ "type": "updateRoomSettings", "requestId":"control", "password": patched_decomposed }),
         )
         .await;
         let (_, patched) = settings::load_room(&pool, &room_id).await.unwrap().unwrap();

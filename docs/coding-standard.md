@@ -4,8 +4,8 @@ This standard applies prospectively to newly authored and changed first-party
 simplestChat code: the Rust server and protocol, load generator, `xtask`, Ops
 tooling, browser TypeScript and maintained JavaScript, Python, shell and Ansible
 integration.
-Existing code has not been retrospectively audited against this adoption. Such an
-audit is separate work; this document is not a compliance claim.
+The October 22, 2026 adoption established a prospective baseline. Record
+retrospective findings and verification evidence against the revision examined.
 
 Upstream and vendored code retains its own conventions. Keep our changes
 identifiable, record patch provenance, and avoid unrelated restyling.
@@ -69,6 +69,13 @@ HTTP/WebSocket adapters, database access, browser presentation, process ownershi
 and native bindings. Preserve intended behavior across adapters: payloads,
 capacities, validation, deadlines, errors and completion conditions. Prefer a
 small direct adapter over a general framework without a concrete need.
+
+First-party APIs support one current contract. When an HTTP endpoint or
+WebSocket command changes, replace the old contract and update every caller,
+generated type, fixture, and protocol example in the same change. Remove
+retired endpoints, field aliases, and decoding fallbacks. For a saved artifact
+with a format version, its reader accepts the current version and reports an
+unsupported version explicitly.
 
 ## Formatting, toolchains and dependencies
 

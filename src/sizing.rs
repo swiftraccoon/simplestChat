@@ -74,7 +74,9 @@ impl Sizing {
                 .map_or_else(|| "default".to_owned(), |value| value.to_string())
         );
         let line = format!(
-            "Sizing: {} media worker{} under {quota} and {memory}; reference costs project about {} meeting participants, {} webinar viewers and all-publishing rooms of {} ({caps})",
+            "Sizing: {} media worker{} under {quota} and {memory}; reference costs project \
+                about {} meeting participants, {} webinar viewers and all-publishing rooms of \
+                {} ({caps})",
             self.workers,
             if self.workers == 1 { "" } else { "s" },
             self.meeting_participants(),
@@ -86,12 +88,14 @@ impl Sizing {
             let cpus = usize::try_from(cpus).unwrap_or(usize::MAX);
             if self.workers > cpus {
                 warnings.push(format!(
-                    "{} media workers share a {cpus}-CPU quota: workers contend; set MEDIA_WORKERS to the quota",
+                    "{} media workers share a {cpus}-CPU quota: workers contend; set \
+                        MEDIA_WORKERS to the quota",
                     self.workers
                 ));
             } else if cpus > self.workers + 1 {
                 warnings.push(format!(
-                    "a {cpus}-CPU quota runs only {} media workers: {} CPUs idle; raise MEDIA_WORKERS",
+                    "a {cpus}-CPU quota runs only {} media workers: {} CPUs idle; raise \
+                        MEDIA_WORKERS",
                     self.workers,
                     cpus - self.workers
                 ));
@@ -100,12 +104,14 @@ impl Sizing {
         if let Some(limit) = self.max_connections {
             if limit > self.webinar_viewers() {
                 warnings.push(format!(
-                    "MAX_CONNECTIONS={limit} exceeds the {} viewers these workers are projected to carry; the per-worker guard will refuse joins first",
+                    "MAX_CONNECTIONS={limit} exceeds the {} viewers these workers are projected \
+                        to carry; the per-worker guard will refuse joins first",
                     self.webinar_viewers()
                 ));
             } else if limit < self.meeting_participants() / 2 {
                 warnings.push(format!(
-                    "MAX_CONNECTIONS={limit} is under half the {} meeting participants these workers carry",
+                    "MAX_CONNECTIONS={limit} is under half the {} meeting participants these \
+                        workers carry",
                     self.meeting_participants()
                 ));
             }

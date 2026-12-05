@@ -41,7 +41,7 @@ import type {
 } from '../media';
 import type { Role } from '../protocol';
 import { RoomPasswordRequiredError } from './errors';
-import type { ConnectionQuality, Participant, RoomEventHandler } from './events';
+import type { Participant, RoomEventHandler } from './events';
 
 export class RoomClient {
   private signaling: SignalingClient;
@@ -120,7 +120,6 @@ export class RoomClient {
   private localChatStyle: ChatStyle | null = null;
   private events: RoomEventHandler;
   private reconnectToken: string | null = null;
-  private connectionQuality: ConnectionQuality = 'unknown';
   private localRole: Role = 'user';
   private _roomSettings: RoomSettingsView | null = null;
   private localTextMuted = false;
@@ -668,7 +667,6 @@ export class RoomClient {
     this.roomId = null;
     this.reconnectToken = null;
     this.participantName = null;
-    this.connectionQuality = 'unknown';
     this.localRole = 'user';
     this._roomSettings = null;
     this.localTextMuted = false;
@@ -686,8 +684,8 @@ export class RoomClient {
 
   sendChat(
     content: string,
-    clientMessageId = crypto.randomUUID(),
-    sequence?: number,
+    clientMessageId: string,
+    sequence: number,
     replyTo?: string,
     attachmentIds?: string[],
   ): void {
@@ -697,7 +695,7 @@ export class RoomClient {
       type: 'chatMessage',
       content,
       clientMessageId,
-      ...(sequence !== undefined && { sequence }),
+      sequence,
       ...(replyTo !== undefined && { replyTo }),
       ...(attachmentIds?.length && { attachmentIds }),
     });
@@ -707,7 +705,7 @@ export class RoomClient {
     targetParticipantId: string,
     content: string,
     clientMessageId: string,
-    sequence?: number,
+    sequence: number,
     replyTo?: string,
     attachmentIds?: string[],
   ): void {
@@ -718,7 +716,7 @@ export class RoomClient {
       targetParticipantId,
       content,
       clientMessageId,
-      ...(sequence !== undefined && { sequence }),
+      sequence,
       ...(replyTo !== undefined && { replyTo }),
       ...(attachmentIds?.length && { attachmentIds }),
     });
@@ -1775,6 +1773,7 @@ export class RoomClient {
           );
         break;
       }
+      case 'forceClosedProducer':
       case 'producerClosed': {
         this.failedConsumes.delete(msg.producerId);
         this.pausedProducers.delete(msg.producerId);
@@ -1796,25 +1795,9 @@ export class RoomClient {
         this.scheduleReceiveSelection();
         break;
       }
-      case 'iceRestarted': {
-        this.observeTask(
-          this.media?.handleIceRestarted(msg.transportId, msg.iceParameters, msg.iceServers),
-          'Media reconnection',
-        );
+      case 'connectionStats':
+        this.events.onConnectionStats();
         break;
-      }
-      case 'connectionStats': {
-        const bitrate = msg.availableBitrate ?? 0;
-        if (bitrate > 500_000) {
-          this.connectionQuality = 'good';
-        } else if (bitrate > 200_000) {
-          this.connectionQuality = 'fair';
-        } else {
-          this.connectionQuality = 'poor';
-        }
-        this.events.onConnectionQuality(this.connectionQuality);
-        break;
-      }
       case 'consumerLayersChanged': {
         // Informational — could show layer info in UI
         console.log(
@@ -1823,7 +1806,6 @@ export class RoomClient {
         break;
       }
       case 'chatReceived': {
-        this.events.onChatMessage(msg.participantId, msg.participantName, msg.content);
         this.events.onSocialEvent?.(msg);
         break;
       }
@@ -1873,27 +1855,6 @@ export class RoomClient {
         break;
       }
       // Moderation broadcasts
-      case 'forceClosedProducer': {
-        this.failedConsumes.delete(msg.producerId);
-        // Handle same as producerClosed — remove from participants and clean up
-        this.pausedProducers.delete(msg.producerId);
-        if (this.media?.closeLocalProducer(msg.producerId)) {
-          this.events.onLocalMediaChanged();
-        }
-        for (const [pid, p] of this.participants) {
-          if (p.producers.has(msg.producerId)) {
-            const meta = p.producers.get(msg.producerId)!;
-            p.producers.delete(msg.producerId);
-            this.media?.closeConsumerByProducer(msg.producerId, false);
-            this.events.onRemoteTrackRemoved(pid, msg.producerId, meta.kind, meta.source);
-            break;
-          }
-        }
-        this.events.onParticipantsChanged(this.participants);
-        this.updateSpeakerFollow();
-        this.scheduleReceiveSelection();
-        break;
-      }
       case 'camBanned': {
         if (msg.participantId === this.localId) this.localCamBanned = true;
         this.events.onModeration('camBanned', msg.participantId);
@@ -2008,6 +1969,7 @@ export class RoomClient {
       // Late responses have no membership-level action. Keep the list explicit
       // so a new protocol variant requires an intentional dispatch decision.
       case 'consumerCreated':
+      case 'iceRestarted':
       case 'consumerPaused':
       case 'consumerResumed':
       case 'mediaControlApplied':

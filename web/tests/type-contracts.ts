@@ -96,6 +96,13 @@ export async function checkContracts(
 }
 
 export async function checkMediaContracts(signaling: SignalingClient): Promise<void> {
+  // @ts-expect-error A raw room control must carry its own correlation ID.
+  signaling.send({ type: 'requestVoice' });
+  await signaling.request({ type: 'requestVoice' }, 'roomControlApplied');
+  // @ts-expect-error Only SignalingClient may allocate a request() ID.
+  await signaling.request({ type: 'requestVoice', requestId: 'caller' }, 'roomControlApplied');
+  // @ts-expect-error Room chat sends require a sequence.
+  signaling.send({ type: 'chatMessage', clientMessageId: 'sent', content: 'hello' });
   const transport = await signaling.request({ type: 'createSendTransport' }, 'transportCreated');
   expectType<string>(transport.transportId);
   // @ts-expect-error A transport response has no consumer ID.

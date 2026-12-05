@@ -22,7 +22,7 @@ import { openRoomHistory } from '../chat-history';
 import { CHAT_PALETTE, chatColor } from '../avatar-colors';
 import { isRecord } from '../validation';
 import type { SocialChatOptions } from './context';
-import type { ChatStore } from './store';
+import type { ChatStore } from '../chat-store';
 import { AUTOMATIC_LOOK, LOOKS, validLook, formatChatTime } from './format';
 
 /** Account-synced chat choices plus this browser's explicit notification consent and saved look. */

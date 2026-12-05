@@ -64,11 +64,32 @@ impl Drop for RouterLoadReservation {
     }
 }
 
+// The vendor initializes this slot on the native worker thread itself. Its
+// destructor runs after the native loop and the vendor's exit callback return.
+thread_local! {
+    static WORKER_LIFETIME: std::cell::RefCell<Option<NativeWorkerLifetime>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+struct NativeWorkerLifetime {
+    active: tokio::sync::watch::Sender<usize>,
+    // Keep the vendor manager alive until every native loop has exited. Its
+    // last destructor can otherwise block the async shutdown coordinator.
+    _manager: mediasoup::worker_manager::WorkerManager,
+}
+
+impl Drop for NativeWorkerLifetime {
+    fn drop(&mut self) {
+        self.active.send_modify(|active| *active -= 1);
+    }
+}
+
 /// Manages a pool of mediasoup Workers
 pub struct WorkerManager {
     /// Serializes pool changes without blocking reads of healthy capacity during
     /// native worker/listener creation. Shutdown and recovery share this order.
     reconfiguration: TokioMutex<()>,
+    active_threads: tokio::sync::watch::Sender<usize>,
     workers: Arc<RwLock<Vec<Worker>>>,
     // Selection and reservation share this short synchronous critical section.
     // No native IPC or await is allowed while it is held.
@@ -151,9 +172,9 @@ fn warn_if_kernel_clamps_socket_buffers(config: &MediaConfig) {
     ] {
         if let Some(ceiling) = clamped_socket_buffer(requested, kernel_socket_buffer_max(sysctl)) {
             warn!(
-                "{name}={requested} exceeds net.core.{sysctl}={ceiling}: the kernel clamps each media \
-                 worker's socket buffer to {ceiling} bytes, which dropped inbound media under load; \
-                 raise the sysctl on the host to apply the configured size"
+                "{name}={requested} exceeds net.core.{sysctl}={ceiling}: the kernel clamps \
+                 each media worker's socket buffer to {ceiling} bytes, which dropped inbound \
+                 media under load; raise the sysctl on the host to apply the configured size"
             );
         }
     }
@@ -194,14 +215,18 @@ impl WorkerManager {
         let mut webrtc_servers = HashMap::new();
         let mut worker_consumer_counts = HashMap::new();
 
+        let active_threads = tokio::sync::watch::channel(0).0;
         let mut worker_threads = HashMap::new();
         warn_if_kernel_clamps_socket_buffers(&config);
 
         // Create all workers
         for i in 0..num_workers {
-            let (worker, tid) =
-                Self::create_worker_with_manager(&config.worker_config, &mediasoup_worker_manager)
-                    .await?;
+            let (worker, tid) = Self::create_worker_with_manager(
+                &config.worker_config,
+                &mediasoup_worker_manager,
+                &active_threads,
+            )
+            .await?;
             let worker_id = worker.id();
             worker_threads.insert(
                 worker_id,
@@ -255,6 +280,7 @@ impl WorkerManager {
 
         Ok(Self {
             reconfiguration: TokioMutex::new(()),
+            active_threads,
             workers: Arc::new(RwLock::new(workers)),
             worker_load: Arc::new(Mutex::new(worker_load)),
             webrtc_servers: Arc::new(RwLock::new(webrtc_servers)),
@@ -330,8 +356,17 @@ impl WorkerManager {
     async fn create_worker_with_manager(
         config: &crate::media::config::WorkerConfig,
         manager: &mediasoup::worker_manager::WorkerManager,
+        active: &tokio::sync::watch::Sender<usize>,
     ) -> Result<(Worker, Option<u32>)> {
-        let worker_settings = config.to_worker_settings();
+        let mut worker_settings = config.to_worker_settings();
+        active.send_modify(|count| *count += 1);
+        let lifetime = Mutex::new(Some(NativeWorkerLifetime {
+            active: active.clone(),
+            _manager: manager.clone(),
+        }));
+        worker_settings.thread_initializer = Some(Arc::new(move || {
+            WORKER_LIFETIME.with(|slot| *slot.borrow_mut() = lifetime.lock().take());
+        }));
 
         let before = mediasoup_thread_ids();
         let worker = manager
@@ -365,11 +400,13 @@ impl WorkerManager {
                     error!(
                         ?reason,
                         "Worker {} (index {}) died; queuing recreation and room recovery",
-                        worker_id, worker_index
+                        worker_id,
+                        worker_index
                     );
                     if deaths.try_send(worker_id).is_err() {
                         error!(
-                            "Worker death queue is unavailable; worker {} will not be recreated until restart",
+                            "Worker death queue is unavailable; worker {} will not be recreated \
+                                until restart",
                             worker_id
                         );
                     }
@@ -475,7 +512,7 @@ impl WorkerManager {
     }
 
     /// Gets the consumer counter for a specific worker (for real-time tracking)
-    pub fn get_consumer_counter(&self, worker_id: WorkerId) -> Option<Arc<AtomicUsize>> {
+    pub(crate) fn get_consumer_counter(&self, worker_id: WorkerId) -> Option<Arc<AtomicUsize>> {
         let counts = self.worker_consumer_counts.read();
         counts.get(&worker_id).cloned()
     }
@@ -536,6 +573,7 @@ impl WorkerManager {
         let (new_worker, tid) = Self::create_worker_with_manager(
             &self.config.worker_config,
             &self.mediasoup_worker_manager,
+            &self.active_threads,
         )
         .await
         .map_err(|e| MediaError::WorkerError(format!("Failed to recreate worker: {e}")))?;
@@ -609,8 +647,19 @@ impl WorkerManager {
         Ok(())
     }
 
-    /// Gracefully shuts down all workers
+    /// Release the pool and wait up to two seconds for native worker exit.
+    /// A retained handle or delayed exit returns a timeout. A later call may
+    /// observe completion after the holder releases its worker or listener.
     pub async fn shutdown(&self) -> Result<()> {
+        crate::shutdown::run_stage(
+            "media workers",
+            std::time::Duration::from_secs(2),
+            self.stop_workers(),
+        )
+        .await
+    }
+
+    async fn stop_workers(&self) -> Result<()> {
         info!("Shutting down all workers");
         let _reconfiguration = self.reconfiguration.lock().await;
 
@@ -620,15 +669,21 @@ impl WorkerManager {
         // Drop WebRtcServers first (they reference workers).
         servers.clear();
 
-        // Workers are automatically closed when dropped
+        // Dropping the last worker handle requests close on the native executor.
         workers.clear();
+        drop(servers);
+        drop(workers);
 
         self.worker_load.lock().clear();
         self.worker_consumer_counts.write().clear();
         self.worker_threads.write().clear();
         self.saturated_workers.write().clear();
 
-        info!("All workers shut down successfully");
+        self.active_threads
+            .subscribe()
+            .wait_for(|count| *count == 0)
+            .await?;
+        info!("All native worker threads exited");
         Ok(())
     }
 }
@@ -686,6 +741,25 @@ mod tests {
             .iter()
             .map(Worker::id)
             .collect()
+    }
+
+    #[tokio::test]
+    async fn shutdown_waits_for_the_last_external_native_handle_across_a_timeout() {
+        let manager = two_worker_manager().await;
+        let worker_id = worker_ids(&manager).await[0];
+        let listener = manager.get_webrtc_server(worker_id).await.unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), manager.shutdown())
+                .await
+                .is_err()
+        );
+        assert_eq!(manager.live_worker_count().await, 0);
+        drop(listener);
+        tokio::time::timeout(std::time::Duration::from_secs(2), manager.shutdown())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*manager.active_threads.borrow(), 0);
     }
 
     #[tokio::test]

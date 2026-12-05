@@ -361,17 +361,27 @@ impl Telemetry {
     pub(crate) fn render(&self, out: &mut String) {
         let _ = writeln!(
             out,
-            "# HELP simplestchat_client_series_dropped_total Browser observations discarded because the finite series capacity was reached\n# TYPE simplestchat_client_series_dropped_total counter\nsimplestchat_client_series_dropped_total {}",
+            "# HELP simplestchat_client_series_dropped_total Browser observations discarded \
+                because the finite series capacity was reached\n\
+                # TYPE simplestchat_client_series_dropped_total counter\n\
+                simplestchat_client_series_dropped_total {}",
             self.client_series_dropped.load(Ordering::Relaxed)
         );
         let _ = writeln!(
             out,
-            "# HELP simplestchat_http_series_dropped_total HTTP observations discarded because the finite route-series capacity was reached\n# TYPE simplestchat_http_series_dropped_total counter\nsimplestchat_http_series_dropped_total {}",
+            "# HELP simplestchat_http_series_dropped_total HTTP observations discarded because \
+                the finite route-series capacity was reached\n\
+                # TYPE simplestchat_http_series_dropped_total counter\n\
+                simplestchat_http_series_dropped_total {}",
             self.http_series_dropped.load(Ordering::Relaxed)
         );
         let _ = writeln!(
             out,
-            "# HELP simplestchat_warning_events_total Occurrences of explicitly coalesced admission-warning families\n# TYPE simplestchat_warning_events_total counter\n# HELP simplestchat_warning_logs_suppressed_total Repetitive admission warnings omitted after the first exemplar per family per minute\n# TYPE simplestchat_warning_logs_suppressed_total counter"
+            "# HELP simplestchat_warning_events_total Occurrences of explicitly coalesced \
+                admission-warning families\n# TYPE simplestchat_warning_events_total counter\n\
+                # HELP simplestchat_warning_logs_suppressed_total Repetitive admission warnings \
+                omitted after the first exemplar per family per minute\n\
+                # TYPE simplestchat_warning_logs_suppressed_total counter"
         );
         let warnings = self.warnings.lock();
         for (family, window) in [
@@ -384,7 +394,8 @@ impl Telemetry {
         {
             let _ = writeln!(
                 out,
-                "simplestchat_warning_events_total{{family=\"{family}\"}} {}\nsimplestchat_warning_logs_suppressed_total{{family=\"{family}\"}} {}",
+                "simplestchat_warning_events_total{{family=\"{family}\"}} {}\n\
+                    simplestchat_warning_logs_suppressed_total{{family=\"{family}\"}} {}",
                 window.events, window.suppressed
             );
         }
@@ -392,11 +403,13 @@ impl Telemetry {
         for (prefix, help) in [
             (
                 "simplestchat_http_requests",
-                "HTTP response headers produced, including deadline and guard rejections; duration excludes body delivery",
+                "HTTP response headers produced, including deadline and guard rejections; \
+                    duration excludes body delivery",
             ),
             (
                 "simplestchat_signaling_operations",
-                "Dispatched commands; completed indicates handler returned Ok and may include a domain rejection response",
+                "Dispatched commands; completed indicates handler returned Ok and may include a \
+                    domain rejection response",
             ),
             (
                 "simplestchat_client_events",
@@ -405,12 +418,20 @@ impl Telemetry {
         ] {
             let _ = writeln!(
                 out,
-                "# HELP {prefix}_total {help}\n# TYPE {prefix}_total counter\n# HELP {prefix}_duration_seconds Recorded operation durations; client durations are optional and untrusted\n# TYPE {prefix}_duration_seconds histogram"
+                "# HELP {prefix}_total {help}\n# TYPE {prefix}_total counter\n\
+                    # HELP {prefix}_duration_seconds Recorded operation durations; client \
+                    durations are optional and untrusted\n# TYPE {prefix}_duration_seconds \
+                    histogram"
             );
         }
         let _ = writeln!(
             out,
-            "# HELP simplestchat_client_events_value_sum_total Sum of untrusted browser measurements; units are fixed by event name\n# TYPE simplestchat_client_events_value_sum_total counter\n# HELP simplestchat_client_events_value_observations_total Browser measurements received with a value\n# TYPE simplestchat_client_events_value_observations_total counter"
+            "# HELP simplestchat_client_events_value_sum_total Sum of untrusted browser \
+                measurements; units are fixed by event name\n\
+                # TYPE simplestchat_client_events_value_sum_total counter\n\
+                # HELP simplestchat_client_events_value_observations_total Browser measurements \
+                received with a value\n\
+                # TYPE simplestchat_client_events_value_observations_total counter"
         );
         for ((route, method, status), observation) in self.http.lock().iter() {
             observation.render(

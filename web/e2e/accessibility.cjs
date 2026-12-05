@@ -346,6 +346,40 @@ async function run(env = process.env, runner = {}) {
       .getByRole('navigation', { name: 'Conversations', exact: true })
       .waitFor({ state: 'visible' });
     await scan(page, 'joined-chat-desktop', AxeBuilder);
+    await check('room media shortcuts can be disabled with the keyboard', async () => {
+      const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+      const enable = dialog.getByRole('checkbox', { name: 'Enable room media shortcuts' });
+      const open = async () => {
+        await openRoomMenu(page);
+        await page.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).press('Enter');
+        await enable.focus();
+      };
+      await open();
+      assert.equal(await enable.isChecked(), true);
+      await enable.press('Space');
+      await enable.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      const controls = page.locator('#mic-btn, #cam-btn, #screen-btn');
+      assert.equal(
+        await controls.evaluateAll((buttons) =>
+          buttons.every((button) => !button.hasAttribute('aria-keyshortcuts')),
+        ),
+        true,
+      );
+      await page.locator('#room-screen').focus();
+      for (const key of ['m', 'v', 's', 't']) await page.keyboard.press(key);
+      assert.equal(
+        await controls.evaluateAll((buttons) =>
+          buttons.some((button) => button.classList.contains('active')),
+        ),
+        false,
+      );
+      await open();
+      assert.equal(await enable.isChecked(), false);
+      await enable.press('Space');
+      await enable.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+    });
     await check('participant initials have readable rendered contrast', async () => {
       const colors = await page.locator('.participant-avatar').evaluateAll((avatars) =>
         avatars

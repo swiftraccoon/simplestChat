@@ -381,6 +381,7 @@ impl Socket for Guest {
             "chatMessage" => {
                 s.last_chat.set(true);
                 assert_eq!(value["clientMessageId"], format!("smoke-{ID}"));
+                assert_eq!(value["sequence"], 1);
                 assert_eq!(
                     value["content"],
                     format!("[SimplestChat public smoke {ID}] HTTPS and text delivery check.")

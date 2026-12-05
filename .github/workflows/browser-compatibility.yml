@@ -150,14 +150,20 @@ jobs:
           E2E_ARTIFACTS: ${{ runner.temp }}/browser-compatibility/presentation
         run: cargo run --locked -q -p xtask -- test-env node web/e2e/presentation.cjs
 
-      - name: Preserve browser, presentation and database diagnostics
+      - name: Preserve reviewed browser and presentation diagnostics
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: browser-compatibility-${{ matrix.browser }}-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/browser-compatibility
-            ${{ runner.temp }}/simplestchat-postgres.*/initdb.log
-            ${{ runner.temp }}/simplestchat-postgres.*/postgres.log
+            ${{ runner.temp }}/browser-compatibility/runner-results.json
+            ${{ runner.temp }}/browser-compatibility/runner-results.html
+            ${{ runner.temp }}/browser-compatibility/step-trace.json
+            ${{ runner.temp }}/browser-compatibility/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/browser-compatibility/presentation/runner-results.json
+            ${{ runner.temp }}/browser-compatibility/presentation/runner-results.html
+            ${{ runner.temp }}/browser-compatibility/presentation/step-trace.json
+            ${{ runner.temp }}/browser-compatibility/presentation/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/browser-compatibility/ice-isolation/ice-isolation-results.json
           if-no-files-found: ignore
           retention-days: 7

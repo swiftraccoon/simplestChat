@@ -546,7 +546,8 @@ async fn database_attachments_claim_atomically_require_owner_and_preserve_retry_
         &[file.id],
     )
     .await
-    .unwrap();
+    .unwrap()
+    .message;
     assert_eq!(saved.attachments, vec![file.clone()]);
     let mut retry = message.clone();
     retry.message_id = MessageId::random();
@@ -560,7 +561,8 @@ async fn database_attachments_claim_atomically_require_owner_and_preserve_retry_
         &[file.id],
     )
     .await
-    .unwrap();
+    .unwrap()
+    .message;
     assert_eq!(saved.message_id, retried.message_id);
     assert!(
         crate::room::history::persist_message(
@@ -844,8 +846,8 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
             &ClientMessage::ChatMessage {
                 content: String::new(),
                 attachment_ids: vec![file.id],
-                client_message_id: Some("live-file".into()),
-                sequence: Some(1),
+                client_message_id: "live-file".into(),
+                sequence: 1,
                 reply_to: None,
             },
         )
@@ -1001,7 +1003,7 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
                 content: String::new(),
                 attachment_ids: vec![private.id],
                 client_message_id: "private-file".into(),
-                sequence: Some(2),
+                sequence: 2,
                 reply_to: None,
             },
         )

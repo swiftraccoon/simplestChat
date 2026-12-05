@@ -236,9 +236,19 @@ async fn save_subscription(
     .execute(&mut *tx)
     .await
     .map_err(routes::database_error)?;
-    sqlx::query("INSERT INTO push_subscriptions(id,session_id,user_id,auth_version,endpoint,endpoint_hash) VALUES($1,$2,$3,$4,$5,$6)")
-        .bind(Uuid::new_v4()).bind(principal.sid).bind(user).bind(principal.auth_version).bind(endpoint).bind(hash)
-        .execute(&mut *tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "INSERT INTO push_subscriptions(id,session_id,user_id,auth_version,endpoint,\
+        endpoint_hash) VALUES($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(principal.sid)
+    .bind(user)
+    .bind(principal.auth_version)
+    .bind(endpoint)
+    .bind(hash)
+    .execute(&mut *tx)
+    .await
+    .map_err(routes::database_error)?;
     tx.commit().await.map_err(routes::database_error)
 }
 
@@ -289,9 +299,15 @@ pub(crate) async fn enqueue(pool: &PgPool, recipient: Uuid) {
     if sqlx::query(
         "UPDATE push_subscriptions SET generation=generation+1,
          attempts=CASE WHEN pending_since IS NULL THEN 0 ELSE attempts END,
-         next_attempt_at=CASE WHEN pending_since IS NULL THEN GREATEST(next_attempt_at,now()+INTERVAL '3 seconds') ELSE next_attempt_at END,
+         next_attempt_at=CASE WHEN pending_since IS NULL THEN GREATEST(next_attempt_at,\
+         now()+INTERVAL '3 seconds') ELSE next_attempt_at END,
          pending_since=COALESCE(pending_since,now()) WHERE user_id=$1",
-    ).bind(recipient).execute(pool).await.is_err() {
+    )
+    .bind(recipient)
+    .execute(pool)
+    .await
+    .is_err()
+    {
         tracing::warn!("Notification queue update failed");
     }
 }
@@ -306,14 +322,33 @@ struct Pending {
 
 // Claim only as many rows as can begin delivery immediately. The lease covers
 // the HTTP deadline plus both bounded database operations, including pool waits.
-async fn claim_pending(pool: &PgPool) -> Result<Vec<Pending>, sqlx::Error> {
-    sqlx::query_as(
+async fn claim_pending(
+    pool: &PgPool,
+    drain: &crate::shutdown::DrainSignal,
+) -> Result<Vec<Pending>, sqlx::Error> {
+    let mut transaction = tokio::select! {
+        biased;
+        () = drain.wait() => return Ok(Vec::new()),
+        acquired = pool.begin() => acquired?,
+    };
+    let pending = sqlx::query_as(
         "WITH due AS (SELECT id FROM push_subscriptions
          WHERE pending_since IS NOT NULL AND next_attempt_at<=now()
          ORDER BY next_attempt_at LIMIT 4 FOR UPDATE SKIP LOCKED)
-         UPDATE push_subscriptions p SET next_attempt_at=now()+INTERVAL '60 seconds', attempts=LEAST(5,attempts+1)
+         UPDATE push_subscriptions p SET next_attempt_at=now()+INTERVAL '60 seconds', \
+         attempts=LEAST(5,attempts+1)
          FROM due WHERE p.id=due.id RETURNING p.id,p.generation,p.attempts,p.endpoint",
-    ).fetch_all(pool).await
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    // A claim can wait for database locks. If drain won during that wait,
+    // leave the original deadlines and attempt counts for the next worker.
+    if drain.is_draining() {
+        transaction.rollback().await?;
+        return Ok(Vec::new());
+    }
+    transaction.commit().await?;
+    Ok(pending)
 }
 
 async fn still_unread(pool: &PgPool, pending: &Pending) -> Result<bool, sqlx::Error> {
@@ -329,11 +364,14 @@ async fn still_unread_at(
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM push_subscriptions p
-         JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id AND s.expires_at>clock_timestamp()
+         JOIN sessions s ON s.id=p.session_id AND s.user_id=p.user_id \
+         AND s.expires_at>clock_timestamp()
          JOIN users u ON u.id=p.user_id AND u.auth_version=p.auth_version
          LEFT JOIN account_notification_preferences n ON n.user_id=p.user_id
-         CROSS JOIN LATERAL (SELECT (extract(hour FROM ($2::timestamptz AT TIME ZONE COALESCE(n.quiet_timezone,'UTC')))*60
-             + extract(minute FROM ($2::timestamptz AT TIME ZONE COALESCE(n.quiet_timezone,'UTC'))))::integer AS minute) local_time
+         CROSS JOIN LATERAL (SELECT (extract(hour FROM ($2::timestamptz AT TIME ZONE \
+         COALESCE(n.quiet_timezone,'UTC')))*60
+             + extract(minute FROM ($2::timestamptz AT TIME ZONE COALESCE(n.quiet_timezone,\
+             'UTC'))))::integer AS minute) local_time
          WHERE p.id=$1 AND p.pending_since>now()-INTERVAL '1 hour'
          AND COALESCE(u.preferences->'allowPrivateMessages','true'::jsonb)<>'false'::jsonb
          AND COALESCE(n.private_messages,TRUE)
@@ -342,14 +380,22 @@ async fn still_unread_at(
              ELSE local_time.minute>=n.quiet_start OR local_time.minute<n.quiet_end END)
          AND EXISTS(SELECT 1 FROM chat_messages m LEFT JOIN chat_read_cursors r
            ON r.user_id=p.user_id AND r.conversation=m.conversation
-           LEFT JOIN conversation_notification_preferences c ON c.user_id=p.user_id AND c.peer_id=m.sender_account
+           LEFT JOIN conversation_notification_preferences c ON c.user_id=p.user_id \
+           AND c.peer_id=m.sender_account
            WHERE m.recipient_account=p.user_id AND m.expires_at>now()
-           AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(u.preferences->'ignored')='array'
-             THEN u.preferences->'ignored' ELSE '[]'::jsonb END) ignored WHERE ignored->>'id'=m.sender_account::text)
+           AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN \
+           jsonb_typeof(u.preferences->'ignored')='array'
+             THEN u.preferences->'ignored' ELSE '[]'::jsonb END) ignored \
+             WHERE ignored->>'id'=m.sender_account::text)
            AND NOT COALESCE(c.muted,FALSE) AND (c.snoozed_until IS NULL OR c.snoozed_until<=$2)
            AND m.body->>'removedAt' IS NULL
-           AND (r.message_id IS NULL OR r.expires_at<=now() OR (m.sent_at,m.id)>(r.sent_at,r.message_id))))",
-    ).bind(pending.id).bind(now).fetch_one(pool).await
+           AND (r.message_id IS NULL OR r.expires_at<=now() OR (m.sent_at,m.id)>(r.sent_at,\
+           r.message_id))))",
+    )
+    .bind(pending.id)
+    .bind(now)
+    .fetch_one(pool)
+    .await
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -381,13 +427,25 @@ async fn finish_delivery(
             .await?;
     } else if outcome == Delivery::Retry && pending.attempts < 5 {
         let delay = 30_i64 * (1_i64 << pending.attempts.min(5));
-        sqlx::query("UPDATE push_subscriptions SET next_attempt_at=now()+make_interval(secs=>$2) WHERE id=$1")
-            .bind(pending.id).bind(delay as f64).execute(pool).await?;
+        sqlx::query(
+            "UPDATE push_subscriptions \
+            SET next_attempt_at=now()+make_interval(secs=>$2) WHERE id=$1",
+        )
+        .bind(pending.id)
+        .bind(delay as f64)
+        .execute(pool)
+        .await?;
     } else {
         // A message arriving during the request owns the newer generation.
-        sqlx::query("UPDATE push_subscriptions SET pending_since=CASE WHEN generation=$2 THEN NULL ELSE pending_since END,
-                     attempts=0,next_attempt_at=now()+INTERVAL '15 seconds' WHERE id=$1")
-            .bind(pending.id).bind(pending.generation).execute(pool).await?;
+        sqlx::query(
+            "UPDATE push_subscriptions SET pending_since=CASE WHEN generation=$2 THEN \
+            NULL ELSE pending_since END,
+                     attempts=0,next_attempt_at=now()+INTERVAL '15 seconds' WHERE id=$1",
+        )
+        .bind(pending.id)
+        .bind(pending.generation)
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }
@@ -438,19 +496,25 @@ fn spawn(
     pool: PgPool,
     signer: PushSigner,
     origin: Option<String>,
-) -> anyhow::Result<tokio::task::JoinHandle<()>> {
+    drain: crate::shutdown::DrainSignal,
+    workers: &mut tokio::task::JoinSet<()>,
+) -> anyhow::Result<()> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(10))
         .build()?;
-    Ok(tokio::spawn(async move {
+    workers.spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(3));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            tick.tick().await;
-            match claim_pending(&pool).await {
+            tokio::select! {
+                biased;
+                () = drain.wait() => return,
+                _ = tick.tick() => {}
+            }
+            match claim_pending(&pool, &drain).await {
                 Ok(pending) => {
                     stream::iter(pending)
                         .for_each_concurrent(4, |pending| {
@@ -461,7 +525,8 @@ fn spawn(
                 Err(_) => tracing::warn!("Notification queue unavailable"),
             }
         }
-    }))
+    });
+    Ok(())
 }
 
 /// Starts Web Push for a server with a database, as `run_server` does whenever
@@ -473,10 +538,17 @@ fn spawn(
 pub(crate) async fn start(
     pool: &PgPool,
     server: SignalingServer,
-) -> anyhow::Result<(SignalingServer, tokio::task::JoinHandle<()>)> {
+    workers: &mut tokio::task::JoinSet<()>,
+) -> anyhow::Result<SignalingServer> {
     let signer = PushSigner::load(pool).await?;
-    let worker = spawn(pool.clone(), signer.clone(), server.notification_origin())?;
-    Ok((server.with_push_signer(signer), worker))
+    spawn(
+        pool.clone(),
+        signer.clone(),
+        server.notification_origin(),
+        server.room_manager().drain_signal(),
+        workers,
+    )?;
+    Ok(server.with_push_signer(signer))
 }
 
 #[cfg(test)]

@@ -337,8 +337,8 @@ correlated server acknowledgement, removal of the remote audio element, unchange
 no replacement transports or producers. Explicit unmute must restore decoded
 audio/video progress.
 
-The ICE restart check sends real legacy no-ID restart commands through the owned
-server route, forwarding replies unchanged. Both native peer connections must
+The ICE restart check signals a connection failure on each owned peer. It observes
+each restart the browser sends and its matching server acknowledgement. Both native peer connections must
 install different remote ICE credentials, keep their identities and tracks,
 and resume decoded audio/video progress. Credentials stay inside the browser
 and are not written to reports. The default run uses direct media paths.

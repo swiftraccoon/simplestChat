@@ -579,3 +579,43 @@ fn json_is_one_value_without_repeated_keys() {
     assert_eq!(parse(b"\"\xff\""), Err(INVALID));
     assert_eq!(parse("[".repeat(200).as_bytes()), Err(INVALID));
 }
+
+#[test]
+fn diagnostics_omit_retained_identity_cookies_and_response_bytes() {
+    let owner = Owner {
+        email: "private-owner".into(),
+        password: "private-password".into(),
+    };
+    let answer = crate::response::Answer {
+        status: 200,
+        cookies: vec!["private-cookie".into()],
+        body: Ok(vec![193, 194, 195]),
+    };
+    for output in [
+        format!("{owner:?} {answer:?}"),
+        format!("{owner:#?} {answer:#?}"),
+    ] {
+        for private in ["private-owner", "private-password", "private-cookie", "193"] {
+            assert!(!output.contains(private));
+        }
+        assert!(output.contains("200"));
+    }
+}
+
+#[test]
+fn seed_refuses_non_loopback_addresses_before_connecting() {
+    let expired = Limits {
+        until: Instant::now(),
+        ..limits()
+    };
+    for address in ["192.0.2.1:12345", "[2001:db8::1]:12345"] {
+        let result = seed(
+            address.parse().unwrap(),
+            "https://chat.example.test",
+            &owner(),
+            &expired,
+        );
+        assert_eq!(result.failure, Some("backend_not_loopback"));
+        assert_eq!(result.refresh_session_revoked, None);
+    }
+}

@@ -165,10 +165,8 @@ when extending either boundary, not an assertion at the UI callsite.
 Joining does not capture or publish. Preview is local until explicit publication.
 Settings is one non-modal sheet (`settings-sheet.ts`) hosted in the room's side
 column, docked beside the home page, or full-screen on phones. Its root list has a
-You segment (Camera & mic, Speaker, Layout, Chat look, Notifications, Privacy,
-Profile, Sign-in & security, Invites) and, for owners and admins, a This room segment
-(Who can enter, Chat & broadcasting, Name & topic, People, Bans, Reports, History,
-Invitations). Each row opens one screen; every control applies as it changes and
+You segment for personal settings, including Screen sharing. The This room segment
+shows the controls permitted by your [room management role](#room-management). Each row opens one screen; every control applies as it changes and
 shows a brief Saved mark, so only multi-field forms keep a button (Save profile,
 Change password, Create invitation). Escape pops a screen and closes at the root;
 closing returns focus to the opener, or to the control that was focused when the
@@ -448,6 +446,8 @@ or from Manage room inside the room. The
 palette and accent/text/tinted-background choices have live previews. Saved room
 styles update the heading for current participants and survive reconnects. These
 public styles accept palette tokens, not arbitrary CSS.
+
+### Room management
 
 My rooms also opens shared management screens for a persisted room without
 joining it. Authorized owners, admins and moderators can inspect people, bans,

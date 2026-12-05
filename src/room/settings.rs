@@ -249,6 +249,7 @@ pub(crate) struct CreateRoomRequest {
     pub topic: Option<String>,
 }
 
+pub(crate) const ROOM_ID_CONFLICT: &str = "This room ID is already in use";
 pub(crate) const MAX_DISPLAY_NAME_LEN: usize = 128;
 pub(crate) const MAX_TOPIC_LEN: usize = 512;
 pub(crate) const MIN_PASSWORD_LEN: usize = 8;
@@ -259,9 +260,7 @@ pub(crate) const MAX_PERSISTED_ROOMS_PER_OWNER: i64 = 100;
 
 const GLOBAL_ROOM_CREATION_LOCK: i64 = 7_349_872_340_910;
 
-/// The surrounding room manager deliberately exposes `sqlx::Error`, so use a
-/// private, recognizable error value to preserve that API while allowing the
-/// HTTP layer to distinguish an account quota from a database outage.
+/// Whether the supplied text can be used as a room identifier.
 pub(crate) fn valid_room_id(room_id: &str) -> bool {
     RoomId::new(room_id).is_ok()
 }
@@ -327,7 +326,8 @@ pub(crate) async fn load_room<'e>(
         "SELECT id, owner_id, display_name, password_hash, require_registration,
                 max_participants, max_broadcasters, allow_screen_sharing, allow_chat, allow_video,
                 moderated, invite_only, secret, lobby_enabled, push_to_talk,
-                guests_allowed, guests_can_broadcast, topic, name_style, topic_style, history_retention_days
+                guests_allowed, guests_can_broadcast, topic, name_style, topic_style, \
+                history_retention_days
          FROM rooms WHERE id = $1",
     )
     .bind(room_id)
@@ -383,9 +383,15 @@ pub(crate) async fn create_room(
         .bind(GLOBAL_ROOM_CREATION_LOCK)
         .execute(&mut *transaction)
         .await?;
-    let persisted_room_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rooms")
-        .fetch_one(&mut *transaction)
-        .await?;
+    let (persisted_room_count, already_exists): (i64, bool) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM rooms), EXISTS(SELECT 1 FROM rooms WHERE id = $1)",
+    )
+    .bind(room_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if already_exists {
+        return Err(Refusal::Conflict(ROOM_ID_CONFLICT.into()).into());
+    }
     if persisted_room_count >= max_persisted_rooms {
         transaction.rollback().await?;
         return Err(Refusal::Unavailable("Persisted room capacity has been reached".into()).into());
@@ -412,11 +418,12 @@ pub(crate) async fn create_room(
         .into());
     }
 
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO rooms (id, owner_id, display_name, password_hash, require_registration,
                            max_participants, max_broadcasters, moderated, secret, lobby_enabled,
                            guests_allowed, guests_can_broadcast, topic)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (id) DO NOTHING",
     )
     .bind(room_id)
     .bind(owner_id)
@@ -433,6 +440,9 @@ pub(crate) async fn create_room(
     .bind(&req.topic)
     .execute(&mut *transaction)
     .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(Refusal::Conflict(ROOM_ID_CONFLICT.into()).into());
+    }
 
     transaction.commit().await?;
 

@@ -198,9 +198,10 @@ export class DirectoryScreen {
               : 'Could not load the room directory. You can still join directly by room name below.';
         throw new Error(explanation);
       });
-      const favorites = new Set(
-        (await saved)?.rooms.filter((entry) => entry.favorite).map((entry) => entry.room.id),
-      );
+      const savedPage = await saved;
+      const favorites =
+        savedPage &&
+        new Set(savedPage.rooms.filter((entry) => entry.favorite).map((entry) => entry.room.id));
       if (request !== this.request || this.store.accountId !== account || this.disposed) return;
       this.hasMore = rooms.length === 20;
       roomLoadMore.hidden = !this.hasMore;
@@ -219,7 +220,7 @@ export class DirectoryScreen {
 
       for (const room of rooms) {
         const card = this.buildRoomCard(room);
-        if (account) {
+        if (account && favorites) {
           const row = el('div', undefined, 'directory-room-row');
           const favorite = createFavoriteButton(room.id, favorites.has(room.id), {
             getToken: () => this.store.token,
@@ -235,27 +236,36 @@ export class DirectoryScreen {
           roomList.append(row);
         } else roomList.appendChild(card);
       }
+      if (account && !favorites && !roomList.querySelector('.directory-status'))
+        this.showRetry('Favorite status is unavailable.', 'Retry favorites');
     } catch (error) {
       if (request !== this.request || this.disposed) return;
       this.hasMore = false;
       roomLoadMore.hidden = true;
-      roomList.querySelector('.directory-status')?.remove();
-      const message = document.createElement('div');
-      message.className = 'room-list-empty directory-status';
-      message.setAttribute('role', 'status');
-      message.textContent =
+      this.showRetry(
         error instanceof Error && !(error instanceof TypeError)
           ? error.message
-          : 'The room directory could not be reached. You can still try joining directly below.';
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'auth-link-btn directory-retry';
-      retry.textContent = 'Retry directory';
-      message.append(document.createElement('br'), retry);
-      roomList.append(message);
+          : 'The room directory could not be reached. You can still try joining directly below.',
+        'Retry directory',
+      );
     } finally {
       if (request === this.request && !this.disposed) roomLoadMore.disabled = false;
     }
+  }
+
+  private showRetry(text: string, label: string): void {
+    const { roomList } = this.elements;
+    roomList.querySelector('.directory-status')?.remove();
+    const message = document.createElement('div');
+    message.className = 'room-list-empty directory-status';
+    message.setAttribute('role', 'status');
+    message.textContent = text;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'auth-link-btn directory-retry';
+    retry.textContent = label;
+    message.append(document.createElement('br'), retry);
+    roomList.append(message);
   }
 
   dispose(): void {

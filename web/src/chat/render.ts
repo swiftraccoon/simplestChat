@@ -7,7 +7,7 @@ import { appendLinkedText, appendEditedLabel, editMessageDialog } from '../chat-
 import { chatColor } from '../avatar-colors';
 import { CHAT_REACTIONS } from '../chat-reactions';
 import { openRoomHistory, notifyHistoryEdit } from '../chat-history';
-import type { ChatStore, ChatItem } from './store';
+import type { ChatStore, ChatItem } from '../chat-store';
 import type { SocialChatOptions } from './context';
 import type { Preferences } from './preferences';
 import { AUTOMATIC_LOOK, formatChatTime } from './format';

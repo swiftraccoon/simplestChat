@@ -105,7 +105,7 @@ async function fixture({
   };
 }
 
-test('typed destinations round-trip with a room while legacy room links remain valid', async () => {
+test('typed destinations round-trip with a room and bare links select a room', async () => {
   const f = await fixture();
   for (const destination of [
     { kind: 'inbox' },
@@ -202,6 +202,24 @@ test('a room-changing link closes views but delegates room departure to RoomNavi
   const inbox = f.open({ kind: 'inbox' });
   assert.equal(f.visit('#another-room'), false);
   assert.equal(inbox.closed, true);
+});
+
+test('a refused settings history write leaves Back with the local settings stack', async () => {
+  for (const hasAcceptedScreen of [false, true]) {
+    const f = await fixture();
+    const traversals = [];
+    if (hasAcceptedScreen) f.open({ kind: 'settings' }, { group: 'settings' });
+    const before = [...f.entries];
+    f.history.pushState = () => {
+      throw new DOMException('Refused', 'SecurityError');
+    };
+    f.history.go = (delta) => traversals.push(delta);
+    f.open({ kind: 'settings', section: 'privacy' }, { group: 'settings' });
+    assert.equal(f.navigation.back(), false);
+    assert.deepEqual(f.entries, before);
+    assert.deepEqual(traversals, []);
+    assert.equal(f.errors.length, 1);
+  }
 });
 
 test('closing settings skips its nested screens while browser Back restores each screen', async () => {

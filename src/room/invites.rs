@@ -22,7 +22,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 /// Live (unused, unexpired) codes one room may hold.
@@ -109,8 +109,8 @@ pub(crate) struct MembershipParams {
 }
 
 /// Mint a code for `room_id`; `None` when the room already holds its limit.
-pub(crate) async fn create_room_invite(
-    pool: &PgPool,
+async fn insert_room_invite(
+    transaction: &mut PgConnection,
     room_id: &RoomId,
     role: Role,
     uses: i32,
@@ -122,7 +122,6 @@ pub(crate) async fn create_room_invite(
         tracing::warn!(%error, "Room invitation code generation failed");
         Refusal::Internal("Invitation could not be created".into())
     })?;
-    let mut transaction = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 71340))")
         .bind(room_id)
         .execute(&mut *transaction)
@@ -151,11 +150,26 @@ pub(crate) async fn create_room_invite(
     .bind(days)
     .fetch_one(&mut *transaction)
     .await?;
-    transaction.commit().await?;
     Ok(Some(CreatedRoomInvite {
         details: invite,
         code: code.into(),
     }))
+}
+
+#[cfg(test)]
+pub(crate) async fn create_room_invite(
+    pool: &PgPool,
+    room_id: &RoomId,
+    role: Role,
+    uses: i32,
+    days: i32,
+    created_by: Uuid,
+) -> Result<Option<CreatedRoomInvite>, RoomError> {
+    let mut transaction = pool.begin().await?;
+    let invite =
+        insert_room_invite(&mut transaction, room_id, role, uses, days, created_by).await?;
+    transaction.commit().await?;
+    Ok(invite)
 }
 
 pub(crate) async fn list_room_invites(
@@ -329,7 +343,8 @@ async fn preview_room_invite(
     sqlx::query_as(concat!(
         "SELECT i.room_id, r.display_name, i.role FROM invites i
          JOIN rooms r ON r.id = i.room_id
-         LEFT JOIN invite_redemptions receipt ON receipt.invite_hash = i.code_hash AND receipt.user_id = $2
+         LEFT JOIN invite_redemptions receipt ON receipt.invite_hash = i.code_hash \
+         AND receipt.user_id = $2
          WHERE i.code_hash = $1 AND i.kind = 'room'
            AND ((i.uses_left > 0 AND i.expires_at > now() AND ",
         issuer_still_authorized!(),
@@ -365,7 +380,8 @@ pub(crate) async fn memberships(
     after: Option<&str>,
 ) -> Result<MembershipBatch, sqlx::Error> {
     let mut rows: Vec<MembershipRow> = sqlx::query_as(
-        "SELECT r.id, r.display_name, r.topic, r.password_hash IS NOT NULL AS password_protected, r.moderated,
+        "SELECT r.id, r.display_name, r.topic, r.password_hash IS NOT NULL AS \
+            password_protected, r.moderated,
                     r.description, r.image_version, r.secret, r.name_style, r.topic_style, rr.role
              FROM room_roles rr JOIN rooms r ON r.id = rr.room_id
              WHERE rr.user_id = $1 AND r.owner_id <> $1
@@ -468,7 +484,12 @@ pub(crate) async fn create(
     Json(request): Json<CreateRoomInviteRequest>,
 ) -> Result<(HeaderMap, Json<CreatedRoomInvite>), RoomApiError> {
     let _permit = acquire_room_api_request(&server)?;
-    let (user, pool) = caller(&server, &headers).await?;
+    let principal = account::authenticated_principal(&server, &headers)
+        .await
+        .map_err(IntoResponse::into_response)?;
+    let pool = server
+        .db_pool()
+        .ok_or_else(|| AuthError::NotConfigured.into_response())?;
     let granting = request.role;
     if !matches!(granting, Role::Member | Role::Moderator | Role::Admin) {
         return Err(bad_request(
@@ -481,13 +502,33 @@ pub(crate) async fn create(
         return Err(bad_request("Uses must be 1–100 and validity 1–30 days"));
     }
     let room_id = RoomId::new(room_id).map_err(|_| not_found())?;
-    let role = room_role(&pool, &room_id, user).await?;
+    let mut transaction = pool.begin().await.map_err(room_database_error)?;
+    let (user, _) = crate::auth::sessions::lock_current_session(&mut transaction, &principal)
+        .await
+        .map_err(IntoResponse::into_response)?;
+    let owner: Uuid = sqlx::query_scalar("SELECT owner_id FROM rooms WHERE id = $1 FOR SHARE")
+        .bind(&room_id)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(room_database_error)?
+        .ok_or_else(not_found)?;
+    let role = if owner == user {
+        Role::Owner
+    } else {
+        sqlx::query_scalar("SELECT role FROM room_roles WHERE room_id=$1 AND user_id=$2 FOR SHARE")
+            .bind(&room_id)
+            .bind(user)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(room_database_error)?
+            .unwrap_or(Role::User)
+    };
     if role < Role::Admin || !role.can_set_role(Role::User, granting) {
         return Err(forbidden(
             "Only room admins invite, and only to roles below their own",
         ));
     }
-    let invite = create_room_invite(&pool, &room_id, granting, uses, days, user)
+    let invite = insert_room_invite(&mut transaction, &room_id, granting, uses, days, user)
         .await
         .map_err(room_database_error)?
         .ok_or_else(|| {
@@ -499,6 +540,10 @@ pub(crate) async fn create(
                     .into_response(),
             )
         })?;
+    crate::auth::sessions::ensure_locked_session_current(&mut transaction, &principal)
+        .await
+        .map_err(IntoResponse::into_response)?;
+    transaction.commit().await.map_err(room_database_error)?;
     Ok((private_headers(), Json(invite)))
 }
 

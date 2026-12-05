@@ -186,7 +186,7 @@ fn social_error_frame(command: &ClientMessage, error: &RoomError) -> Option<Serv
     let client_message_id = match command {
         ClientMessage::ChatMessage {
             client_message_id, ..
-        } => client_message_id.clone(),
+        } => Some(client_message_id.clone()),
         ClientMessage::PrivateMessage {
             client_message_id, ..
         } => Some(client_message_id.clone()),
@@ -246,13 +246,6 @@ impl ReplySender<'_> {
         Ok(())
     }
 
-    fn acknowledge_room_control(&self) -> Result<(), RoomError> {
-        if self.request_id.is_some() {
-            self.send(&ServerMessage::RoomControlApplied)?;
-        }
-        Ok(())
-    }
-
     fn send(&self, message: &ServerMessage) -> Result<(), RoomError> {
         // These protocols already serialize their own IDs. Do not emit a
         // duplicate JSON key or replace their independent correlation state.
@@ -260,6 +253,7 @@ impl ReplySender<'_> {
             ServerMessage::AuthenticationRenewed { .. }
             | ServerMessage::AuthenticationRenewalFailed { .. }
             | ServerMessage::AuthenticationRenewalDeferred { .. }
+            | ServerMessage::RoomControlApplied { .. }
             | ServerMessage::SocialResponse { .. }
             | ServerMessage::SocialError { .. } => None,
             _ => self.request_id,
@@ -378,7 +372,7 @@ fn diagnostic_operation(message: &ClientMessage) -> OperationKind {
         | ClientMessage::Ban { .. }
         | ClientMessage::Unban { .. }
         | ClientMessage::SetRole { .. }
-        | ClientMessage::RequestVoice
+        | ClientMessage::RequestVoice { .. }
         | ClientMessage::UpdateRoomSettings { .. }
         | ClientMessage::SetTopic { .. }
         | ClientMessage::AdmitFromLobby { .. }
@@ -400,7 +394,7 @@ fn joined(current_room_id: &Option<RoomId>) -> Result<&RoomId, RoomError> {
         .ok_or_else(|| Refusal::Forbidden("Not in a room".into()).into())
 }
 
-/// The refusal every command but joining, leaving and public chat gives a
+/// The refusal every room command except joining and leaving gives a
 /// socket that is still waiting in a lobby.
 fn waiting_in_lobby() -> RoomError {
     Refusal::Forbidden("Cannot perform this action while waiting in lobby".into()).into()
@@ -535,11 +529,24 @@ async fn handle_connection_with_timing(
                     };
                     match write_message(
                         &mut ws_sender, message,
-                        &send_metrics, diagnostic_connection_id, tokio::time::Instant::now() + SEND_TIMEOUT, OperationKind::SocketWrite,
+                        &send_metrics, diagnostic_connection_id,
+                        tokio::time::Instant::now() + SEND_TIMEOUT, OperationKind::SocketWrite,
                     ).await {
                         Ok(()) => {},
-                        Err(Outcome::Timeout) => { warn!(connection_id = diagnostic_connection_id, "WebSocket send timed out"); break; },
-                        Err(_) => { debug!(connection_id = diagnostic_connection_id, "WebSocket send failed"); break; },
+                        Err(Outcome::Timeout) => {
+                            warn!(
+                                connection_id = diagnostic_connection_id,
+                                "WebSocket send timed out"
+                            );
+                            break;
+                        },
+                        Err(_) => {
+                            debug!(
+                                connection_id = diagnostic_connection_id,
+                                "WebSocket send failed"
+                            );
+                            break;
+                        },
                     }
                 }
             } => {},
@@ -600,8 +607,7 @@ async fn handle_connection_with_timing(
     // happens on the moderator's connection task — admit_from_lobby clears it via
     // the LobbyEntry so this task's guard opens without any local event.
     let in_lobby = Arc::new(AtomicBool::new(false));
-    let mut stats_task: Option<OwnedTask> = None;
-    let mut bwe_sender: Option<mpsc::Sender<crate::media::types::ReceiveBandwidthEstimate>> = None;
+    let mut stats: Option<MembershipStats> = None;
 
     // Token bucket rate limiter state
     let consumer_limit = room_manager
@@ -620,7 +626,8 @@ async fn handle_connection_with_timing(
         if session.expired() {
             info!(
                 %participant_id,
-                "Accepted authentication lifetime or validation allowance expired; closing WebSocket"
+                "Accepted authentication lifetime or validation allowance expired; closing \
+                    WebSocket"
             );
             session.invalidate();
             break;
@@ -661,7 +668,8 @@ async fn handle_connection_with_timing(
                 session.recheck_now();
                 continue;
             }
-            _ = tokio::time::sleep_until(session.next_check.into()), if is_authenticated && session.pending.is_none() => {
+            _ = tokio::time::sleep_until(session.next_check.into()),
+                if is_authenticated && session.pending.is_none() => {
                 if !session.begin_validation(db_pool.clone()) {
                     break;
                 }
@@ -729,7 +737,8 @@ async fn handle_connection_with_timing(
                 if session.expired() {
                     info!(
                         %participant_id,
-                        "Accepted authentication lifetime or validation allowance expired; closing WebSocket"
+                        "Accepted authentication lifetime or validation allowance expired; \
+                            closing WebSocket"
                     );
                     session.invalidate();
                 } else if current_room_id.is_some() {
@@ -951,21 +960,20 @@ async fn handle_connection_with_timing(
                                 participant_id = *reconnect_id;
                                 current_room_id = Some(reconnect_room.clone());
 
-                                // Restart stats task for reconnected session
-                                if let Some(task) = stats_task.take() {
-                                    task.abort();
-                                }
-
-                                let (bwe_tx, bwe_rx) = mpsc::channel::<
-                                    crate::media::types::ReceiveBandwidthEstimate,
-                                >(32);
-                                // Try to subscribe immediately (recv transport may exist from previous session)
+                                let restored = MembershipStats::start(
+                                    &room_manager,
+                                    reconnect_room,
+                                    participant_id,
+                                    &tx,
+                                );
+                                // Try to subscribe immediately (recv transport may exist from
+                                // previous session)
                                 if let Err(e) = room_manager
                                     .subscribe_bwe_events(
                                         reconnect_room,
                                         &participant_id,
                                         &tx,
-                                        bwe_tx.clone(),
+                                        restored.sender.clone(),
                                     )
                                     .await
                                 {
@@ -974,15 +982,7 @@ async fn handle_connection_with_timing(
                                         participant_id, e
                                     );
                                 }
-                                bwe_sender = Some(bwe_tx);
-
-                                stats_task = Some(spawn_stats_task(
-                                    room_manager.clone(),
-                                    reconnect_room.clone(),
-                                    participant_id,
-                                    tx.clone(),
-                                    bwe_rx,
-                                ));
+                                stats = Some(restored);
                             }
 
                             let response_sent = reply.send(&ServerMessage::ReconnectResult {
@@ -1006,10 +1006,7 @@ async fn handle_connection_with_timing(
                             continue;
                         }
 
-                        // Track room changes to manage stats task lifecycle
-                        let was_in_room = current_room_id.is_some();
                         let is_join = matches!(&client_msg, ClientMessage::JoinRoom { .. });
-                        let is_leave = matches!(&client_msg, ClientMessage::LeaveRoom);
                         let previous_reconnect_token = reconnect_token.clone();
                         // Only an attachment grant reads the principal inside the owned
                         // dispatch future, and it takes its own copy.
@@ -1023,47 +1020,62 @@ async fn handle_connection_with_timing(
                             .diagnostics()
                             .operation(diagnostic_operation(&client_msg), diagnostic_connection_id);
                         let result = operation
-                            .scope(diagnostics::measure_result(
-                                Stage::Dispatch,
-                                async {
-                                    if let ClientMessage::GetAttachmentAccess { request_id, attachment_id } = &client_msg {
-                                        if in_lobby.load(Ordering::Acquire) {
-                                            return Err(waiting_in_lobby());
-                                        }
-                                        let room_id = joined(&current_room_id)?;
-                                        let pool = db_pool.as_ref().ok_or_else(|| Refusal::Unavailable("Database unavailable".into()))?;
-                                        let access = crate::attachments::grant_access(
-                                            &attachment_grant_key, &room_manager, pool, room_id,
-                                            &participant_id, &tx, attachment_principal.as_ref(),
-                                            *attachment_id,
-                                        ).await.map_err(|error| attachment_grant_failure(room_id, error))?;
-                                        reply.send(&ServerMessage::SocialResponse {
-                                            request_id: request_id.clone(),
-                                            response: SocialResponse::GetAttachmentAccess {
-                                                token: access.token,
-                                                expires_at: access.expires_at,
-                                            },
-                                        })
-                                    } else {
-                                        handle_client_message(
-                                            &client_msg,
-                                            Dispatch {
-                                                participant_id: &participant_id,
-                                                current_room_id: &mut current_room_id,
-                                                in_lobby: &in_lobby,
-                                                reply: &reply,
-                                                room_manager: &room_manager,
-                                                turn_config: &turn_config,
-                                                reconnect_token: &mut reconnect_token,
-                                                bwe_sender: &bwe_sender,
-                                                is_authenticated,
-                                                client_ip,
-                                            },
-                                        ).await
+                            .scope(diagnostics::measure_result(Stage::Dispatch, async {
+                                if let ClientMessage::GetAttachmentAccess {
+                                    request_id,
+                                    attachment_id,
+                                } = &client_msg
+                                {
+                                    if in_lobby.load(Ordering::Acquire) {
+                                        return Err(waiting_in_lobby());
                                     }
-                                },
+                                    let room_id = joined(&current_room_id)?;
+                                    let pool = db_pool.as_ref().ok_or_else(|| {
+                                        Refusal::Unavailable("Database unavailable".into())
+                                    })?;
+                                    let access = crate::attachments::grant_access(
+                                        &attachment_grant_key,
+                                        &room_manager,
+                                        pool,
+                                        room_id,
+                                        &participant_id,
+                                        &tx,
+                                        attachment_principal.as_ref(),
+                                        *attachment_id,
+                                    )
+                                    .await
+                                    .map_err(|error| attachment_grant_failure(room_id, error))?;
+                                    reply.send(&ServerMessage::SocialResponse {
+                                        request_id: request_id.clone(),
+                                        response: SocialResponse::GetAttachmentAccess {
+                                            token: access.token,
+                                            expires_at: access.expires_at,
+                                        },
+                                    })
+                                } else {
+                                    handle_client_message(
+                                        &client_msg,
+                                        Dispatch {
+                                            participant_id: &participant_id,
+                                            current_room_id: &mut current_room_id,
+                                            in_lobby: &in_lobby,
+                                            reply: &reply,
+                                            room_manager: &room_manager,
+                                            turn_config: &turn_config,
+                                            reconnect_token: &mut reconnect_token,
+                                            stats: &mut stats,
+                                            is_authenticated,
+                                            client_ip,
+                                        },
+                                    )
+                                    .await
+                                }
+                            }))
+                            .instrument(tracing::info_span!(
+                                "signaling_operation",
+                                connection_id = diagnostic_connection_id,
+                                operation = ?diagnostic_operation(&client_msg),
                             ))
-                            .instrument(tracing::info_span!("signaling_operation", connection_id = diagnostic_connection_id, operation = ?diagnostic_operation(&client_msg)))
                             .await;
                         operation.finish(match &result {
                             Ok(()) => Outcome::Ok,
@@ -1115,45 +1127,6 @@ async fn handle_connection_with_timing(
                                 break;
                             }
                         }
-
-                        if is_join
-                            && current_room_id.is_some()
-                            && !in_lobby.load(Ordering::Acquire)
-                            && let Some(task) = stats_task.take()
-                        {
-                            // Joined a new room directly — restart stats below
-                            task.abort();
-                        }
-
-                        // Ensure a stats task runs whenever we are a full room member.
-                        // Invariant-based (not join-triggered) so it also covers lobby
-                        // admission: admit_from_lobby clears in_lobby, and the admitted
-                        // client's first media-setup message lands here.
-                        if let Some(room_id) = current_room_id.as_ref()
-                            && !in_lobby.load(Ordering::Acquire)
-                            && stats_task.is_none()
-                        {
-                            // Create BWE event channel (subscription happens later in CreateRecvTransport)
-                            let (bwe_tx, bwe_rx) =
-                                mpsc::channel::<crate::media::types::ReceiveBandwidthEstimate>(32);
-                            bwe_sender = Some(bwe_tx);
-
-                            stats_task = Some(spawn_stats_task(
-                                room_manager.clone(),
-                                room_id.clone(),
-                                participant_id,
-                                tx.clone(),
-                                bwe_rx,
-                            ));
-                        }
-
-                        // Stop stats task when leaving a room
-                        if is_leave || (was_in_room && current_room_id.is_none()) {
-                            if let Some(task) = stats_task.take() {
-                                task.abort();
-                            }
-                            bwe_sender = None;
-                        }
                     }
                     Err(e) => {
                         debug!(
@@ -1190,9 +1163,7 @@ async fn handle_connection_with_timing(
     let disconnected_at = Instant::now();
     let disconnected_room_id = current_room_id.clone();
     // Stop stats task
-    if let Some(task) = stats_task.take() {
-        task.abort();
-    }
+    drop(stats);
 
     if peer_close_received {
         // Finish the transport before account validation can wait on the DB.
@@ -1224,7 +1195,8 @@ async fn handle_connection_with_timing(
         } else if in_lobby.load(Ordering::Acquire) || session.invalidated() {
             // Lobby and invalidated memberships do not receive reconnect grace.
             info!(
-                "Participant {} disconnected from room {}; lobby or expired/invalid credentials require immediate cleanup",
+                "Participant {} disconnected from room {}; lobby or expired/invalid credentials \
+                    require immediate cleanup",
                 participant_id,
                 room_id.log_handle()
             );
@@ -1326,7 +1298,36 @@ mod correlation_tests;
 #[path = "connection_credential_tests.rs"]
 mod credential_tests;
 
-/// Attempt to reconnect a participant to their existing session
+/// One admitted membership owns both its bandwidth event channel and its worker.
+struct MembershipStats {
+    sender: mpsc::Sender<crate::media::types::ReceiveBandwidthEstimate>,
+    _task: OwnedTask,
+}
+
+impl MembershipStats {
+    fn start(
+        manager: &Arc<RoomManager>,
+        room: &RoomId,
+        participant: ParticipantId,
+        socket: &mpsc::Sender<crate::OutboundJson>,
+    ) -> Self {
+        let (sender, receiver) = mpsc::channel(32);
+        #[cfg(test)]
+        heartbeat_tests::stats_started(&sender);
+        let task = spawn_stats_task(
+            manager.clone(),
+            room.clone(),
+            participant,
+            socket.clone(),
+            receiver,
+        );
+        Self {
+            sender,
+            _task: task,
+        }
+    }
+}
+
 /// Spawns a background task that performs bandwidth adaptation and sends connection stats.
 ///
 /// Uses event-driven BWE (bandwidth estimation) events for layer adaptation:
@@ -1334,7 +1335,8 @@ mod credential_tests;
 /// - A tier change (debounced at 2 s) becomes the participant's bandwidth
 ///   ceiling; the room manager merges it with each viewer ceiling and only
 ///   asks the worker for consumers whose layers actually change
-/// - ConnectionStats sent to client every ~10s using last-known bitrate (no IPC, skipped if unchanged)
+/// - ConnectionStats sent to client every ~10s using last-known bitrate (no IPC, skipped if
+///   unchanged)
 fn spawn_stats_task(
     room_manager: Arc<RoomManager>,
     room_id: RoomId,
@@ -1508,7 +1510,7 @@ struct Dispatch<'a, 'r> {
     room_manager: &'a Arc<RoomManager>,
     turn_config: &'a Option<Arc<TurnConfig>>,
     reconnect_token: &'a mut String,
-    bwe_sender: &'a Option<mpsc::Sender<crate::media::types::ReceiveBandwidthEstimate>>,
+    stats: &'a mut Option<MembershipStats>,
     is_authenticated: bool,
     client_ip: Option<std::net::IpAddr>,
 }
@@ -1526,7 +1528,7 @@ async fn handle_client_message(
         room_manager,
         turn_config,
         reconnect_token,
-        bwe_sender,
+        stats,
         is_authenticated,
         client_ip,
     } = connection;
@@ -1534,11 +1536,12 @@ async fn handle_client_message(
     let metrics = reply.metrics;
     // Block media/moderation operations for lobby participants
     if in_lobby.load(Ordering::Acquire) {
+        #[cfg(test)]
+        if matches!(message, ClientMessage::CreateRecvTransport) {
+            heartbeat_tests::waiting_receiver_gate().await;
+        }
         match message {
-            ClientMessage::JoinRoom { .. }
-            | ClientMessage::LeaveRoom
-            | ClientMessage::ChatMessage { .. }
-            | ClientMessage::Reconnect { .. } => {} // allowed while in lobby
+            ClientMessage::JoinRoom { .. } | ClientMessage::LeaveRoom => {}
             _ => return Err(waiting_in_lobby()),
         }
     }
@@ -1571,7 +1574,8 @@ async fn handle_client_message(
             {
                 return Err(Refusal::Invalid(
                     format!(
-                        "Name must be 1-{MAX_PARTICIPANT_NAME_LEN} bytes of plain text; \"You\" is taken"
+                        "Name must be 1-{MAX_PARTICIPANT_NAME_LEN} bytes of plain text; \"You\" \
+                            is taken"
                     )
                     .into(),
                 )
@@ -1594,6 +1598,8 @@ async fn handle_client_message(
             let session_reconnect_token = begin_join_session(reconnect_token);
             // Leave current room if in one
             if let Some(old_room_id) = current_room_id.take() {
+                *stats = None;
+                in_lobby.store(false, Ordering::Release);
                 room_manager
                     .remove_participant_for_sender(&old_room_id, participant_id, sender)
                     .await?;
@@ -1639,9 +1645,10 @@ async fn handle_client_message(
                     room_manager.note_room_visit(room_id, participant_id, is_authenticated);
                 }
                 JoinResult::Lobbied => {
+                    #[cfg(test)]
+                    heartbeat_tests::after_lobby_registration().await;
                     // Set current_room_id so disconnect cleanup removes from lobby
                     *current_room_id = Some(room_id.clone());
-                    in_lobby.store(true, Ordering::Release);
                     // Don't send RoomJoined — participant is in lobby
                     // Don't start stats task — no media for lobby participants
                     // LobbyWaiting was already sent by add_participant
@@ -1651,8 +1658,11 @@ async fn handle_client_message(
 
         ClientMessage::LeaveRoom => {
             if let Some(room_id) = current_room_id.take() {
-                let lifecycle_id = if tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG)
-                {
+                *stats = None;
+                in_lobby.store(false, Ordering::Release);
+                let debug_enabled =
+                    tracing::enabled!(target: "simplestchat::lifecycle", tracing::Level::DEBUG);
+                let lifecycle_id = if debug_enabled {
                     Some(participant_id.as_uuid())
                 } else {
                     None
@@ -1679,7 +1689,6 @@ async fn handle_client_message(
                         "lifecycle"
                     );
                 }
-                in_lobby.store(false, Ordering::Release);
                 metrics.inc_leaves();
             }
         }
@@ -1709,7 +1718,7 @@ async fn handle_client_message(
                     room_manager,
                     turn_config,
                     reconnect_token,
-                    bwe_sender,
+                    stats,
                     is_authenticated,
                     client_ip,
                 },
@@ -1779,20 +1788,20 @@ async fn handle_client_message(
         }
 
         // === Moderation ===
-        ClientMessage::CloseCam { .. }
-        | ClientMessage::CamBan { .. }
-        | ClientMessage::CamUnban { .. }
-        | ClientMessage::TextMute { .. }
-        | ClientMessage::TextUnmute { .. }
-        | ClientMessage::Kick { .. }
-        | ClientMessage::Ban { .. }
-        | ClientMessage::Unban { .. }
-        | ClientMessage::SetRole { .. }
-        | ClientMessage::RequestVoice
-        | ClientMessage::UpdateRoomSettings { .. }
-        | ClientMessage::SetTopic { .. }
-        | ClientMessage::AdmitFromLobby { .. }
-        | ClientMessage::DenyFromLobby { .. } => {
+        ClientMessage::CloseCam { request_id, .. }
+        | ClientMessage::CamBan { request_id, .. }
+        | ClientMessage::CamUnban { request_id, .. }
+        | ClientMessage::TextMute { request_id, .. }
+        | ClientMessage::TextUnmute { request_id, .. }
+        | ClientMessage::Kick { request_id, .. }
+        | ClientMessage::Ban { request_id, .. }
+        | ClientMessage::Unban { request_id, .. }
+        | ClientMessage::SetRole { request_id, .. }
+        | ClientMessage::RequestVoice { request_id }
+        | ClientMessage::UpdateRoomSettings { request_id, .. }
+        | ClientMessage::SetTopic { request_id, .. }
+        | ClientMessage::AdmitFromLobby { request_id, .. }
+        | ClientMessage::DenyFromLobby { request_id, .. } => {
             moderation::handle(
                 message,
                 Dispatch {
@@ -1803,33 +1812,16 @@ async fn handle_client_message(
                     room_manager,
                     turn_config,
                     reconnect_token,
-                    bwe_sender,
+                    stats,
                     is_authenticated,
                     client_ip,
                 },
             )
             .await?;
+            reply.send(&ServerMessage::RoomControlApplied {
+                request_id: request_id.clone(),
+            })?;
         }
-    }
-
-    if matches!(
-        message,
-        ClientMessage::CloseCam { .. }
-            | ClientMessage::CamBan { .. }
-            | ClientMessage::CamUnban { .. }
-            | ClientMessage::TextMute { .. }
-            | ClientMessage::TextUnmute { .. }
-            | ClientMessage::Kick { .. }
-            | ClientMessage::Ban { .. }
-            | ClientMessage::Unban { .. }
-            | ClientMessage::SetRole { .. }
-            | ClientMessage::RequestVoice
-            | ClientMessage::UpdateRoomSettings { .. }
-            | ClientMessage::SetTopic { .. }
-            | ClientMessage::AdmitFromLobby { .. }
-            | ClientMessage::DenyFromLobby { .. }
-    ) {
-        reply.acknowledge_room_control()?;
     }
 
     Ok(())

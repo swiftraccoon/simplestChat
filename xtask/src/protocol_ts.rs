@@ -3,7 +3,8 @@
 //! The Rust definitions are the contract. This command parses the modules that
 //! declare wire types with `syn`, applies the serde attributes the server uses
 //! (`rename_all`, `rename_all_fields`, `tag`/`content`, `flatten`, `default`,
-//! `skip_serializing_if`, `transparent`) and writes the TypeScript the web client imports. `--check`
+//! `skip_serializing_if`, `transparent`) and writes the TypeScript the web client imports.
+//! `--check`
 //! fails when the committed file is stale, so CI keeps both sides equal.
 //!
 //! Optionality follows the client's decoder, not the raw JSON: a server
@@ -685,7 +686,8 @@ fn render_enum(
                 .unwrap_or_default();
             writeln!(
                 out,
-                "export type {name}<A extends {base}Action = {base}Action> = {{\n  [K in A]: {{ {envelope_fields}{tag}: K; {content}: {map_name}[K] }};\n}}[A];"
+                "export type {name}<A extends {base}Action = {base}Action> = {{\n  [K in A]: {{ \
+                    {envelope_fields}{tag}: K; {content}: {map_name}[K] }};\n}}[A];"
             )?;
         }
         (None, _) => bail!("enum `{name}` is externally tagged; the wire never uses that"),
@@ -977,7 +979,8 @@ fn generate(root: &Path) -> Result<String> {
     )?;
     writeln!(
         out,
-        "// Do not edit: change the Rust types and limits xtask/src/protocol_ts.rs lists and regenerate."
+        "// Do not edit: change the Rust types and limits xtask/src/protocol_ts.rs lists and \
+            regenerate."
     )?;
     writeln!(out)?;
     if !generator.used_mediasoup.is_empty() {

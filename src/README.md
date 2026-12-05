@@ -128,6 +128,10 @@ server-side; room history requires current membership. Pages and searches are
 bounded. The separate five-minute chat cleanup removes expired messages, inbox
 rows and cursors while read predicates enforce expiry immediately.
 
+Migrations 039 and 040 initialize and validate revisions in retained chat bodies before the server
+reads them. Restore an older backup, apply the migrations, then start this build.
+Startup verifies the revision constraint even when automatic migrations are disabled.
+
 Account PM entries carry an explicit account-conversation marker so the browser
 uses retained authority consistently from live and saved views. Saved replies
 resolve the quoted message within that conversation; durable retries preserve

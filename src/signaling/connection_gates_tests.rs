@@ -46,7 +46,11 @@ fn media_mutations_are_refused_then_close_the_socket_after_repeated_violations()
 fn a_chat_flood_closes_the_socket_at_once() {
     let now = Instant::now();
     let mut gates = CommandGates::new(now, 1);
-    let chat = || command(serde_json::json!({"type": "chatMessage", "content": "hello"}));
+    let chat = || {
+        command(
+            serde_json::json!({"type": "chatMessage", "clientMessageId":"chat-test", "sequence":1, "content": "hello"}),
+        )
+    };
     for _ in 0..CHAT_RATE_LIMIT_MAX_TOKENS {
         assert!(matches!(gates.admit(&chat(), now), Admission::Allowed));
     }
@@ -64,15 +68,30 @@ fn voice_requests_wait_for_their_cooldown() {
     let now = Instant::now();
     let mut gates = CommandGates::new(now, 1);
     assert!(matches!(
-        gates.admit(&ClientMessage::RequestVoice, now),
+        gates.admit(
+            &ClientMessage::RequestVoice {
+                request_id: "voice".into()
+            },
+            now
+        ),
         Admission::Allowed
     ));
     assert!(matches!(
-        gates.admit(&ClientMessage::RequestVoice, now + Duration::from_secs(1)),
+        gates.admit(
+            &ClientMessage::RequestVoice {
+                request_id: "voice".into()
+            },
+            now + Duration::from_secs(1)
+        ),
         Admission::Refused(_)
     ));
     assert!(matches!(
-        gates.admit(&ClientMessage::RequestVoice, now + VOICE_REQUEST_COOLDOWN),
+        gates.admit(
+            &ClientMessage::RequestVoice {
+                request_id: "voice".into()
+            },
+            now + VOICE_REQUEST_COOLDOWN
+        ),
         Admission::Allowed
     ));
 }
@@ -81,7 +100,9 @@ fn voice_requests_wait_for_their_cooldown() {
 fn administration_changes_are_refused_then_close_the_socket() {
     let now = Instant::now();
     let mut gates = CommandGates::new(now, 1);
-    let topic = || command(serde_json::json!({"type": "setTopic", "topic": "Agenda"}));
+    let topic = || {
+        command(serde_json::json!({"type": "setTopic", "requestId":"control", "topic": "Agenda"}))
+    };
     for _ in 0..ADMIN_MUTATION_RATE_LIMIT_MAX_TOKENS {
         assert!(matches!(gates.admit(&topic(), now), Admission::Allowed));
     }

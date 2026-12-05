@@ -103,10 +103,16 @@ async fn preferences(pool: &PgPool, user: Uuid) -> Result<NotificationPreference
     .map_err(routes::database_error)?;
     let policy = decode_policy(policy);
     let conversations = sqlx::query_as(
-        "SELECT peer_id,muted,CASE WHEN snoozed_until>clock_timestamp() THEN snoozed_until ELSE NULL END AS snoozed_until
+        "SELECT peer_id,muted,CASE WHEN snoozed_until>clock_timestamp() THEN snoozed_until ELSE \
+            NULL END AS snoozed_until
          FROM conversation_notification_preferences WHERE user_id=$1
          AND (muted OR snoozed_until>clock_timestamp()) ORDER BY peer_id LIMIT $2",
-    ).bind(user).bind(MAX_CONVERSATIONS).fetch_all(pool).await.map_err(routes::database_error)?;
+    )
+    .bind(user)
+    .bind(MAX_CONVERSATIONS)
+    .fetch_all(pool)
+    .await
+    .map_err(routes::database_error)?;
     Ok(NotificationPreferences {
         policy,
         conversations,
@@ -248,8 +254,14 @@ async fn current_policy_session(
     user: Uuid,
 ) -> Result<(), AuthError> {
     let live: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT FROM sessions WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp())")
-        .bind(principal.sid).bind(user).fetch_one(&mut **tx).await.map_err(routes::database_error)?;
+        "SELECT EXISTS(SELECT FROM sessions WHERE id=$1 AND user_id=$2 \
+            AND expires_at>clock_timestamp())",
+    )
+    .bind(principal.sid)
+    .bind(user)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(routes::database_error)?;
     if !live {
         return Err(AuthError::InvalidToken);
     }
@@ -313,14 +325,23 @@ async fn write_policy(
     {
         return Err(AuthError::InvalidInput("Choose a valid IANA time zone"));
     }
-    sqlx::query("INSERT INTO account_notification_preferences(user_id,private_messages,mentions,quiet_start,quiet_end,quiet_timezone)
-        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id) DO UPDATE SET private_messages=EXCLUDED.private_messages,
-        mentions=EXCLUDED.mentions,quiet_start=EXCLUDED.quiet_start,quiet_end=EXCLUDED.quiet_end,quiet_timezone=EXCLUDED.quiet_timezone")
-        .bind(user).bind(policy.private_messages).bind(policy.mentions)
-        .bind(policy.quiet_hours.as_ref().map(|q|q.start_minute))
-        .bind(policy.quiet_hours.as_ref().map(|q|q.end_minute))
-        .bind(policy.quiet_hours.as_ref().map(|q|q.time_zone.as_str()))
-        .execute(&mut **tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "INSERT INTO account_notification_preferences(user_id,private_messages,mentions,\
+        quiet_start,quiet_end,quiet_timezone)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id) DO UPDATE \
+        SET private_messages=EXCLUDED.private_messages,
+        mentions=EXCLUDED.mentions,quiet_start=EXCLUDED.quiet_start,\
+        quiet_end=EXCLUDED.quiet_end,quiet_timezone=EXCLUDED.quiet_timezone",
+    )
+    .bind(user)
+    .bind(policy.private_messages)
+    .bind(policy.mentions)
+    .bind(policy.quiet_hours.as_ref().map(|q| q.start_minute))
+    .bind(policy.quiet_hours.as_ref().map(|q| q.end_minute))
+    .bind(policy.quiet_hours.as_ref().map(|q| q.time_zone.as_str()))
+    .execute(&mut **tx)
+    .await
+    .map_err(routes::database_error)?;
     Ok(())
 }
 
@@ -349,10 +370,23 @@ async fn reserve_conversation(
     if !exists || user == peer {
         return Err(AuthError::InvalidInput("Choose another account"));
     }
-    sqlx::query("DELETE FROM conversation_notification_preferences WHERE user_id=$1 AND NOT muted AND snoozed_until<=clock_timestamp()")
-        .bind(user).execute(&mut **tx).await.map_err(routes::database_error)?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM conversation_notification_preferences WHERE user_id=$1 AND peer_id<>$2")
-        .bind(user).bind(peer).fetch_one(&mut **tx).await.map_err(routes::database_error)?;
+    sqlx::query(
+        "DELETE FROM conversation_notification_preferences WHERE user_id=$1 \
+        AND NOT muted AND snoozed_until<=clock_timestamp()",
+    )
+    .bind(user)
+    .execute(&mut **tx)
+    .await
+    .map_err(routes::database_error)?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) \
+        FROM conversation_notification_preferences WHERE user_id=$1 AND peer_id<>$2",
+    )
+    .bind(user)
+    .bind(peer)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(routes::database_error)?;
     if count >= MAX_CONVERSATIONS {
         return Err(AuthError::InvalidInput(
             "Notification overrides are limited to 100 conversations",
@@ -381,10 +415,19 @@ async fn save_conversation(
         .map_err(routes::database_error)?;
     } else {
         reserve_conversation(&mut tx, user, peer).await?;
-        sqlx::query("INSERT INTO conversation_notification_preferences(user_id,peer_id,muted,snoozed_until) VALUES($1,$2,$3,$4)
-            ON CONFLICT(user_id,peer_id) DO UPDATE SET muted=EXCLUDED.muted,snoozed_until=EXCLUDED.snoozed_until")
-            .bind(user).bind(peer).bind(policy.muted).bind(policy.snoozed_until)
-            .execute(&mut *tx).await.map_err(routes::database_error)?;
+        sqlx::query(
+            "INSERT INTO conversation_notification_preferences(user_id,peer_id,muted,\
+            snoozed_until) VALUES($1,$2,$3,$4)
+            ON CONFLICT(user_id,peer_id) DO UPDATE SET muted=EXCLUDED.muted,\
+            snoozed_until=EXCLUDED.snoozed_until",
+        )
+        .bind(user)
+        .bind(peer)
+        .bind(policy.muted)
+        .bind(policy.snoozed_until)
+        .execute(&mut *tx)
+        .await
+        .map_err(routes::database_error)?;
     }
     tx.commit().await.map_err(routes::database_error)?;
     Ok(user)

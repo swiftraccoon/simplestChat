@@ -159,7 +159,11 @@ function initializeApp(
     notify: showToast,
     signal: scope.signal,
   });
+  const localPreferences = createLocalPreferences(() => localStorage);
+  const { readLocalPreference, writeLocalPreference } = localPreferences;
   const chrome = mountChrome(elements, {
+    readLocalPreference,
+    writeLocalPreference,
     getRoom: () => room,
     get settings() {
       return settingsSheet;
@@ -362,9 +366,6 @@ function initializeApp(
     if (loggedIn) observeUiTask(invitations.previewPendingInvite(), 'Invitation not reviewed');
     if (loggedIn) invitations.reviewPendingContact();
   });
-
-  const localPreferences = createLocalPreferences(() => localStorage);
-  const { readLocalPreference, writeLocalPreference } = localPreferences;
 
   // --- State ---
   let room: RoomClient | null = null;

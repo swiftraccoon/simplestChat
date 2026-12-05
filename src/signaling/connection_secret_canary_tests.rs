@@ -42,8 +42,8 @@ async fn runtime_canary_dispatch_keeps_messages_and_credentials_out_of_observati
     let messages = [
         serde_json::json!({"type":"joinRoom","roomId":"canary-observation-room",
             "participantName":display_name,"password":password}),
-        serde_json::json!({"type":"chatMessage","content":content}),
-        serde_json::json!({"type":"chatMessage","content":denied_content}),
+        serde_json::json!({"type":"chatMessage", "clientMessageId":"chat-test", "sequence":1,"content":content}),
+        serde_json::json!({"type":"chatMessage", "clientMessageId":"chat-test", "sequence":1,"content":denied_content}),
     ];
     async {
         for (index, body) in messages.into_iter().enumerate() {
@@ -72,7 +72,7 @@ async fn runtime_canary_dispatch_keeps_messages_and_credentials_out_of_observati
                             room_manager: &manager,
                             turn_config: &None,
                             reconnect_token: &mut reconnect,
-                            bwe_sender: &None,
+                            stats: &mut None,
                             is_authenticated: false,
                             client_ip: None,
                         },

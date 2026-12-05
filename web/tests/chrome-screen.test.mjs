@@ -74,7 +74,10 @@ async function fixture({ share = false } = {}) {
     },
     globals: { document: f.document, window: f.window, navigator },
   });
+  const preferences = new Map();
   const services = {
+    readLocalPreference: (key) => preferences.get(key) ?? null,
+    writeLocalPreference: (key, value) => preferences.set(key, value),
     getRoom: () => state.room,
     settings: { open() {} },
     telemetry: { sharingEnabled: false, summary: () => 'Summary fixture', setSharing() {} },
@@ -180,3 +183,15 @@ for (const retirement of ['dispose', 'close']) {
     });
   }
 }
+
+test('the keyboard shortcuts dialog remembers the choice to turn global hotkeys off', async () => {
+  const f = await fixture();
+  f.chrome.showKeyboardShortcuts();
+  const choice = f.state.views.at(-1).body.querySelector('input');
+  assert.equal(choice?.checked, true);
+  choice.checked = false;
+  choice.emit('change');
+  f.state.views.at(-1).close();
+  f.chrome.showKeyboardShortcuts();
+  assert.equal(f.state.views.at(-1).body.querySelector('input').checked, false);
+});

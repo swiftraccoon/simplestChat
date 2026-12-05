@@ -18,6 +18,7 @@ use chrono::{DateTime, Utc};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc};
 use tracing::{info, warn};
 
@@ -275,11 +276,14 @@ pub(super) async fn observe_account_validation(
             _ = drain.wait() => return None,
             _ = tokio::time::sleep_until(deadline.into()) => break CredentialStatus::Unavailable,
             notice = revocations.recv() => match notice {
-                Ok((user, version)) if user == principal.user && principal.auth_version < version => break CredentialStatus::Revoked,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break CredentialStatus::Revoked,
+                Ok((user, version))
+                    if user == principal.user && principal.auth_version < version => {
+                    break CredentialStatus::Revoked;
+                }
+                Err(RecvError::Closed) => break CredentialStatus::Revoked,
                 // The in-flight query may predate a lost revocation. It cannot
                 // satisfy a fresh-validation requirement after notification loss.
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break CredentialStatus::Revoked,
+                Err(RecvError::Lagged(_)) => break CredentialStatus::Revoked,
                 _ => {},
             },
             result = &mut validation => break result,

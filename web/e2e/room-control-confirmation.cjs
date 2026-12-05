@@ -88,6 +88,7 @@ async function runSuite(runner = {}) {
                     reconnectToken: 'owned-reconnect',
                     yourRole: 'owner',
                     yourName: 'Owned owner',
+                    yourChatStyle: { color: null, style: 'accent' },
                     roomSettings: this.room.settings,
                   }),
                 0,

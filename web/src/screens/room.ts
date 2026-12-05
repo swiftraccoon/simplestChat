@@ -1,7 +1,8 @@
+import { MEDIA_SHORTCUTS } from '../local-preferences';
 import type { Elements } from '../dom';
 import { RoomClient } from '../room/client';
 import { RoomPasswordRequiredError } from '../room/errors';
-import type { ConnectionQuality, Participant } from '../room/events';
+import type { Participant } from '../room/events';
 import type { AuthManager } from '../auth';
 import type { SignalingClient } from '../signaling';
 import type { SocialChat } from '../social-chat';
@@ -697,7 +698,6 @@ export function createRoomScreen(
             renderParticipants(participants);
             services.socialChat.participantsChanged();
           }),
-          onLocalStream: ownedCallback(() => {}), // Unused — local tile managed by updateLocalTile on user action
           onLocalMediaChanged: ownedCallback(() => {
             if (!store.room) return;
             media.updateMicButton(store.room.audioEnabled);
@@ -716,7 +716,6 @@ export function createRoomScreen(
             },
           ),
           onParticipantLeft: ownedCallback(handleParticipantLeft),
-          onChatMessage: ownedCallback(() => {}), // Typed entries and delivery state handled by session inbox.
           onSocialEvent: ownedCallback((message) => {
             services.socialChat.handleEvent(message);
             if (message.type === 'nicknameChanged') {
@@ -741,7 +740,7 @@ export function createRoomScreen(
               renderLobbyPanel();
             }
           }),
-          onConnectionQuality: ownedCallback(renderConnectionQuality),
+          onConnectionStats: ownedCallback(() => services.callHealth.sample()),
           onParticipantJoined: ownedCallback(handleParticipantJoined),
           onFollowedSpeakerChanged: ownedCallback((participantId) => {
             followedSpeaker = participantId;
@@ -1191,9 +1190,9 @@ export function createRoomScreen(
     handBtn.hidden = true;
     handBtn.classList.remove('hand-raised');
     roomSettingsBtn.hidden = true;
-    services.setButtonContent(micBtn, icons.micOn(), 'Mic (M)');
-    services.setButtonContent(camBtn, icons.camOn(), 'Cam (V)');
-    services.setButtonContent(screenBtn, icons.screenShare(), 'Screen (S)');
+    services.setButtonContent(micBtn, icons.micOn(), 'Mic');
+    services.setButtonContent(camBtn, icons.camOn(), 'Cam');
+    services.setButtonContent(screenBtn, icons.screenShare(), 'Screen');
     // Remove PTT label if present
     micBtn.querySelector('.ptt-label')?.remove();
 
@@ -1484,11 +1483,6 @@ export function createRoomScreen(
     services.socialChat.system(text);
   }
 
-  function renderConnectionQuality(_quality: ConnectionQuality): void {
-    // A server bandwidth estimate alone cannot establish local call health.
-    services.callHealth.sample();
-  }
-
   // --- Keyboard Shortcuts ---
   function shortcutsBlocked(event: KeyboardEvent): boolean {
     if (
@@ -1500,7 +1494,13 @@ export function createRoomScreen(
       event.shiftKey
     )
       return true;
-    if (!store.room || roomScreen.hidden || roomRecovering) return true;
+    if (
+      !store.room ||
+      roomScreen.hidden ||
+      roomRecovering ||
+      services.readLocalPreference(MEDIA_SHORTCUTS) === 'off'
+    )
+      return true;
     if (document.querySelector('dialog[open], .modal-overlay:not([hidden]), #mod-menu'))
       return true;
     return (
@@ -1591,4 +1591,3 @@ export function createRoomScreen(
     dispose: () => scope.dispose(),
   };
 }
-export type RoomScreen = ReturnType<typeof createRoomScreen>;

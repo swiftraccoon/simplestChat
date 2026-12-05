@@ -254,7 +254,7 @@ async function boundedApi<T>(
 ): Promise<T> {
   const controller = new AbortController();
   let timedOut = false;
-  const deadline = Date.now() + 15_000;
+  const deadline = performance.now() + 15_000;
   const cancel = (): void => controller.abort(signal?.reason);
   signal?.addEventListener('abort', cancel, { once: true });
   if (signal?.aborted) cancel();
@@ -272,7 +272,7 @@ async function boundedApi<T>(
     });
     started = true;
     const value = await Promise.race([work(controller.signal), stopped]);
-    if (Date.now() >= deadline) {
+    if (performance.now() >= deadline) {
       timedOut = true;
       throw new Error('Response deadline passed');
     }

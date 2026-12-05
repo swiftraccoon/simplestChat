@@ -6,6 +6,44 @@ use crate::ids::fixtures::{coid, pid};
 use serde_json::{Value, json};
 
 #[tokio::test]
+async fn room_control_requires_an_id_before_mutation_and_echoes_it_after_success() {
+    let mut socket = Fixture::new().await;
+    socket.join().await.unwrap();
+    let room_id = "heartbeat-test".parse::<crate::ids::RoomId>().unwrap();
+    let guest = ParticipantId::random();
+    let (guest_sender, _guest_receiver) = mpsc::channel(16);
+    socket
+        .manager
+        .add_participant(
+            &room_id,
+            guest,
+            "Guest".into(),
+            guest_sender,
+            false,
+            Arc::new(AtomicBool::new(false)),
+            None,
+            "fixture-token",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let room = socket.manager.room_for_connection_tests(&room_id);
+    let mut kick = json!({"type":"kick", "targetParticipantId":guest});
+    let refused = socket.request(kick.clone(), "error").await.unwrap();
+    assert_eq!(refused["code"], "invalid_message");
+    assert!(room.read().await.participants.contains_key(&guest));
+    kick["requestId"] = json!("kick-one");
+    let ack = socket.request(kick, "roomControlApplied").await.unwrap();
+    assert_eq!(
+        ack,
+        json!({"type":"roomControlApplied","requestId":"kick-one"})
+    );
+    assert!(!room.read().await.participants.contains_key(&guest));
+    socket.finish().await;
+}
+
+#[tokio::test]
 async fn correlated_receive_replacement_replays_lost_reply_without_republishing_voice() {
     let mut fixture = Fixture::new().await;
     fixture.join().await.unwrap();

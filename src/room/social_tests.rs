@@ -228,7 +228,7 @@ fn private_messages_do_not_consume_the_public_chat_window() {
             &alice_id,
             &alice_sender,
             format!("private {index}"),
-            None,
+            Uuid::new_v4().to_string(),
             Some(&bob_id),
         )
         .unwrap();
@@ -239,7 +239,7 @@ fn private_messages_do_not_consume_the_public_chat_window() {
         &alice_id,
         &alice_sender,
         "public".to_string(),
-        None,
+        Uuid::new_v4().to_string(),
         None,
     )
     .unwrap();
@@ -295,7 +295,7 @@ fn chat(
         &sender.id,
         &sender.sender,
         "hello".into(),
-        Some(id.into()),
+        id.into(),
         target,
     )
 }
@@ -525,7 +525,7 @@ fn retry_is_idempotent_and_conflicting_message_id_is_rejected() {
             &alice.id,
             &alice.sender,
             "changed".into(),
-            Some("retry".into()),
+            "retry".into(),
             Some(&bob.id)
         )
         .is_err()
@@ -547,9 +547,9 @@ fn sequenced_chat(
         ChatAttempt {
             attachment_ids: Vec::new(),
             content: "hello".into(),
-            client_message_id: Some(id.into()),
+            client_message_id: id.into(),
             recipient_id: target.copied(),
-            sequence: Some(sequence),
+            sequence,
             retry_session: retry,
             reply_to: None,
         },
@@ -562,9 +562,9 @@ fn chat_rejects_hidden_formatting_but_keeps_line_breaks_and_tabs() {
     let attempt = |content: &str| ChatAttempt {
         attachment_ids: Vec::new(),
         content: content.into(),
-        client_message_id: None,
+        client_message_id: Uuid::new_v4().to_string(),
         recipient_id: None,
-        sequence: None,
+        sequence: 1,
         retry_session: None,
         reply_to: None,
     };
@@ -765,7 +765,7 @@ fn fill_receipt_cache(room: &mut Room, sender_session: Uuid, count: usize, bytes
             } else {
                 sender_session
             },
-            sequence: None,
+            sequence: 1,
             accepted_at: std::time::Instant::now(),
             bytes,
             message,
@@ -1014,7 +1014,7 @@ fn stale_sender_and_chat_restrictions_prevent_public_and_private_delivery() {
             &alice.id,
             &other_sender,
             "hello".into(),
-            Some("stale".into()),
+            "stale".into(),
             None
         )
         .is_err()
@@ -1167,6 +1167,7 @@ fn reply(
     content: &str,
     reply_to: Option<&str>,
 ) -> Result<(), RoomError> {
+    let sequence = RoomManager::test_send_sequence(room, &sender.id, id);
     RoomManager::process_chat_attempt(
         room,
         &sender.id,
@@ -1174,9 +1175,9 @@ fn reply(
         ChatAttempt {
             attachment_ids: Vec::new(),
             content: content.into(),
-            client_message_id: Some(id.into()),
+            client_message_id: id.into(),
             recipient_id: target.copied(),
-            sequence: None,
+            sequence,
             retry_session: None,
             reply_to: reply_to.map(mid),
         },
@@ -1388,9 +1389,9 @@ fn saved_public_replies_authorize_prejoin_rows_without_exposing_private_or_ignor
     let attempt = |id: &str| ChatAttempt {
         content: "Saved answer".into(),
         attachment_ids: Vec::new(),
-        client_message_id: Some(Uuid::new_v4().to_string()),
+        client_message_id: Uuid::new_v4().to_string(),
         recipient_id: None,
-        sequence: None,
+        sequence: 1,
         retry_session: None,
         reply_to: Some(mid(id)),
     };
@@ -1600,14 +1601,19 @@ impl AccountRoomFixture {
     }
 
     /// Alice's private message to Bob from her room socket.
-    async fn socket_send(&self, client_message_id: &str, content: &str) -> Result<(), RoomError> {
+    async fn socket_send(
+        &self,
+        client_message_id: &str,
+        sequence: u64,
+        content: &str,
+    ) -> Result<(), RoomError> {
         self.manager
             .send_social_chat(
                 &self.room_id,
                 &self.alice.id,
                 &self.alice.sender,
                 content.into(),
-                Some(client_message_id.into()),
+                (client_message_id.into(), sequence),
                 Some(&self.bob.id),
             )
             .await
@@ -1804,7 +1810,11 @@ async fn send_from_socket_until(fixture: &mut AccountRoomFixture, total: i64) {
     for index in fixture.saved_private_messages().await..total {
         let attempt = format!("socket-{index}");
         fixture
-            .socket_send(&attempt, &format!("Socket message {index}"))
+            .socket_send(
+                &attempt,
+                u64::try_from(index + 1).unwrap(),
+                &format!("Socket message {index}"),
+            )
             .await
             .unwrap();
         let ack: Value = serde_json::from_str(&fixture.receivers[0].try_recv().unwrap()).unwrap();
@@ -1834,7 +1844,11 @@ async fn socket_private_messages_share_the_account_budget() {
     let attempt = "over-budget";
     let content = "One private message too many";
     let refused = fixture
-        .socket_send(attempt, content)
+        .socket_send(
+            attempt,
+            u64::try_from(history::PRIVATE_MESSAGES_PER_MINUTE + 1).unwrap(),
+            content,
+        )
         .await
         .expect_err("the next private message within the minute is refused");
     let RoomError::Refused(failure) = refused else {
@@ -1897,34 +1911,16 @@ async fn retries_of_saved_private_messages_are_not_budgeted() {
     assert!(!created);
     assert_eq!(retry.message_id, inbox.message_id);
 
-    // (b) A socket re-send of a saved message the room no longer holds in
-    // memory reaches the saved attempt and is answered with its receipt.
-    let saved = {
-        let mut room = fixture.room.write().await;
-        let saved = room
-            .social
-            .receipts
-            .iter()
-            .find(|receipt| receipt.message.client_message_id == "socket-0")
-            .unwrap()
-            .message
-            .clone();
-        forget_chat(&mut room);
-        saved
-    };
+    // The original socket sequence is already below its membership watermark.
+    // An evicted receipt is unconfirmed even when the message still exists in SQL.
+    forget_chat(&mut *fixture.room.write().await);
     fixture
-        .socket_send("socket-0", "Socket message 0")
+        .socket_send("socket-0", 1, "Socket message 0")
         .await
-        .expect("a socket re-send of a saved message returns its receipt whatever the budget");
-    let ack: Value = serde_json::from_str(&fixture.receivers[0].try_recv().unwrap()).unwrap();
-    assert_eq!(ack["type"], "messageAck");
-    assert_eq!(ack["message"]["messageId"], saved.message_id.to_string());
-    let delivery: Value = serde_json::from_str(&fixture.receivers[1].try_recv().unwrap()).unwrap();
-    assert_eq!(delivery["type"], "privateMessageReceived");
-    assert_eq!(
-        delivery["message"]["messageId"],
-        saved.message_id.to_string()
-    );
+        .unwrap();
+    let outcome: Value = serde_json::from_str(&fixture.receivers[0].try_recv().unwrap()).unwrap();
+    assert_eq!(outcome["type"], "messageRetryResult");
+    assert_eq!(outcome["outcome"], "unknown");
     assert!(fixture.receivers[1].try_recv().is_err());
 
     // (c) A new private message is still refused on both transports.
@@ -1934,7 +1930,11 @@ async fn retries_of_saved_private_messages_are_not_budgeted() {
         "{sent:?}"
     );
     let refused = fixture
-        .socket_send("socket-new", "New socket message")
+        .socket_send(
+            "socket-new",
+            u64::try_from(history::PRIVATE_MESSAGES_PER_MINUTE + 1).unwrap(),
+            "New socket message",
+        )
         .await
         .expect_err("a new private message over the budget is refused");
     assert!(

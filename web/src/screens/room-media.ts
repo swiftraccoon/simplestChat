@@ -1,4 +1,5 @@
 import type { Elements } from '../dom';
+import { MEDIA_SHORTCUTS } from '../local-preferences';
 import type { RoomScreenStore, RoomScreenServices } from './room';
 import type { ScreenShareResult } from '../media';
 import type { VideoDeferredReason } from '../receive-policy';
@@ -110,11 +111,14 @@ export function createRoomMedia(
   // --- Control buttons ---
   function updateMicButton(enabled: boolean): void {
     if (scope.signal.aborted) return;
+    if (micBtn.getAttribute('aria-keyshortcuts')) {
+      micBtn.setAttribute('aria-keyshortcuts', publishing.micMode === 'ptt' ? 'Space T' : 'M');
+    }
     let tooltip: string;
     if (publishing.micMode === 'ptt') {
-      tooltip = enabled ? 'Release to mute' : 'Hold Space/T to talk';
+      tooltip = enabled ? 'Release to mute' : 'Hold to talk';
     } else {
-      tooltip = enabled ? 'Turn off mic (M)' : 'Turn on mic (M)';
+      tooltip = enabled ? 'Turn off mic' : 'Turn on mic';
     }
     services.setButtonContent(micBtn, enabled ? icons.micOn() : icons.micOff(), tooltip);
     micBtn.classList.toggle('active', enabled);
@@ -140,7 +144,7 @@ export function createRoomMedia(
     services.setButtonContent(
       camBtn,
       enabled ? icons.camOn() : icons.camOff(),
-      enabled ? 'Turn off camera (V)' : 'Turn on camera (V)',
+      enabled ? 'Turn off camera' : 'Turn on camera',
     );
     camBtn.classList.toggle('active', enabled);
     camBtn.classList.toggle('muted', !enabled);
@@ -166,7 +170,7 @@ export function createRoomMedia(
     services.setButtonContent(
       screenBtn,
       active ? icons.screenShareOff() : icons.screenShare(),
-      active ? `Stop Sharing (S) — ${screenAudioLabel()}` : 'Screen (S)',
+      active ? `Stop Sharing — ${screenAudioLabel()}` : 'Screen',
     );
     screenBtn.classList.toggle('active', active);
     screenShareStatus.hidden = !active;
@@ -303,17 +307,20 @@ export function createRoomMedia(
   function handleLocalCaptureStopped(kind: 'audio' | 'video'): void {
     if (scope.signal.aborted) return;
     if (!store.room) return;
+    const globalKeys = services.readLocalPreference(MEDIA_SHORTCUTS) !== 'off';
     if (kind === 'audio') {
       // Retire the held intent and any pending activation; only a new user action may recapture.
       publishing.pttActivation++;
       publishing.pttHeld = false;
       services.showToast(
         publishing.micMode === 'ptt'
-          ? 'Microphone stopped. Release, then hold Space/T or the microphone button again to restart.'
-          : 'Microphone stopped. Press M or the mic button to turn it back on.',
+          ? `Microphone stopped. Release, then hold ${globalKeys ? 'Space/T or ' : ''}the microphone button again to restart.`
+          : `Microphone stopped. Press ${globalKeys ? 'M or ' : ''}the mic button to turn it back on.`,
       );
     } else {
-      services.showToast('Camera stopped. Press V or the camera button to turn it back on.');
+      services.showToast(
+        `Camera stopped. Press ${globalKeys ? 'V or ' : ''}the camera button to turn it back on.`,
+      );
     }
   }
 
@@ -374,21 +381,26 @@ export function createRoomMedia(
     updateLocalTile();
   }
 
-  listen(micBtn, 'mousedown', (e) => {
+  const startMicHold = (e: Event): void => {
     if (!store.room || !store.room.hasMedia) return;
     if (publishing.micMode === 'ptt' && canStartBroadcast('microphone')) {
       e.preventDefault(); // prevent focus loss
       services.observeUiTask(pttActivate(), 'Could not enable push-to-talk');
     }
+  };
+  listen(micBtn, 'mousedown', startMicHold);
+  listen(micBtn, 'keydown', (e) => {
+    if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) startMicHold(e);
   });
-
-  listen(micBtn, 'mouseup', () => {
-    if (publishing.micMode === 'ptt') pttDeactivate();
+  listen(micBtn, 'keyup', (e) => {
+    if (publishing.micMode === 'ptt' && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      pttDeactivate();
+    }
   });
-
-  listen(micBtn, 'mouseleave', () => {
-    if (publishing.micMode === 'ptt') pttDeactivate();
-  });
+  for (const event of ['mouseup', 'mouseleave', 'blur'] as const) {
+    listen(micBtn, event, pttDeactivate);
+  }
 
   listen(
     micBtn,

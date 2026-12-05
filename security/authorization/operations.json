@@ -872,7 +872,7 @@
       "handler": "crate::room::history::set_private_reaction",
       "policy": "current-session",
       "body": {
-        "emoji": "\ud83d\udc4d",
+        "emoji": "👍",
         "present": true
       },
       "unauthenticated_status": null,
@@ -1131,7 +1131,9 @@
       "body": {
         "type": "leaveRoom"
       },
-      "checks": ["leaving_room_stops_heartbeat_renewal"]
+      "checks": [
+        "leaving_room_stops_heartbeat_renewal"
+      ]
     },
     {
       "variant": "GetRouterRtpCapabilities",
@@ -1335,7 +1337,7 @@
       "variant": "Reconnect",
       "operation": "reconnect",
       "boundary": "reconnect-binding",
-      "lobby": "allow",
+      "lobby": "socket-reconnect",
       "body": {
         "type": "reconnect",
         "participantId": "00000000-0000-4000-8000-000000000004",
@@ -1345,7 +1347,8 @@
       "checks": [
         "authenticated_grace_requires_same_refreshed_identity",
         "grace_entries_are_scoped_by_room",
-        "wrong_reconnect_token_does_not_consume_or_extend_grace"
+        "wrong_reconnect_token_does_not_consume_or_extend_grace",
+        "authorization_dispatch_lobby_policy_covers_every_decoded_operation"
       ]
     },
     {
@@ -1381,13 +1384,16 @@
       "variant": "ChatMessage",
       "operation": "chatMessage",
       "boundary": "room-membership",
-      "lobby": "allow",
+      "lobby": "deny",
       "body": {
         "type": "chatMessage",
-        "content": "Policy fixture"
+        "content": "Policy fixture",
+        "clientMessageId": "policy-chat",
+        "sequence": 1
       },
       "checks": [
-        "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes"
+        "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
+        "authorization_dispatch_lobby_policy_covers_every_decoded_operation"
       ]
     },
     {
@@ -1399,7 +1405,8 @@
         "type": "privateMessage",
         "targetParticipantId": "00000000-0000-4000-8000-000000000006",
         "content": "Policy fixture",
-        "clientMessageId": "policy-client-message"
+        "clientMessageId": "policy-chat",
+        "sequence": 1
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1479,7 +1486,7 @@
         "type": "reactToMessage",
         "requestId": "policy-request",
         "messageId": "00000000-0000-4000-8000-000000000008",
-        "emoji": "\ud83d\udc4d"
+        "emoji": "👍"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1658,7 +1665,8 @@
       "lobby": "deny",
       "body": {
         "type": "closeCam",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1674,7 +1682,8 @@
       "lobby": "deny",
       "body": {
         "type": "camBan",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1690,7 +1699,8 @@
       "lobby": "deny",
       "body": {
         "type": "camUnban",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1706,7 +1716,8 @@
       "lobby": "deny",
       "body": {
         "type": "textMute",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1722,7 +1733,8 @@
       "lobby": "deny",
       "body": {
         "type": "textUnmute",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1738,7 +1750,8 @@
       "lobby": "deny",
       "body": {
         "type": "kick",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1754,7 +1767,8 @@
       "lobby": "deny",
       "body": {
         "type": "ban",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1770,7 +1784,8 @@
       "lobby": "deny",
       "body": {
         "type": "unban",
-        "targetUserId": "00000000-0000-4000-8000-000000000007"
+        "targetUserId": "00000000-0000-4000-8000-000000000007",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1785,7 +1800,8 @@
       "body": {
         "type": "setRole",
         "targetParticipantId": "00000000-0000-4000-8000-000000000006",
-        "role": "member"
+        "role": "member",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1800,7 +1816,8 @@
       "boundary": "room-membership",
       "lobby": "deny",
       "body": {
-        "type": "requestVoice"
+        "type": "requestVoice",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1813,7 +1830,8 @@
       "boundary": "room-membership",
       "lobby": "deny",
       "body": {
-        "type": "updateRoomSettings"
+        "type": "updateRoomSettings",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1828,7 +1846,8 @@
       "lobby": "deny",
       "body": {
         "type": "setTopic",
-        "topic": "Policy topic"
+        "topic": "Policy topic",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1843,7 +1862,8 @@
       "lobby": "deny",
       "body": {
         "type": "admitFromLobby",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",
@@ -1857,7 +1877,8 @@
       "lobby": "deny",
       "body": {
         "type": "denyFromLobby",
-        "targetParticipantId": "00000000-0000-4000-8000-000000000006"
+        "targetParticipantId": "00000000-0000-4000-8000-000000000006",
+        "requestId": "policy"
       },
       "checks": [
         "authorization_dispatch_rejects_every_room_operation_after_sender_or_membership_changes",

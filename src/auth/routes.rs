@@ -24,7 +24,8 @@ const GLOBAL_USER_REGISTRATION_LOCK: i64 = 7_349_872_340_911;
 // A valid Argon2id hash using the same default work factors as real account
 // hashes. Unknown and passwordless accounts verify against this value so the
 // login path does not disclose account state through an obvious timing gap.
-const DUMMY_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$Zml4ZWQtYXV0aC1zYWx0IQ$56/mxjo1tyWyHRqsMxTLQs/Zunrj6km+QS8vLNAMeFo";
+const DUMMY_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,\
+    p=1$Zml4ZWQtYXV0aC1zYWx0IQ$56/mxjo1tyWyHRqsMxTLQs/Zunrj6km+QS8vLNAMeFo";
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct PasskeyRegisterStartRequest {
@@ -55,7 +56,8 @@ pub(crate) struct PasskeyLoginFinishRequest {
 fn refresh_cookie_headers(raw_token: &str) -> Result<HeaderMap, AuthError> {
     let mut headers = no_store_headers();
     let cookie = format!(
-        "{REFRESH_COOKIE_NAME}={raw_token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800"
+        "{REFRESH_COOKIE_NAME}={raw_token}; HttpOnly; Secure; SameSite=Strict; Path=/; \
+            Max-Age=604800"
     );
     let cookie = HeaderValue::from_str(&cookie).map_err(|_| {
         AuthError::DatabaseError("The refresh cookie is not a valid header value".into())
@@ -355,7 +357,8 @@ pub(crate) async fn register(
     };
 
     let row = sqlx::query_as::<_, (Uuid, String, String)>(
-        "INSERT INTO users (email, display_name, password_hash, invited_by) VALUES ($1, $2, $3, $4) RETURNING id, email, display_name",
+        "INSERT INTO users (email, display_name, password_hash, invited_by) \
+            VALUES ($1, $2, $3, $4) RETURNING id, email, display_name",
     )
     .bind(&email)
     .bind(&req.display_name)
@@ -642,7 +645,8 @@ pub(crate) async fn passkey_register_finish(
         .await
         .map_err(user_insert_error)?;
     sqlx::query(
-        "INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) VALUES ($1, $2, $3)",
+        "INSERT INTO webauthn_credentials (user_id, credential_id, credential_json) \
+            VALUES ($1, $2, $3)",
     )
     .bind(registration.user_id)
     .bind(&passkey_id)
@@ -814,7 +818,8 @@ pub(super) async fn verify_discoverable_assertion(
     passkey_id: &str,
 ) -> Result<(), AuthError> {
     let credential_json: Value = sqlx::query_scalar(
-        "SELECT credential_json FROM webauthn_credentials WHERE user_id = $1 AND credential_id = $2 FOR UPDATE",
+        "SELECT credential_json FROM webauthn_credentials WHERE user_id = $1 \
+            AND credential_id = $2 FOR UPDATE",
     )
     .bind(account_id)
     .bind(passkey_id)
@@ -849,7 +854,8 @@ pub(super) async fn verify_discoverable_assertion(
     let updated_credential = serde_json::to_value(passkey)
         .map_err(|error| AuthError::WebAuthnError(error.to_string()))?;
     sqlx::query(
-        "UPDATE webauthn_credentials SET credential_json = $3 WHERE user_id = $1 AND credential_id = $2",
+        "UPDATE webauthn_credentials SET credential_json = $3 WHERE user_id = $1 \
+            AND credential_id = $2",
     )
     .bind(account_id)
     .bind(passkey_id)

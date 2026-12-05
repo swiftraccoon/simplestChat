@@ -1,43 +1,50 @@
+[package]
+name = "simplestchat"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+description = "Single-process chat server with WebRTC media and persistent rooms"
+
 [workspace]
-members = [
-    "load_tests", "xtask", "ops", "crates/toolkit", "crates/ci", "crates/release", "crates/lobby-seed",
-    "crates/security",
-]
 # Nothing built or unpacked under these directories is a member: the native
 # toolchain helpers build `bindgen-cli` under `target/`, and the vendored crates
 # are path dependencies with their own manifests.
 exclude = ["target", "vendor"]
+members = [
+    "load_tests",
+    "xtask",
+    "ops",
+    "crates/toolkit",
+    "crates/ci",
+    "crates/release",
+    "crates/lobby-seed",
+    "crates/security",
+]
 
 [workspace.package]
-version = "0.1.0"
 edition = "2024"
-rust-version = "1.99.0"
 # These executables are deployed as an image, not published as library crates.
 publish = false
+rust-version = "1.99.0"
+version = "0.1.0"
 
 # First-party targets only; dependencies keep their own policies.
 # https://doc.rust-lang.org/cargo/reference/manifest.html#the-lints-section
 [workspace.lints.rust]
+unfulfilled_lint_expectations = "deny"
 unsafe_code = "forbid"
 warnings = "deny"
-unfulfilled_lint_expectations = "deny"
 
 # Keep the reviewed default lint baseline strict without enabling all pedantic
 # or restriction lints. Name async lifetime checks explicitly for this server.
 # https://rust-lang.github.io/rust-clippy/master/index.html
 [workspace.lints.clippy]
-correctness = { level = "deny", priority = -1 }
-suspicious = { level = "deny", priority = -1 }
 await_holding_lock = "deny"
 await_holding_refcell_ref = "deny"
+correctness = { level = "deny", priority = -1 }
 let_underscore_future = "deny"
-
-[package]
-name = "simplestchat"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-publish.workspace = true
+suspicious = { level = "deny", priority = -1 }
 
 [lints]
 workspace = true
@@ -53,48 +60,63 @@ path = "src/main.rs"
 default = []
 
 [dependencies]
-mediasoup = "0.29.0"
-tokio = { version = "1.53.2", features = ["full"] }
-axum = { version = "0.8.9", features = ["ws"] }
-tokio-tungstenite = "0.30.0"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
 anyhow = "1.0.104"
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-thiserror = "2.0.21"
-num_cpus = "1.17.0"
-uuid = { version = "1.27.0", features = ["v4"] }
-futures-util = "0.3.34"
-bytes = "1.12.1"
-chrono = { version = "0.4.45", features = ["serde"] }
-rand = "0.10.3"
-mediasoup-types = "0.6.0"
-tower-http = { version = "0.7.1", features = ["fs", "timeout"] }
-hmac = "0.13.0"
-sha1 = "0.11.0"
-base64 = "0.23.1"
-sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio", "tls-native-tls", "uuid", "chrono", "json", "derive", "macros", "migrate"] }
 argon2 = "0.6.0"
 aws-lc-rs = "1.18.1"
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"] }
-webauthn-rs = { version = "0.5.5", features = ["conditional-ui"] }
-webauthn-rs-proto = "=0.5.5"
-url = "2.5.8"
-sha2 = "0.11.0"
+axum = { features = ["ws"], version = "0.8.9" }
+base64 = "0.23.1"
+bytes = "1.12.1"
+chrono = { features = ["serde"], version = "0.4.45" }
+derive_more = { features = ["debug"], version = "2.1.1" }
+futures-util = "0.3.34"
 hex = "0.4.3"
+hmac = "0.13.0"
 icu_casemap = "2.3.0"
-icu_normalizer = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
+icu_normalizer = { default-features = false, features = ["compiled_data"], version = "2.3.0" }
 icu_properties = "2.3.0"
-lru = { version = "0.18.5", default-features = false }
+lru = { default-features = false, version = "0.18.5" }
+mediasoup = "0.29.0"
+mediasoup-types = "0.6.0"
+num_cpus = "1.17.0"
+rand = "0.10.3"
+reqwest = { default-features = false, features = ["native-tls"], version = "0.13.5" }
+serde = { features = ["derive"], version = "1.0.229" }
+serde_json = "1.0.151"
+sha1 = "0.11.0"
+sha2 = "0.11.0"
+thiserror = "2.0.21"
+tokio = { features = ["full"], version = "1.53.2" }
+tokio-tungstenite = "0.30.0"
+tower-http = { features = ["fs", "timeout"], version = "0.7.1" }
+tracing = "0.1.44"
+tracing-subscriber = { features = ["env-filter", "json"], version = "0.3.23" }
+url = "2.5.8"
+uuid = { features = ["v4"], version = "1.27.0" }
+webauthn-rs = { features = ["conditional-ui"], version = "0.5.5" }
+webauthn-rs-proto = "=0.5.5"
+
+[dependencies.sqlx]
+default-features = false
+features = [
+    "postgres",
+    "runtime-tokio",
+    "tls-native-tls",
+    "uuid",
+    "chrono",
+    "json",
+    "derive",
+    "macros",
+    "migrate",
+]
+version = "0.9.0"
 
 [dev-dependencies]
 # The public lobby's seeding transaction, driven against the real router. The
 # version keeps this path dependency from being a wildcard requirement.
 simplestchat-lobby-seed = { path = "crates/lobby-seed", version = "0.1.0" }
-syn = { version = "=3.0.6", features = ["full", "visit"] }
+syn = { features = ["full", "visit"], version = "=3.0.6" }
 tokio-test = "0.4.6"
-tower = { version = "0.5.3", features = ["util"] }
+tower = { features = ["util"], version = "0.5.3" }
 
 # Temporary, source-auditable forks of the exact crates.io releases.  The
 # mediasoup fork only raises `lru`; the sys fork replaces its vulnerable

@@ -43,7 +43,8 @@ impl RoomManager {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "owned moderation keeps authorized identities, sanction fields and control guard explicit"
+        reason = "owned moderation keeps authorized identities, sanction fields and control \
+            guard explicit"
     )]
     pub(in crate::room) async fn update_punitive_state_controlled(
         &self,
@@ -525,7 +526,8 @@ impl RoomManager {
     /// Ban a participant from the room (kick + durable state for persisted rooms)
     #[expect(
         clippy::too_many_arguments,
-        reason = "a ban names its room, actor, socket, target, reason, duration and the report it answers"
+        reason = "a ban names its room, actor, socket, target, reason, duration and the report \
+            it answers"
     )]
     pub(crate) async fn ban_participant(
         &self,

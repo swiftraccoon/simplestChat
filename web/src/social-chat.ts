@@ -1,7 +1,7 @@
 import { createScope } from './disposable';
 import type { RoomClient } from './room/client';
 import type { ChatEntry, ChatStyle, ServerMessage, TimestampFormat } from './protocol';
-import { ChatStore } from './chat/store';
+import { ChatStore } from './chat-store';
 import type { SocialChatOptions } from './chat/context';
 import { ChatComposer } from './chat/composer';
 import { ChatRenderer } from './chat/render';

@@ -72,6 +72,28 @@ pub(crate) async fn lock_current_session(
     Ok((user, current.ok_or(AuthError::InvalidToken)?))
 }
 
+/// The session row is already locked. Its admission predicate may have been
+/// evaluated before a lock wait, so use a fresh clock after the wait and before
+/// committing an authorized operation.
+pub(crate) async fn ensure_locked_session_current(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    principal: &Principal,
+) -> Result<(), AuthError> {
+    let live: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sessions
+         WHERE id=$1 AND user_id=$2 AND expires_at>clock_timestamp())",
+    )
+    .bind(principal.sid)
+    .bind(principal.user)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(routes::database_error)?;
+    if !live {
+        return Err(AuthError::InvalidToken);
+    }
+    principal.ensure_unexpired()
+}
+
 async fn revoke_sessions(
     pool: &PgPool,
     principal: &Principal,
@@ -82,7 +104,12 @@ async fn revoke_sessions(
     let (user, current_hash) = lock_current_session(&mut transaction, principal).await?;
     // Another tab may have installed a newer cookie since this bearer was
     // issued. Revoke the requested session without clearing that other cookie.
-    let clear_cookie = target == Some(principal.sid)
+    let revoking_current = target == Some(principal.sid);
+    if revoking_current {
+        // The caller's locked row will be gone at the final authority check.
+        ensure_locked_session_current(&mut transaction, principal).await?;
+    }
+    let clear_cookie = revoking_current
         && cookie.is_some_and(|cookie| session::hash_token(cookie) == current_hash);
     if let Some(target) = target {
         // Missing and foreign handles have the same idempotent response.
@@ -99,6 +126,11 @@ async fn revoke_sessions(
             .execute(&mut *transaction)
             .await
             .map_err(routes::database_error)?;
+    }
+    if revoking_current {
+        principal.ensure_unexpired()?;
+    } else {
+        ensure_locked_session_current(&mut transaction, principal).await?;
     }
     transaction.commit().await.map_err(routes::database_error)?;
     Ok(clear_cookie)

@@ -724,30 +724,33 @@ async fn retention_sweep(
 /// Sweep every six hours, a minute after startup, each sweep bounded; a failed
 /// sweep is retried by the next one. At most 16 batches per table run within
 /// the 30-second sweep budget, allowing incremental progress on a large backlog.
-pub(crate) fn spawn_retention(
+pub(crate) async fn retain_moderation(
     pool: PgPool,
     config: RetentionConfig,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        tokio::time::sleep(RETENTION_FIRST_DELAY).await;
-        let mut interval = tokio::time::interval(RETENTION_INTERVAL);
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            interval.tick().await;
-            match tokio::time::timeout(RETENTION_TIMEOUT, retention_sweep(&pool, config)).await {
-                Ok(Ok(report)) if report.total() > 0 => {
-                    tracing::info!(?report, "Moderation and invitation retention sweep");
-                }
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => {
-                    tracing::warn!(%error, "Moderation and invitation retention sweep failed; the next retries");
-                }
-                Err(_) => tracing::warn!(
-                    "Moderation and invitation retention sweep exceeded its time budget"
-                ),
+    drain: crate::shutdown::DrainSignal,
+) {
+    let first = tokio::time::Instant::now() + RETENTION_FIRST_DELAY;
+    let mut interval = tokio::time::interval_at(first, RETENTION_INTERVAL);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            biased;
+            () = drain.wait() => return,
+            _ = interval.tick() => {}
+        }
+        match tokio::time::timeout(RETENTION_TIMEOUT, retention_sweep(&pool, config)).await {
+            Ok(Ok(report)) if report.total() > 0 => {
+                tracing::info!(?report, "Moderation and invitation retention sweep");
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "Moderation and invitation retention sweep failed");
+            }
+            Err(_) => {
+                tracing::warn!("Moderation and invitation retention sweep exceeded its time budget")
             }
         }
-    })
+    }
 }
 
 /// Write a history entry on its own, for a change that leaves no other row.

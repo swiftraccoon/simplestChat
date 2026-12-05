@@ -170,20 +170,15 @@ fn stale_participant_handle_is_rejected_after_replacement() {
 }
 
 #[test]
-fn unchanged_producer_pause_state_is_suppressed() {
-    assert!(!producer_pause_transition_needed(false, false));
-    assert!(!producer_pause_transition_needed(true, true));
-    assert!(producer_pause_transition_needed(false, true));
-    assert!(producer_pause_transition_needed(true, false));
+fn unchanged_pause_state_is_suppressed() {
+    assert!(!pause_transition_needed(false, false));
+    assert!(!pause_transition_needed(true, true));
+    assert!(pause_transition_needed(false, true));
+    assert!(pause_transition_needed(true, false));
 }
 
 #[test]
-fn unchanged_consumer_control_state_is_suppressed() {
-    assert!(!consumer_pause_transition_needed(false, false));
-    assert!(!consumer_pause_transition_needed(true, true));
-    assert!(consumer_pause_transition_needed(false, true));
-    assert!(consumer_pause_transition_needed(true, false));
-
+fn unchanged_consumer_layers_are_suppressed() {
     let layers = ConsumerLayers {
         spatial_layer: 1,
         temporal_layer: Some(2),
@@ -514,7 +509,7 @@ async fn bandwidth_ceiling_merges_with_the_client_ceiling_and_skips_audio() {
         )
         .await
         .unwrap();
-    transport_manager
+    let received = transport_manager
         .create_recv_transport(
             pid.clone(),
             &router,
@@ -608,7 +603,7 @@ async fn bandwidth_ceiling_merges_with_the_client_ceiling_and_skips_audio() {
     assert_eq!(audio.preferred_layers(), None);
     assert_eq!(
         transport_manager
-            .set_bandwidth_ceiling(&pid, 2)
+            .set_bandwidth_ceiling_for_transport(&pid, received.id, 2)
             .await
             .unwrap(),
         Vec::<ConsumerId>::new(),
@@ -618,7 +613,7 @@ async fn bandwidth_ceiling_merges_with_the_client_ceiling_and_skips_audio() {
     // The bandwidth tier lowers the video consumer only.
     assert_eq!(
         transport_manager
-            .set_bandwidth_ceiling(&pid, 1)
+            .set_bandwidth_ceiling_for_transport(&pid, received.id, 1)
             .await
             .unwrap(),
         vec![video_id]
@@ -660,7 +655,7 @@ async fn bandwidth_ceiling_merges_with_the_client_ceiling_and_skips_audio() {
     );
     assert_eq!(
         transport_manager
-            .set_bandwidth_ceiling(&pid, 2)
+            .set_bandwidth_ceiling_for_transport(&pid, received.id, 2)
             .await
             .unwrap(),
         Vec::<ConsumerId>::new()
@@ -692,7 +687,7 @@ async fn bandwidth_ceiling_merges_with_the_client_ceiling_and_skips_audio() {
     assert_eq!(video.preferred_layers(), Some(top));
     assert_eq!(
         transport_manager
-            .set_bandwidth_ceiling(&pid, 0)
+            .set_bandwidth_ceiling_for_transport(&pid, received.id, 0)
             .await
             .unwrap(),
         vec![video_id]

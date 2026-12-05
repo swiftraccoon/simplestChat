@@ -446,8 +446,8 @@ impl ChatSchedule {
         Ok(Some(ClientMessage::ChatMessage {
             attachment_ids: Vec::new(),
             content,
-            client_message_id: Some(id),
-            sequence: Some(self.sequence),
+            client_message_id: id,
+            sequence: self.sequence,
             reply_to: None,
         }))
     }
@@ -489,8 +489,8 @@ mod tests {
     fn responses(command: ClientMessage, index: usize) -> (ServerMessage, ServerMessage) {
         let ClientMessage::ChatMessage {
             content,
-            client_message_id: Some(id),
-            sequence: Some(sequence),
+            client_message_id: id,
+            sequence,
             ..
         } = command
         else {

@@ -107,6 +107,27 @@ pub(crate) struct Participant {
     pub chat_style: ChatStyle,
 }
 
+impl From<&Participant> for ParticipantInfo {
+    fn from(participant: &Participant) -> Self {
+        Self {
+            id: participant.id,
+            name: participant.name.clone(),
+            role: participant.role,
+            authenticated: participant.authenticated,
+            chat_style: participant.chat_style.clone(),
+            producers: participant
+                .producers
+                .iter()
+                .map(|(id, record)| ProducerMetadata {
+                    id: *id,
+                    kind: record.kind,
+                    source: record.source.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// Entry for a participant waiting in the lobby
 pub(crate) struct LobbyEntry {
     pub participant_id: ParticipantId,
@@ -117,7 +138,7 @@ pub(crate) struct LobbyEntry {
     /// Preserved when the lobby entry is admitted into the room.
     pub media_session_id: uuid::Uuid,
     pub authenticated: bool,
-    /// Reconnect token for grace period (set by connection handler after lobby entry)
+    /// Reconnect token issued by the joining socket and retained for admission.
     pub reconnect_token: String,
     /// Shared with the participant's connection task — cleared on admission so the
     /// connection stops rejecting media/moderation messages with the lobby guard.
@@ -616,6 +637,13 @@ struct MediaControlIpcReservation {
 }
 
 impl Room {
+    // A retired room can remain referenced by a completed request. Releasing
+    // its observers here lets the native router and worker shut down promptly.
+    fn release_media_observers(&mut self) {
+        self.active_speaker_observer = None;
+        self.audio_level_observer = None;
+    }
+
     /// Whether a participant or lobby entry other than `except` already uses
     /// `name`, using the shared Unicode identity comparison.
     pub(crate) fn name_in_use(&self, name: &str, except: Option<&ParticipantId>) -> bool {

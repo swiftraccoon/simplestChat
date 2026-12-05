@@ -1,5 +1,5 @@
 import type { TelemetryHandler, TelemetryOutcome } from './telemetry-types';
-import type { ClientMessage, RequestResponses, ServerMessage } from './protocol';
+import type { ClientMessage, RequestCommand, RequestResponses, ServerMessage } from './protocol';
 import { decodeServerMessage } from './protocol-validation';
 
 export type MessageHandler = (msg: ServerMessage) => void;
@@ -344,6 +344,7 @@ export class SignalingClient {
           msg.type === 'transportConnected' ||
           msg.type === 'producerCreated' ||
           msg.type === 'consumerCreated' ||
+          msg.type === 'iceRestarted' ||
           msg.type === 'roomControlApplied' ||
           msg.type === 'reconnectResult'
         )
@@ -444,11 +445,13 @@ export class SignalingClient {
 
   /** Correlate a command's reply by a fresh ID and its protocol response type. */
   request<Type extends keyof RequestResponses>(
-    msg: Extract<ClientMessage, { type: Type }> & { requestId?: never },
+    msg: { type: Type } & RequestCommand<Type>,
     responseType: NoInfer<RequestResponses[Type]>,
     timeoutMs = 5000,
   ): Promise<Reply<RequestResponses[Type]>> {
-    if (!this.connected) return Promise.reject(new Error('WebSocket is not connected'));
+    const socket = this.ws;
+    if (socket?.readyState !== WebSocket.OPEN)
+      return Promise.reject(new Error('WebSocket is not connected'));
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)
       return Promise.reject(new Error('Invalid request timeout'));
     const requestId = `request-${++this.requestSequence}`;
@@ -474,7 +477,7 @@ export class SignalingClient {
       this.pendingRequests.set(requestId, pending);
 
       try {
-        this.send({ ...msg, requestId });
+        socket.send(JSON.stringify({ ...msg, requestId }));
       } catch (error) {
         this.pendingRequests.delete(requestId);
         pending.reject(error instanceof Error ? error : new Error('Unable to send request'));

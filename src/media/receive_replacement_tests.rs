@@ -188,7 +188,7 @@ async fn receive_replacement_preserves_sender_and_producer_retires_consumers_and
         .await
         .unwrap();
     f.manager
-        .set_bandwidth_ceiling("publisher-viewer", 0)
+        .set_bandwidth_ceiling_for_transport("publisher-viewer", received.id, 0)
         .await
         .unwrap();
     assert_eq!(
@@ -258,7 +258,7 @@ async fn receive_replacement_preserves_sender_and_producer_retires_consumers_and
     );
     assert!(
         f.manager
-            .set_bandwidth_ceiling_for_transport("publisher-viewer", Some(old_id), 0)
+            .set_bandwidth_ceiling_for_transport("publisher-viewer", old_id, 0)
             .await
             .is_err(),
         "a queued old BWE event must not cap the new receiver"

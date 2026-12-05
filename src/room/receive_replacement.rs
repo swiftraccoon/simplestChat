@@ -285,12 +285,16 @@ mod tests {
         let f = Fixture::new().await;
         let room = f.manager.get_room(&f.room).unwrap();
         let session = room.read().await.participants[&f.member].media_session_id;
-        f.manager
-            .media_server
-            .worker_manager()
-            .shutdown()
-            .await
-            .unwrap();
+        // Keep the existing transports alive while the worker becomes
+        // unavailable for new transports. Those handles prevent confirmed exit.
+        assert!(
+            f.manager
+                .media_server
+                .worker_manager()
+                .shutdown()
+                .await
+                .is_err()
+        );
         assert!(
             f.manager
                 .replace_recv_transport(&f.room, &f.member, &f.sender, f.received.id, None)

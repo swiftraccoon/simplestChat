@@ -69,16 +69,20 @@ export class AccountEventDecoder {
       this.deliver({ type: 'ready' });
       return;
     }
+    const scope = record['scope'];
     if (
       record['type'] !== 'change' ||
-      !['inbox', 'contacts', 'preferences', 'notifications'].includes(String(record['scope'])) ||
+      (scope !== 'inbox' &&
+        scope !== 'contacts' &&
+        scope !== 'preferences' &&
+        scope !== 'notifications') ||
       (record['peerId'] !== undefined &&
         (typeof record['peerId'] !== 'string' || !uuid.test(record['peerId'])))
     )
       throw new Error('Invalid account event');
     this.deliver({
       type: 'change',
-      scope: record['scope'] as Exclude<AccountUpdate['scope'], 'ready'>,
+      scope,
       ...(typeof record['peerId'] === 'string' ? { peerId: record['peerId'] } : {}),
     });
   }

@@ -360,7 +360,8 @@ fn parse_socket_buffer(name: &str, value: &str) -> anyhow::Result<u32> {
         })
         .ok_or_else(|| {
             anyhow::anyhow!(
-                "{name} must be 0 or an integer from {MIN_WEBRTC_SOCKET_BUFFER_BYTES} through {MAX_WEBRTC_SOCKET_BUFFER_BYTES} bytes"
+                "{name} must be 0 or an integer from {MIN_WEBRTC_SOCKET_BUFFER_BYTES} through \
+                    {MAX_WEBRTC_SOCKET_BUFFER_BYTES} bytes"
             )
         })
 }

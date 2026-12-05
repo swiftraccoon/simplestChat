@@ -11,13 +11,10 @@ export interface Participant {
   producers: Map<string, { kind: 'audio' | 'video'; source?: string }>;
 }
 
-export type ConnectionQuality = 'good' | 'fair' | 'poor' | 'unknown';
-
 export type RoomEventHandler = {
   onTelemetry?: TelemetryHandler;
   onCallSignal?: (signal: TelemetryCallSignal) => void;
   onParticipantsChanged: (participants: Map<string, Participant>) => void;
-  onLocalStream: (stream: MediaStream) => void;
   onLocalMediaChanged: () => void;
   onLocalCaptureStopped?: (kind: 'audio' | 'video') => void;
   /** The camera is live but sending nothing (true), or sending again (false). */
@@ -52,8 +49,7 @@ export type RoomEventHandler = {
   ) => void;
   onParticipantLeft: (participantId: string, participantName?: string) => void;
   onParticipantJoined: (participantId: string, participantName: string) => void;
-  onChatMessage: (participantId: string, participantName: string, content: string) => void;
-  onConnectionQuality: (quality: ConnectionQuality) => void;
+  onConnectionStats: () => void;
   onActiveSpeaker: (participantId: string) => void;
   /** Stable, opt-in camera focus; this changes selection and ordering, never tile dimensions. */
   onFollowedSpeakerChanged?: (participantId: string | null) => void;

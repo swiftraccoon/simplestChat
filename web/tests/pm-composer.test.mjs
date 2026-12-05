@@ -332,3 +332,17 @@ test('closing a queued view cancels lock admission without persisting or posting
   assert.equal(f.state.posts.length, 0);
   assert.equal(new drafts.SavedPmDrafts(shared.storage).get('account', 'peer'), 'Queued draft');
 });
+
+test('confirming an IME candidate keeps the private message in the composer', async (t) => {
+  const f = await fixture(t);
+  type(f, 'こんにちは');
+  for (const composition of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+    f.input.emit('keydown', {
+      key: 'Enter',
+      preventDefault: () => assert.fail('composition interrupted'),
+      ...composition,
+    });
+  }
+  assert.equal(f.state.posts.length, 0);
+  assert.equal(f.input.value, 'こんにちは');
+});

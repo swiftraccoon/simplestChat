@@ -62,7 +62,7 @@ test('microphone and camera tooltips describe turning a device on, never unmutin
   f.controls.updateCamButton(true);
   assert.deepEqual(
     f.state.buttonUpdates.map(({ tooltip }) => tooltip),
-    ['Turn on mic (M)', 'Turn off mic (M)', 'Turn on camera (V)', 'Turn off camera (V)'],
+    ['Turn on mic', 'Turn off mic', 'Turn on camera', 'Turn off camera'],
   );
   f.controller.dispose();
 });

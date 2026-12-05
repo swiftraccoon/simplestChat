@@ -303,8 +303,8 @@ async fn a_guest_chat_style_reaches_everyone_and_rides_their_messages() {
             &ClientMessage::ChatMessage {
                 content: "hello".into(),
                 attachment_ids: Vec::new(),
-                client_message_id: Some(uuid::Uuid::new_v4().to_string()),
-                sequence: None,
+                client_message_id: uuid::Uuid::new_v4().to_string(),
+                sequence: 1,
                 reply_to: None,
             },
         )
@@ -342,6 +342,7 @@ async fn server_wide_participant_ceiling_refuses_the_next_join() {
         .await;
     let refused = refused.err().expect("the third join is refused");
     assert_eq!(refused.to_string(), "Room is full");
+    manager.shutdown().await.unwrap();
     manager.media_server().shutdown().await.unwrap();
 }
 
@@ -396,6 +397,7 @@ async fn server_wide_participant_ceiling_refuses_lobby_admission() {
         .expect_err("admission past the ceiling is refused");
     assert_eq!(refused.to_string(), "Room is full");
     assert!(room.read().await.lobby.contains_key(&pid("second")));
+    manager.shutdown().await.unwrap();
     manager.media_server().shutdown().await.unwrap();
 }
 

@@ -4,10 +4,11 @@ import type { RoomClient } from '../room/client';
 import type { TelemetryHandler, TelemetryOutcome } from '../telemetry-types';
 import { AttachmentComposer } from '../attachments';
 import { button, el } from '../ui';
-import { ConversationInputs, type ChatStore, type ChatItem } from './store';
+import { ConversationInputs, type ChatStore, type ChatItem } from '../chat-store';
 import type { SocialChatOptions } from './context';
 import { AUTOMATIC_LOOK, excerpt } from './format';
 import { ChatMentions } from './mentions';
+import { confirmsComposition } from './composition-event';
 
 interface ComposerContext {
   readonly elements: {
@@ -537,9 +538,7 @@ export class ChatComposer {
 
   onKey(event: KeyboardEvent): void {
     if (this.events.signal.aborted) return;
-    // Safari may finish composition just before dispatching the confirming Enter.
-    // oxlint-disable-next-line typescript/no-deprecated
-    if (event.isComposing || event.keyCode === 229) return;
+    if (confirmsComposition(event)) return;
     const sendKey =
       event.key === 'Enter' &&
       !event.shiftKey &&

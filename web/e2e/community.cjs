@@ -1,5 +1,6 @@
 const {
   communityStartupReady,
+  notifyIceFailures,
   navigateCommunityPage,
   installCommunityCaptureObservation,
   reconnectMediaIdentity,
@@ -100,9 +101,10 @@ async function run(runner = {}) {
       'Mobile checks resize a desktop viewport; they do not run a mobile browser.',
       'Signaling recovery closes an owned WebSocket only; it is not a UDP outage or reconnect-grace-expiry test.',
       'Interrupted setup closes a separate routed signaling connection after real transport creation; protocol replies and native RTC are not synthesized.',
+      'The fixture signals a failed connection state on the two owned native peers to trigger application ICE recovery; it does not interrupt UDP.',
       turnRelay
         ? 'TURN uses an owned local coturn relay and native relay-only ICE; no external NAT, TLS relay, or physical network outage is exercised.'
-        : 'ICE restarts use real legacy commands and native credential changes; no UDP failure or TURN relay is exercised.',
+        : 'ICE restarts use the browser’s correlated requests and native credential changes on a direct media path.',
     ],
   };
   // All fixture accounts share one loopback address. Keep their combined workload
@@ -2351,7 +2353,7 @@ async function run(runner = {}) {
         let droppedPause = false;
         let acknowledgedPauses = 0;
         const transportIds = [];
-        let restartCurrentTransports;
+        let restartExchange;
         const probe = await client(
           'interrupted-setup',
           false,
@@ -2359,14 +2361,6 @@ async function run(runner = {}) {
             await context.routeWebSocket(`${base.replace(/^http/, 'ws')}/ws`, (route) => {
               const server = route.connectToServer();
               let retired = false;
-              restartCurrentTransports = () => {
-                assert.equal(retired, false, 'ICE restart must use the current signaling route');
-                assert.equal(transportIds.length, 2);
-                // Exercise real server restarts through the supported legacy
-                // no-ID command path. Forward the resulting replies unchanged.
-                for (const transportId of transportIds)
-                  server.send(JSON.stringify({ type: 'restartIce', transportId }));
-              };
               const interrupt = (delayMs = 0) => {
                 retired = true;
                 closing = (async () => {
@@ -2380,6 +2374,12 @@ async function run(runner = {}) {
               route.onMessage((message) => {
                 if (retired) return;
                 const parsed = JSON.parse(String(message));
+                if (restartExchange && parsed.type === 'restartIce') {
+                  restartExchange.requests.push({
+                    id: parsed.requestId,
+                    transport: parsed.transportId,
+                  });
+                }
                 if (dropPause && !droppedPause && parsed.type === 'pauseProducer') {
                   droppedPause = true;
                   // Keep the socket apparently open beyond the client's request
@@ -2392,6 +2392,12 @@ async function run(runner = {}) {
               server.onMessage((message) => {
                 if (retired) return;
                 const parsed = JSON.parse(String(message));
+                if (restartExchange && parsed.type === 'iceRestarted') {
+                  restartExchange.replies.push({
+                    id: parsed.requestId,
+                    transport: parsed.transportId,
+                  });
+                }
                 if (parsed.type === 'transportCreated') {
                   transportReplies++;
                   transportIds.push(parsed.transportId);
@@ -2516,6 +2522,27 @@ async function run(runner = {}) {
             await peers.dispose();
           }
         };
+        // Inject only the transport failure notification. The application must originate
+        // each restart, correlate its server reply, and apply the real new ICE credentials.
+        const restartCurrentTransports = async () => {
+          const targets = [...transportIds].sort();
+          assert.equal(new Set(targets).size, 2);
+          restartExchange = { requests: [], replies: [] };
+          await probe.evaluate(notifyIceFailures);
+          return () => {
+            const { requests, replies } = restartExchange;
+            assert.deepEqual(requests.map(({ transport }) => transport).sort(), targets);
+            assert.ok(requests.every(({ id }) => typeof id === 'string' && id.length > 0));
+            assert.equal(new Set(requests.map(({ id }) => id)).size, 2);
+            for (const request of requests)
+              assert.ok(
+                replies.some(
+                  ({ id, transport }) => id === request.id && transport === request.transport,
+                ),
+              );
+            restartExchange = undefined;
+          };
+        };
         checkIceRestart = async () => {
           if (turnRelay) {
             // Give the probe a live return stream too. A paused receive
@@ -2561,7 +2588,7 @@ async function run(runner = {}) {
               counts: window.__communitySignalingReconnect.snapshot().counters,
             }));
             try {
-              restartCurrentTransports();
+              const verifyReplies = await restartCurrentTransports();
               await probe.waitForFunction(({ peers, counts }) => {
                 const current = window.__communitySignalingReconnect.snapshot().counters;
                 return (
@@ -2571,6 +2598,7 @@ async function run(runner = {}) {
                   current.sentCreateRecvTransport === counts.sentCreateRecvTransport + 1
                 );
               }, before);
+              verifyReplies();
               await connected(probe);
               await probe.locator('#mic-btn.muted').waitFor({ state: 'visible' });
               await probe.locator('#cam-btn.muted').waitFor({ state: 'visible' });
@@ -2635,7 +2663,7 @@ async function run(runner = {}) {
               ),
               true,
             );
-            restartCurrentTransports();
+            const verifyReplies = await restartCurrentTransports();
             await probe.waitForFunction(
               (entries) =>
                 entries.every(({ peer, ufrag, turnUsername }) => {
@@ -2650,6 +2678,7 @@ async function run(runner = {}) {
                 }),
               credentials,
             );
+            verifyReplies();
             await waitForMediaStart(owner, receiver);
             report.iceRestart = {
               passed: true,

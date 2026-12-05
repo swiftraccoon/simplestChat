@@ -290,7 +290,7 @@ async fn database_join_enforces_saved_privacy_before_any_client_preference_comma
                 &ParticipantId::from(guest),
                 &guest_sender,
                 "Blocked guest private message".into(),
-                Some(Uuid::new_v4().to_string()),
+                (Uuid::new_v4().to_string(), 1),
                 Some(&ParticipantId::from(account))
             )
             .await
@@ -304,7 +304,7 @@ async fn database_join_enforces_saved_privacy_before_any_client_preference_comma
             &ParticipantId::from(peer),
             &peer_sender,
             "Ignored public message".into(),
-            Some(Uuid::new_v4().to_string()),
+            (Uuid::new_v4().to_string(), 1),
             None,
         )
         .await
@@ -354,7 +354,7 @@ async fn database_pending_join_and_lobby_admission_load_policy_after_a_concurren
                 &ParticipantId::from(guest),
                 &guest_sender,
                 "Blocked during join race".into(),
-                Some(Uuid::new_v4().to_string()),
+                (Uuid::new_v4().to_string(), 1),
                 Some(&ParticipantId::from(account))
             )
             .await
@@ -398,7 +398,7 @@ async fn database_pending_join_and_lobby_admission_load_policy_after_a_concurren
                 &ParticipantId::from(moderator),
                 &moderator_sender,
                 "Blocked after lobby admission".into(),
-                Some(Uuid::new_v4().to_string()),
+                (Uuid::new_v4().to_string(), 1),
                 Some(&ParticipantId::from(peer))
             )
             .await

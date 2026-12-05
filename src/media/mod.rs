@@ -94,19 +94,8 @@ impl MediaServer {
         self.config.clone()
     }
 
-    /// Gets the consumer counter for the worker hosting a room's router
-    pub async fn get_consumer_counter_for_room(
-        &self,
-        room_id: &str,
-    ) -> MediaResult<Option<Arc<std::sync::atomic::AtomicUsize>>> {
-        self.router_manager
-            .get_consumer_counter_for_room(room_id)
-            .await
-    }
-
-    /// The consumer counter of the worker that hosts a participant's receive
-    /// transport (its viewer worker when placed off the room's primary worker).
-    pub async fn get_consumer_counter_for_participant(
+    /// Consumer counter for the worker hosting this participant’s transport.
+    pub(crate) async fn get_consumer_counter_for_participant(
         &self,
         room_id: &str,
         participant_id: &str,
@@ -145,7 +134,7 @@ impl MediaServer {
         )
         .await;
         let routers = run_stage("media routers", budget, self.router_manager.close_all()).await;
-        let workers = run_stage("media workers", budget, self.worker_manager.shutdown()).await;
+        let workers = self.worker_manager.shutdown().await;
         anyhow::ensure!(
             transports.is_ok() && routers.is_ok() && workers.is_ok(),
             "Media shutdown incomplete"

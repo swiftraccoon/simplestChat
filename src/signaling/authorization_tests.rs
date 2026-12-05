@@ -1476,7 +1476,7 @@ fn socket_boundary(message: &protocol::ClientMessage) -> &'static str {
         Ban { .. } => "room-membership",
         Unban { .. } => "room-membership",
         SetRole { .. } => "room-membership",
-        RequestVoice => "room-membership",
+        RequestVoice { .. } => "room-membership",
         UpdateRoomSettings { .. } => "room-membership",
         SetTopic { .. } => "room-membership",
         AdmitFromLobby { .. } => "room-membership",

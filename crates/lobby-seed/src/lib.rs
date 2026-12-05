@@ -5,7 +5,8 @@
 //! changes an existing room and never prints or returns a credential.
 //!
 //! The host command that retains the owner's credentials runs it, and the
-//! server's own tests drive the same code against the real router.
+//! server's own tests drive the same code against the real router. See [`seed`] for a complete
+//! example.
 
 mod client;
 mod cookie;

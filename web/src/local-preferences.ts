@@ -1,5 +1,7 @@
 import type { AuthManager } from './auth';
 
+export const MEDIA_SHORTCUTS = 'simplestchat.mediaShortcuts';
+
 /** Browser-local preferences remain usable when storage is blocked or full. */
 export function createLocalPreferences(storage: () => Pick<Storage, 'getItem' | 'setItem'>) {
   const memory = new Map<string, string>();

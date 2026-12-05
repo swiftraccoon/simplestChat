@@ -47,16 +47,20 @@ export interface RequestResponses {
   denyFromLobby: 'roomControlApplied';
 }
 
-/** Mutations acknowledge application separately from their room broadcasts. */
-export type RoomControl = Extract<
-  ClientMessage,
+/** Browser callers supply the operation; SignalingClient owns the correlation ID. */
+export type RequestCommand<Type extends keyof RequestResponses> = {
+  [K in Type]: Omit<Extract<ClientMessage, { type: K }>, 'requestId'> & {
+    type: K;
+    requestId?: never;
+  };
+}[Type];
+
+export type RoomControl = RequestCommand<
   {
-    type: {
-      [Type in keyof RequestResponses]: RequestResponses[Type] extends 'roomControlApplied'
-        ? Type
-        : never;
-    }[keyof RequestResponses];
-  }
+    [Type in keyof RequestResponses]: RequestResponses[Type] extends 'roomControlApplied'
+      ? Type
+      : never;
+  }[keyof RequestResponses]
 >;
 
 // --- Shared types ---

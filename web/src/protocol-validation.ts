@@ -91,21 +91,6 @@ const priority = choice('very-low', 'low', 'medium', 'high');
 const uint32 = integer(0xffffffff);
 const byte = integer(255);
 const producer = object<ProducerMetadata>({ id: text, kind: mediaKind, source: optional(text) });
-// Cosmetic, so it degrades rather than dropping the message: a treatment a
-// newer peer adds shows as the accent, and a color that is not a palette-shaped
-// token shows as the automatic one. The renderer maps unknown tokens the same way.
-const chatStyle: Decoder<ChatStyle> = (value) => {
-  const source = record(value);
-  const color = source['color'];
-  const style = source['style'];
-  return {
-    color: typeof color === 'string' && /^[a-z]{3,12}$/.test(color) ? color : null,
-    style: style === 'text' || style === 'bubble' ? style : 'accent',
-  };
-};
-/** A message or person without a look wears the automatic one rather than being dropped. */
-const lookOrAutomatic: Decoder<ChatStyle> = (value) =>
-  value === undefined ? { color: null, style: 'accent' } : chatStyle(value);
 const replyRef = object<ChatReplyRef>({
   messageId: text,
   participantId: text,
@@ -119,7 +104,7 @@ const participant = object<ParticipantInfo>({
   producers: list(producer),
   role: choice(...ROLES),
   authenticated: boolean,
-  chatStyle: lookOrAutomatic,
+  chatStyle: decodeAppearance,
 });
 export const decodeAttachment = object<ChatAttachment>({
   id: uuid,
@@ -155,7 +140,7 @@ const chat = object<ChatEntry>({
   accountConversation: optional((value) => (value === true ? true : invalid())),
   content: text,
   sentAt: text,
-  chatStyle: lookOrAutomatic,
+  chatStyle: decodeAppearance,
   replyTo: optional(replyRef),
   reactions: optional(list(reaction)),
   attachments: optional(attachments),
@@ -279,13 +264,10 @@ const ice = object<IceParameters>({
   password: text,
   iceLite: optional(boolean),
 });
-const candidateFields = object<
-  Omit<IceCandidate, 'address' | 'ip'> & { address?: string; ip?: string }
->({
+const candidateFields = object<Omit<IceCandidate, 'ip'>>({
   foundation: text,
   priority: uint32,
-  address: optional(text),
-  ip: optional(text),
+  address: text,
   protocol: choice('udp', 'tcp'),
   port: integer(65535),
   type: choice('host', 'srflx', 'prflx', 'relay'),
@@ -293,12 +275,9 @@ const candidateFields = object<
 });
 const candidate: Decoder<IceCandidate> = (value) => {
   const parsed = candidateFields(value);
-  // Current Rust emits address; older wire data used ip. The client API types
-  // retain both names. Never invent an address when neither is present.
-  const address = parsed.address ?? parsed.ip ?? invalid();
-  // The pinned client still requires this deprecated alias in its IceCandidate type.
+  // The pinned client requires this alias in its local transport options.
   // oxlint-disable-next-line typescript/no-deprecated
-  return { ...parsed, address, ip: parsed.ip ?? address };
+  return { ...parsed, ip: parsed.address };
 };
 const fingerprint = object<DtlsFingerprint>({
   algorithm: choice('sha-1', 'sha-224', 'sha-256', 'sha-384', 'sha-512'),
@@ -400,7 +379,7 @@ const socialDecoders: { [A in SocialAction]: Decoder<SocialResponses[A]> } = {
     ignoredParticipantIds: list(text),
   }),
   changeNickname: object<{ nickname: string }>({ nickname: text }),
-  setChatStyle: object<{ chatStyle: ChatStyle }>({ chatStyle }),
+  setChatStyle: object<{ chatStyle: ChatStyle }>({ chatStyle: decodeAppearance }),
   removeChatMessage: object<{ messageId: string; removedAt: string }>({
     messageId: text,
     removedAt: text,
@@ -518,7 +497,7 @@ const messages = {
     participants: list(participant),
     reconnectToken: text,
     yourRole: choice(...ROLES),
-    yourChatStyle: lookOrAutomatic,
+    yourChatStyle: decodeAppearance,
     yourName: text,
     roomSettings: optional(settings),
   }),
@@ -554,7 +533,7 @@ const messages = {
     participantName: text,
     role: choice(...ROLES),
     authenticated: boolean,
-    chatStyle: lookOrAutomatic,
+    chatStyle: decodeAppearance,
   }),
   participantLeft: message('participantLeft', { participantId: text }),
   newProducer: message('newProducer', {
@@ -597,7 +576,7 @@ const messages = {
     sentAt: text,
     revision: integer(4_294_967_295),
     editedAt: optional(text),
-    chatStyle: lookOrAutomatic,
+    chatStyle: decodeAppearance,
     replyTo: optional(replyRef),
     attachments: optional(attachments),
     removedAt: optional(text),
@@ -628,7 +607,10 @@ const messages = {
     message: text,
   }),
   nicknameChanged: message('nicknameChanged', { participantId: text, nickname: text }),
-  chatStyleChanged: message('chatStyleChanged', { participantId: text, chatStyle }),
+  chatStyleChanged: message('chatStyleChanged', {
+    participantId: text,
+    chatStyle: decodeAppearance,
+  }),
   participantTyping: message('participantTyping', {
     participantId: text,
     targetParticipantId: optional(text),

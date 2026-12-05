@@ -304,5 +304,3 @@ export function createHomeScreen(elements: HomeElements, store: HomeStore, servi
     dispose: () => scope.dispose(),
   };
 }
-
-export type HomeScreen = ReturnType<typeof createHomeScreen>;

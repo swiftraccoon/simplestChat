@@ -81,7 +81,6 @@ export interface NavigationSurface {
   group?: 'settings';
 }
 interface Surface extends NavigationSurface {
-  id: number;
   returnPosition: number;
 }
 interface Snapshot {
@@ -135,7 +134,6 @@ export class AppNavigation {
     const previous = this.surfaces[this.surfaces.length - 1];
     const record = this.restoring ?? {
       ...surface,
-      id: ++this.sequence,
       returnPosition:
         surface.group === 'settings' && previous?.group === 'settings'
           ? previous.returnPosition
@@ -177,7 +175,12 @@ export class AppNavigation {
   /** A settings Back button uses the same browser traversal as the system Back action. */
   back(): boolean {
     const top = this.surfaces[this.surfaces.length - 1];
-    if (!top || this.position <= top.returnPosition) return false;
+    if (
+      !top ||
+      this.position <= top.returnPosition ||
+      !this.snapshots.get(this.entry)?.surfaces.includes(top)
+    )
+      return false;
     // The location change arrives later; a second Back before it would traverse
     // past the entry the first one closes, so the repeat is owned and dropped.
     if (!this.traversing) {
@@ -340,9 +343,14 @@ export class AppNavigation {
 
   private save(push: boolean): void {
     const room = this.options.getRoom();
-    this.entry = ++this.sequence;
+    const entry = this.sequence + 1;
+    const destination =
+      [...this.surfaces].reverse().find((surface) => surface.destination)?.destination ?? null;
+    if (!this.write(room, destination, push, entry)) return;
+    this.sequence = entry;
+    this.entry = entry;
     if (push) this.position++;
-    this.snapshots.set(this.entry, {
+    this.snapshots.set(entry, {
       room,
       account: this.options.getAccountId(),
       surfaces: [...this.surfaces],
@@ -350,25 +358,27 @@ export class AppNavigation {
     });
     // Keep this page's navigation memory bounded; old URLs still restore typed destinations.
     if (this.snapshots.size > 150) this.snapshots.delete(this.snapshots.keys().next().value!);
-    this.write(
-      room,
-      [...this.surfaces].reverse().find((surface) => surface.destination)?.destination ?? null,
-      push,
-    );
   }
 
-  private write(room: string, destination: AppDestination | null, push: boolean): void {
+  private write(
+    room: string,
+    destination: AppDestination | null,
+    push: boolean,
+    entry = this.entry,
+  ): boolean {
     const url = `${window.location.pathname}${window.location.search}${appHash(room, destination)}`;
     const state = {
-      simplestchatNavigation: this.entry,
+      simplestchatNavigation: entry,
       simplestchatNavigationSession: this.session,
       simplestchatAccount: this.options.getAccountId(),
     };
     try {
       if (push) window.history.pushState(state, '', url);
       else window.history.replaceState(state, '', url);
+      return true;
     } catch {
       this.options.error('The browser could not update this view link.');
+      return false;
     }
   }
 

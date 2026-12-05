@@ -17,11 +17,19 @@ pub(super) async fn handle(
         reply,
         room_manager,
         turn_config,
-        bwe_sender,
+        stats,
         ..
     } = connection;
     let sender = reply.sender;
     let metrics = reply.metrics;
+    let mut bandwidth_events = |room_id: &RoomId| {
+        stats
+            .get_or_insert_with(|| {
+                MembershipStats::start(room_manager, room_id, *participant_id, sender)
+            })
+            .sender
+            .clone()
+    };
     match message {
         ClientMessage::GetRouterRtpCapabilities => {
             let room_id = joined(current_room_id)?;
@@ -55,10 +63,9 @@ pub(super) async fn handle(
                 .await?;
 
             // Subscribe to BWE events now that recv transport exists
-            if let Some(bwe_tx) = bwe_sender
-                && let Err(e) = room_manager
-                    .subscribe_bwe_events(room_id, participant_id, sender, bwe_tx.clone())
-                    .await
+            if let Err(e) = room_manager
+                .subscribe_bwe_events(room_id, participant_id, sender, bandwidth_events(room_id))
+                .await
             {
                 debug!(
                     "Failed to subscribe BWE events for {}: {}",
@@ -83,7 +90,7 @@ pub(super) async fn handle(
                     participant_id,
                     sender,
                     *transport_id,
-                    bwe_sender.clone(),
+                    Some(bandwidth_events(room_id)),
                 )
                 .await?;
             reply.send(&ServerMessage::TransportCreated {

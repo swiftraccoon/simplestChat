@@ -18,6 +18,7 @@ const message = {
   content: '',
   sentAt: '2026-10-09T12:00:00Z',
   revision: 0,
+  chatStyle: { color: null, style: 'accent' },
 };
 
 test('attachment wire metadata is bounded, raster-or-download only, and strips extra fields', () => {

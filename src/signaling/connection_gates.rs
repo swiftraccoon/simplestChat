@@ -348,7 +348,8 @@ impl CommandGates {
                 patch: SettingsPatch {
                     password: Some(Some(_)),
                     ..
-                }
+                },
+                ..
             }
         ) {
             if self
@@ -366,7 +367,7 @@ impl CommandGates {
         {
             return Admission::Refused(rate_limited("Join attempts are rate limited"));
         }
-        if matches!(message, ClientMessage::RequestVoice) {
+        if matches!(message, ClientMessage::RequestVoice { .. }) {
             if self
                 .last_voice_request
                 .is_some_and(|previous| now.duration_since(previous) < VOICE_REQUEST_COOLDOWN)

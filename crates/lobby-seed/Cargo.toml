@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-lobby-seed"
-description = "The public lobby's seeding transaction over the private loopback API"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "The public lobby's seeding transaction over the private loopback API"
 
 [lints]
 workspace = true

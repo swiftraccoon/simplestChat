@@ -206,7 +206,8 @@ impl Network {
         let announce_ipv6 = address::<Ipv6Addr>(source, "ANNOUNCE_IPV6", "an IPv6 address")?;
         ensure!(
             announce_ipv6.is_none() || announce_ip.is_ipv4(),
-            "ANNOUNCE_IPV6 goes beside an IPv4 ANNOUNCE_IP; an IPv6 ANNOUNCE_IP already announces that family"
+            "ANNOUNCE_IPV6 goes beside an IPv4 ANNOUNCE_IP; an IPv6 ANNOUNCE_IP already \
+                announces that family"
         );
         Ok(Self {
             bind_addr,
@@ -475,7 +476,8 @@ impl WebAuthn {
                 && origin.path() == "/"
                 && origin.query().is_none()
                 && origin.fragment().is_none(),
-            "WEBAUTHN_ORIGIN must be an HTTPS origin without a path (HTTP localhost is allowed for development)"
+            "WEBAUTHN_ORIGIN must be an HTTPS origin without a path (HTTP localhost is allowed \
+                for development)"
         );
         Ok(Some(Self { rp_id, origin }))
     }

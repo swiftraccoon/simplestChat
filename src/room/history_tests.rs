@@ -107,6 +107,68 @@ fn entry(content: &str) -> ChatEntry {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL"]
+async fn migration_restores_missing_revisions_and_preserves_current_messages() {
+    let pool = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("CREATE TEMP TABLE chat_messages (body jsonb NOT NULL) ON COMMIT DROP")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let current = serde_json::to_value(entry("Original")).unwrap();
+    let mut historical = current.clone();
+    historical.as_object_mut().unwrap().remove("revision");
+    assert!(serde_json::from_value::<ChatEntry>(historical.clone()).is_err());
+    let mut edited = current.clone();
+    edited["revision"] = serde_json::json!(3);
+    sqlx::query("INSERT INTO chat_messages VALUES ($1), ($2)")
+        .bind(SqlJson(&historical))
+        .bind(SqlJson(&edited))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/039_require_chat_revision.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/040_validate_chat_revision.sql"
+    ))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let rows: Vec<SqlJson<serde_json::Value>> =
+        sqlx::query_scalar("SELECT body FROM chat_messages ORDER BY (body->>'revision')::int")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows.iter().map(|body| &body.0).collect::<Vec<_>>(),
+        [&current, &edited]
+    );
+    assert_eq!(
+        serde_json::from_value::<ChatEntry>(rows[0].0.clone())
+            .unwrap()
+            .revision,
+        0
+    );
+    let refused = sqlx::query("INSERT INTO chat_messages VALUES ($1)")
+        .bind(SqlJson(historical))
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.as_database_error().unwrap().constraint(),
+        Some("chat_message_revision_present")
+    );
+    tx.rollback().await.unwrap();
+}
+
 #[test]
 fn message_edits_are_revision_checked_idempotent_and_removal_is_terminal() {
     let mut message = entry("Original");
@@ -213,7 +275,8 @@ async fn database_private_reactions_are_idempotent_and_conversation_scoped() {
     original.recipient_name = Some("Peer".into());
     let original = persist_message(&pool, None, author, true, 90, &original, &[])
         .await
-        .unwrap();
+        .unwrap()
+        .message;
     assert_eq!(original.account_conversation, Some(true));
     let id = original.message_id.as_uuid();
     let conversation = private_conversation(author, peer);
@@ -715,6 +778,7 @@ async fn database_chat_edits_pins_context_and_unread_preserve_visibility_and_ret
         )
         .await
         .unwrap()
+        .message
         .content,
         "Corrected original"
     );
@@ -938,10 +1002,12 @@ async fn database_history_retention_pagination_private_isolation_and_monotonic_r
     let private = make(4, Some(bob));
     let saved = persist_message(&pool, None, session, true, PM_RETENTION_DAYS, &private, &[])
         .await
-        .unwrap();
+        .unwrap()
+        .message;
     let retried = persist_message(&pool, None, session, true, PM_RETENTION_DAYS, &private, &[])
         .await
-        .unwrap();
+        .unwrap()
+        .message;
     assert_eq!(
         saved.message_id, retried.message_id,
         "duplicate durable attempt keeps original ID"
@@ -1092,6 +1158,59 @@ async fn database_history_retention_pagination_private_isolation_and_monotonic_r
         1,
         "public history settings never erase PMs"
     );
+    let sid = crate::auth::session::create_session(
+        &pool,
+        &alice,
+        &crate::auth::session::generate_refresh_token().unwrap(),
+    )
+    .await
+    .unwrap();
+    let principal = crate::auth::access_tokens::fixtures::principal(&pool, sid).await;
+    let server = crate::signaling::fixtures::account_server(pool.clone()).await;
+    let retry = || SendRequest {
+        client_message_id: "expired-retry".into(),
+        content: "retained fixture".into(),
+        reply_to: None,
+        room_id: None,
+        attachment_ids: Vec::new(),
+    };
+    let (receipt, created) = save_private_message(&server, &principal, bob, retry())
+        .await
+        .unwrap();
+    assert!(created);
+    let (_, created) = save_private_message(&server, &principal, bob, retry())
+        .await
+        .unwrap();
+    assert!(
+        !created,
+        "a live replay only acknowledges the original write"
+    );
+    sqlx::query("UPDATE chat_messages SET expires_at=now()-interval '1 second' WHERE id=$1")
+        .bind(receipt.message_id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        save_private_message(&server, &principal, bob, retry()).await,
+        Err(AuthError::Refused(Refusal::NotFound(_)))
+    ));
+    assert!(matches!(
+        persist_message(&pool, None, alice, true, 90, &receipt, &[]).await,
+        Err(RoomError::Refused(Refusal::NotFound(_)))
+    ));
+    cleanup_batch(&pool).await.unwrap();
+    // Physical retention also erases the attempt key. A new write contains
+    // only the body supplied now, and gets a fresh server message ID.
+    let fresh = SendRequest {
+        content: "new fixture".into(),
+        ..retry()
+    };
+    let (new_receipt, created) = save_private_message(&server, &principal, bob, fresh)
+        .await
+        .unwrap();
+    assert!(created);
+    assert_ne!(new_receipt.message_id, receipt.message_id);
+    assert_eq!(new_receipt.content, "new fixture");
     sqlx::query("DELETE FROM rooms WHERE id=$1")
         .bind(&room)
         .execute(&pool)
@@ -1103,4 +1222,122 @@ async fn database_history_retention_pagination_private_isolation_and_monotonic_r
         .await
         .unwrap();
     pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn cleanup_skips_uncommitted_renewals_and_preserves_the_new_expiry() {
+    let pool = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let owner = Uuid::new_v4();
+    let peer = Uuid::new_v4();
+    for id in [owner, peer] {
+        sqlx::query("INSERT INTO users(id,email,display_name) VALUES($1,$2,'Retention fixture')")
+            .bind(id)
+            .bind(format!("{id}@retention.invalid"))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let file = Uuid::new_v4();
+    let conversation = private_conversation(owner, peer);
+    sqlx::query(
+        "INSERT INTO attachments(id,owner_id,name,content_type,size,data,expires_at)
+         VALUES($1,$2,'test','application/octet-stream',1,$3,now()-interval '1 hour')",
+    )
+    .bind(file)
+    .bind(owner)
+    .bind(vec![0u8])
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO chat_inbox(user_id,peer_id,conversation,last_message_id,last_sent_at,expires_at)
+         VALUES($1,$2,$3,$4,now(),now()-interval '1 hour')",
+    ).bind(owner).bind(peer).bind(&conversation).bind(file).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO chat_read_cursors(user_id,conversation,message_id,sent_at,expires_at)
+         VALUES($1,$2,$3,now(),now()-interval '1 hour')",
+    )
+    .bind(owner)
+    .bind(&conversation)
+    .bind(file)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut renewal = pool.begin().await.unwrap();
+    for query in [
+        "UPDATE attachments SET expires_at=now()+interval '1 hour' WHERE owner_id=$1",
+        "UPDATE chat_inbox SET expires_at=now()+interval '1 hour' WHERE user_id=$1",
+        "UPDATE chat_read_cursors SET expires_at=now()+interval '1 hour' WHERE user_id=$1",
+    ] {
+        assert_eq!(
+            sqlx::query(query)
+                .bind(owner)
+                .execute(&mut *renewal)
+                .await
+                .unwrap()
+                .rows_affected(),
+            1
+        );
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(3), cleanup_batch(&pool))
+        .await
+        .expect("the sweep skips the other connection's row locks")
+        .unwrap();
+    renewal.commit().await.unwrap();
+    cleanup_batch(&pool).await.unwrap();
+    for query in [
+        "SELECT expires_at>now() FROM attachments WHERE owner_id=$1",
+        "SELECT expires_at>now() FROM chat_inbox WHERE user_id=$1",
+        "SELECT expires_at>now() FROM chat_read_cursors WHERE user_id=$1",
+    ] {
+        assert_eq!(
+            sqlx::query_scalar::<_, bool>(query)
+                .bind(owner)
+                .fetch_optional(&pool)
+                .await
+                .unwrap(),
+            Some(true)
+        );
+    }
+    sqlx::query("DELETE FROM users WHERE id=ANY($1)")
+        .bind(vec![owner, peer])
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires a migrated disposable TEST_DATABASE_URL"]
+async fn drain_joins_an_admitted_retention_pass() {
+    let pool = PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE attachments IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let drain = crate::shutdown::DrainSignal::default();
+    let mut workers = tokio::task::JoinSet::new();
+    workers.spawn(retain_history(pool.clone(), drain.clone()));
+    let budget = std::time::Duration::from_secs(4);
+    tokio::time::timeout(budget, async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+                 AND query LIKE 'DELETE FROM attachments WHERE expires_at%' AND wait_event_type='Lock')",
+            ).fetch_one(&pool).await.unwrap();
+            if waiting { break; }
+            tokio::task::yield_now().await;
+        }
+    }).await.unwrap();
+    drain.begin_draining();
+    let joined = crate::shutdown::drain_database_workers(&mut workers, budget);
+    tokio::pin!(joined);
+    assert!(futures_util::poll!(&mut joined).is_pending());
+    blocker.rollback().await.unwrap();
+    joined.await.unwrap();
 }

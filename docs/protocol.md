@@ -654,9 +654,9 @@ initial admission is never treated as automatic rejoin intent. A second loss
 during fresh admission cancels its waiter immediately, and late setup results
 cannot report a closed or replaced socket as connected.
 
-Room settings, topic, role, voice, lobby and moderation commands carrying a
-request ID return `roomControlApplied` only after their operation completes.
-Legacy commands without an ID remain silent. The browser prevents duplicate
+Room settings, topic, role, voice, lobby and moderation commands require a
+request ID. A missing or invalid ID rejects the command before any room change.
+The server returns `roomControlApplied` with that ID after the operation completes. The browser prevents duplicate
 pending actions, retains failed form edits, and reads current room state after
 an uncertain result. A timeout is not rollback; checking the snapshot does not
 establish whether an absent admission/voice notification was delivered. Retrying
@@ -1073,9 +1073,10 @@ saved history enabled, pins survive restarts and share the original message's
 expiry; they never extend retention. Removing a message or disabling saved
 history removes its persisted pins. Expired pins are excluded on reads, and the
 browser refreshes visible pinned messages periodically and after settings changes.
-Migration 027 adds bounded pin slots; migrations 028–029 add indexes for unread
-counts and quote updates. Existing chat bodies begin at revision 0 without
-changing their text or retention.
+Migration 027 adds bounded pin slots. Migrations 028–029 index unread counts
+and quote updates. Migrations 039–040 set revision 0 on saved messages missing
+the field and require it on every stored message. Existing edits retain their
+revision, text, and expiry.
 
 Every sanction and report decision leaves an entry in the room's moderation
 history, written in the same transaction as the change it records: `kick`,
@@ -1106,7 +1107,8 @@ browser sends one while composing at most every 2.5 s and shows "Alice is
 typing…" beneath the visible conversation for four seconds per notice; nothing
 is retained or acknowledged.
 
-Modern chat sends include a strictly increasing safe-integer `sequence` alongside
+Public and private room chat sends require a strictly increasing positive safe-integer
+`sequence` alongside
 `clientMessageId`. The room snapshot supplies a separate `chatSessionId` for this
 membership; it survives grace reconnection and changes on a fresh join. A
 `retryChatMessage` carries that ID and the original sequence, message ID, content
@@ -1122,7 +1124,8 @@ missing old receipts yield `messageRetryResult` with `outcome: "unknown"` and a
 finite reason, never another broadcast. A public retry newer than the watermark
 may make its first delivery. A private retry without a receipt is lookup-only:
 the server cannot establish that the recipient is still the original membership.
-Legacy sends without a sequence retain only bounded-history/receipt deduplication.
+The sender must supply both fields on every room send. Account inbox HTTP sends
+use their own client message ID and receipt contract.
 
 The UI distinguishes confirmed, rejected and unconfirmed sends, and lets users
 reconcile/retry a retained uncertain attempt or copy it back to a draft. Explicit
@@ -1213,8 +1216,8 @@ broadcasters cannot exceed a configured participant limit. Zero is rejected.
 parsing. It validates the discriminant and nested participants, settings, chat,
 social results and ICE/DTLS/RTP fields, then constructs the typed message. Unknown
 fields are stripped. Rust null/omitted optionals normalize to frontend optionals;
-explicitly nullable values remain nullable. Current ICE `address` and legacy
-`ip` inputs are normalized for the client library. Invalid frames are ignored
+explicitly nullable values remain nullable. ICE candidates require `address`. The browser derives the client
+library’s internal `ip` property from that address. Invalid frames are ignored
 with a payload-free diagnostic; pending requests still expire normally.
 
 ### Identifiers
