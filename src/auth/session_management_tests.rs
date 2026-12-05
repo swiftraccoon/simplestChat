@@ -1,6 +1,27 @@
 use super::*;
 use crate::auth::access_tokens;
 
+#[test]
+fn logout_session_precondition_accepts_one_hyphenated_uuid() {
+    let mut headers = HeaderMap::new();
+    let id = Uuid::new_v4();
+    assert_eq!(expected_logout_session(&headers).unwrap(), None);
+    for invalid in ["", "invalid", &id.simple().to_string()] {
+        headers.insert("x-logout-session", invalid.parse().unwrap());
+        assert!(matches!(
+            expected_logout_session(&headers),
+            Err(AuthError::InvalidInput(_))
+        ));
+    }
+    headers.insert("x-logout-session", id.to_string().parse().unwrap());
+    assert_eq!(expected_logout_session(&headers).unwrap(), Some(id));
+    headers.append("x-logout-session", id.to_string().parse().unwrap());
+    assert!(matches!(
+        expected_logout_session(&headers),
+        Err(AuthError::InvalidInput(_))
+    ));
+}
+
 #[tokio::test]
 #[ignore = "requires TEST_DATABASE_URL pointing to a migrated disposable PostgreSQL database"]
 async fn database_session_management_preserves_ownership_current_session_and_rotated_ids() {

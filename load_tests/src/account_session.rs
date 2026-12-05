@@ -87,6 +87,7 @@ impl Credentials {
 #[derive(Deserialize)]
 struct AuthResponse {
     token: String,
+    session_id: uuid::Uuid,
     expires_at: chrono::DateTime<chrono::Utc>,
     user: AuthUser,
 }
@@ -114,6 +115,7 @@ pub struct AccountSession {
     http: reqwest::Client,
     origin: String,
     account_id: String,
+    session_id: uuid::Uuid,
     token: String,
     cookie: String,
     original_expires_at: u64,
@@ -186,6 +188,7 @@ impl AccountSession {
             http,
             origin,
             account_id: credentials.account_id.clone(),
+            session_id: authentication.session_id,
             token: authentication.token,
             cookie,
             original_expires_at: expires_at,
@@ -280,6 +283,10 @@ impl AccountSession {
                 && authentication.token != self.token
                 && expires_at > self.expires_at,
             "Account refresh must rotate its cookie and issue a new token with a later expiry"
+        );
+        anyhow::ensure!(
+            authentication.session_id == self.session_id,
+            "Account refresh changed the session"
         );
         self.refresh_latencies_ms
             .push(started.elapsed().as_millis() as u64);
@@ -521,6 +528,7 @@ mod tests {
     fn authentication(account: &str, expiry: u64, token: &str) -> AuthResponse {
         AuthResponse {
             token: token.to_owned(),
+            session_id: uuid::Uuid::from_u128(1),
             expires_at: chrono::DateTime::from_timestamp(i64::try_from(expiry).unwrap(), 0)
                 .unwrap(),
             user: AuthUser {
@@ -532,6 +540,7 @@ mod tests {
     fn authentication_json(authentication: &AuthResponse) -> serde_json::Value {
         serde_json::json!({
             "token": authentication.token,
+            "session_id": authentication.session_id,
             "expires_at": authentication.expires_at,
             "user": {"id": authentication.user.id},
         })
@@ -811,6 +820,13 @@ mod tests {
             (
                 "fixture-initial",
                 authentication(&account_id, now + 901, &"B".repeat(43)),
+            ),
+            (
+                "fixture-rotated",
+                AuthResponse {
+                    session_id: uuid::Uuid::from_u128(2),
+                    ..authentication(&account_id, now + 901, &"B".repeat(43))
+                },
             ),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

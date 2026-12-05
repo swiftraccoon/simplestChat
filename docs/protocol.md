@@ -427,9 +427,10 @@ The server also enforces access-token expiry and account revocation on open sock
 Access tokens are opaque handles: 43 unpadded base64url characters encoding 32
 random bytes, accepted for at most fifteen minutes and never past the end of their
 session. Sign-in, registration, refresh and
-both passkey finishes return `{ token, expires_at, user }`, where `expires_at` is
-the RFC 3339 instant the token stops being accepted; clients schedule refresh from
-it and never read the token. The server keeps only each token's SHA-256 digest,
+both passkey finishes return `{ token, session_id, expires_at, user }`.
+`session_id` is the public UUID of the session and remains stable across refresh.
+`expires_at` is the RFC 3339 instant the token expires. Clients use it to
+schedule refresh. The server keeps only each token's SHA-256 digest,
 one `session_access_tokens` row per token naming its session and the account
 version at issue, so each tab's refresh adds a token without retiring another
 tab's. Issuing prunes the session's expired tokens and keeps its newest 32.
@@ -443,6 +444,20 @@ or another family format. Issuance and sign-out set or clear only this cookie.
 Migration 022 invalidates existing sign-ins once, preserving accounts,
 password/passkey credentials, recovery keys and memberships. Affected clients
 must sign in again; no token transition or fallback is provided.
+
+`POST /api/auth/logout` ends the session identified by the bearer. With only
+the HttpOnly refresh cookie, it ends the cookie's session family. A successful
+204 confirms deletion. The associated access tokens and refresh credential
+then cease to authorize requests. When the browser sends both credentials, a
+cookie for a different session is preserved. A request without a valid
+credential receives 401.
+
+For cookie-authenticated sign-out the browser sends the original `session_id`
+in `X-Logout-Session`. If a different session now owns the cookie, the server
+returns 409 and preserves it. The UUID is a precondition and supplies no
+authentication by itself. When the browser clears its local sign-in after
+receiving 401, it explains that server revocation is unconfirmed and points
+the user to Signed-in sessions.
 
 The browser schedules HTTP token refresh at four fifths of the token's remaining
 lifetime as the response states it, and never later than twelve minutes. Network failures or

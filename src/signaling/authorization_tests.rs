@@ -332,6 +332,7 @@ fn authorization_inventory_matches_actual_routes_handlers_and_message_variants()
                 "registration",
                 "credentials",
                 "refresh-cookie",
+                "bearer-or-refresh-cookie",
                 "recovery-key",
                 "registration-challenge",
                 "public-challenge",

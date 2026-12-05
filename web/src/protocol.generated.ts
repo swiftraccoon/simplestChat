@@ -805,6 +805,8 @@ export interface AuthResponse {
    * anything from it.
    */
   token: string;
+  /** Public handle for conditionally ending this session after the bearer expires. */
+  session_id: string;
   /** When the token stops being accepted; refresh before then. */
   expires_at: string;
   user: UserInfo;

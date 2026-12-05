@@ -160,6 +160,7 @@ async function run() {
                   signedIn
                     ? {
                         token: 'owned-silent-fixture',
+                        session_id: '33333333-3333-4333-8333-333333333333',
                         expires_at: new Date(Date.now() + 900_000).toISOString(),
                         user: profile,
                       }

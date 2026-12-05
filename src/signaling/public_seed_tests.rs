@@ -23,6 +23,7 @@ fn the_seeding_library_speaks_this_servers_contract() {
     let email = "owner@chat.example.test";
     let response = AuthResponse {
         token: token.clone().into(),
+        session_id: Uuid::new_v4(),
         expires_at: chrono::Utc::now(),
         user: UserInfo {
             id: Uuid::new_v4().to_string(),

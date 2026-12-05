@@ -7,6 +7,7 @@ const REPLAY_MS = 2250;
 const RETRY_MS = 3000;
 const RETRY_WINDOW_MS = 15000;
 const superseded = /Authentication request superseded/;
+const sessionId = '00000000-0000-4000-8000-000000000001';
 
 function deferred() {
   let resolve;
@@ -29,6 +30,7 @@ function session(name, expiresAtMs = 900_000) {
   issued += 1;
   return {
     token: `opaque-${name}-${issued}`,
+    session_id: sessionId,
     expires_at: new Date(expiresAtMs).toISOString(),
     user: { id: name, email: `${name}@example.test`, display_name: name },
   };
@@ -268,8 +270,73 @@ test('session mutation hints carry no payload and late retired successes still a
   await f.login('new');
   assert.deepEqual(hints, [[], []]);
   f.enqueue(response(null, 204));
-  await f.auth.logout();
+  const bearer = f.auth.accessToken;
+  assert.equal(await f.auth.logout(), 'revoked');
+  assert.equal(f.requests.at(-1).options.headers.Authorization, `Bearer ${bearer}`);
+  assert.equal(f.requests.at(-1).options.headers['X-Logout-Session'], sessionId);
+  assert.equal(f.requests.at(-1).options.credentials, 'include');
   assert.deepEqual(hints, [[], [], []]);
+});
+
+test('a browser with no selected session cannot sign out an unrecognized shared cookie', async (t) => {
+  const f = await fixture(t);
+  assert.equal(await f.auth.logout(), 'no-credential');
+  assert.equal(f.requests.length, 0);
+});
+
+test('expiry sends only the refresh cookie and the displayed session handle on logout', async (t) => {
+  const f = await fixture(t);
+  await f.login('initial', 15);
+  f.elapse(15_000);
+  f.enqueue(response(null, 204));
+  assert.equal(await f.auth.logout(), 'revoked');
+  assert.equal(f.requests.length, 2);
+  const { headers, credentials } = f.requests[1].options;
+  assert.deepEqual(headers, { 'X-Logout-Session': sessionId });
+  assert.equal(credentials, 'include');
+  assert.equal(f.auth.isLoggedIn, false);
+});
+
+for (const [status, outcome] of [
+  [204, 'revoked'],
+  [401, 'no-credential'],
+]) {
+  test(`a rejected bearer followed by a cookie logout returning ${status} yields ${outcome}`, async (t) => {
+    const f = await fixture(t);
+    await f.login();
+    const bearer = f.auth.accessToken;
+    f.enqueue(response(null, 401));
+    f.enqueue(response(null, status));
+    assert.equal(await f.auth.logout(), outcome);
+    const [first, second] = f.requests.slice(1);
+    assert.equal(first.url, '/api/auth/logout');
+    assert.equal(second.url, first.url);
+    assert.deepEqual(first.options.headers, {
+      'X-Logout-Session': sessionId,
+      Authorization: `Bearer ${bearer}`,
+    });
+    assert.deepEqual(second.options.headers, { 'X-Logout-Session': sessionId });
+    assert.equal(f.auth.isLoggedIn, false);
+  });
+}
+
+test('a switched session is reconciled without requesting its logout', async (t) => {
+  const f = await fixture(t);
+  await f.login();
+  const replacement = {
+    ...f.session('initial'),
+    session_id: '00000000-0000-4000-8000-000000000002',
+  };
+  f.enqueue(response(null, 401));
+  f.enqueue(response(null, 409));
+  f.enqueue(response(replacement));
+  await assert.rejects(f.auth.logout(), /browser switched sessions/);
+  assert.deepEqual(
+    f.requests.slice(1).map(({ url }) => url),
+    ['/api/auth/logout', '/api/auth/logout', '/api/auth/refresh'],
+  );
+  assert.equal(f.requests[2].options.headers['X-Logout-Session'], sessionId);
+  assert.equal(f.auth.accessToken, replacement.token);
 });
 
 test('waiting for a session mutation lock expires before fetch without creating an uncertain session', async (t) => {
@@ -377,7 +444,7 @@ test('late logout success cannot clear a newer login', async (t) => {
   ]);
 });
 
-for (const failure of ['http', 'network']) {
+for (const failure of ['http', 'unexpected-success-status', 'network']) {
   test(`failed logout (${failure}) preserves identity and resumes refresh`, async (t) => {
     const f = await fixture(t);
     await f.login();
@@ -385,11 +452,11 @@ for (const failure of ['http', 'network']) {
     f.enqueue(gate.promise);
     const logout = assert.rejects(
       f.auth.logout(),
-      failure === 'http' ? /could not revoke/ : /offline/,
+      failure === 'network' ? /offline/ : /could not revoke/,
     );
     assert.equal(f.timers.size, 1, 'logout owns a bounded request watchdog');
-    if (failure === 'http') gate.resolve(response(null, 500));
-    else gate.reject(new Error('offline'));
+    if (failure === 'network') gate.reject(new Error('offline'));
+    else gate.resolve(response(null, failure === 'http' ? 500 : 200));
     await logout;
     assert.equal(f.auth.userId, 'initial');
     assert.equal(f.timers.size, 1);

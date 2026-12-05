@@ -49,22 +49,35 @@ interface SignOutContext {
   accountEpoch: () => number;
   clearPreferences: () => void;
   forgetDevice: () => void;
+  showNotice: (message: string, acknowledge: () => void) => void;
   reload: () => void;
 }
 
-/** Revoke sign-in before clearing this device; a replacement identity retires cleanup. */
+/** A replacement identity retires cleanup and any pending reload. */
 export async function signOutAndForget(context: SignOutContext): Promise<void> {
   const epoch = context.accountEpoch();
-  await context.auth.logout();
-  if (context.auth.isLoggedIn || context.accountEpoch() !== epoch + 1) return;
+  const outcome = await context.auth.logout();
+  const stillSignedOut = (): boolean =>
+    !context.auth.isLoggedIn && context.accountEpoch() === epoch + 1;
+  if (!stillSignedOut()) return;
   context.clearPreferences();
   context.nameInput.value = '';
+  const storageFailure =
+    'This browser prevented clearing saved app data. Clear site data in your browser settings.';
+  let cleared = true;
   try {
     context.forgetDevice();
   } catch {
-    throw new Error(
-      'Signed out, but this browser prevented clearing saved app data. Clear site data in your browser settings.',
-    );
+    cleared = false;
   }
+  if (outcome === 'no-credential') {
+    const message =
+      'You are signed out on this device. The server could not confirm that your session ended. Sign in and open Sign-in & security, then Signed-in sessions, to end any remaining session.';
+    context.showNotice(cleared ? message : `${message} ${storageFailure}`, () => {
+      if (stillSignedOut()) context.reload();
+    });
+    return;
+  }
+  if (!cleared) throw new Error(`Signed out. ${storageFailure}`);
   context.reload();
 }

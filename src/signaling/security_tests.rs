@@ -696,7 +696,7 @@ async fn database_ticket_http_and_upgrade_enforce_single_use_and_logout() {
         let response = mint(Some(token)).await;
         let data: serde_json::Value =
             serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
-        session::delete_session_by_token(&pool, &refresh.raw)
+        session::delete_session_by_token(&pool, &refresh.raw, None)
             .await
             .unwrap();
         assert!(

@@ -51,6 +51,7 @@ export const decodeServerCapabilities = object<ServerCapabilities>({
  * never read. Its lifetime is the server's stated `expires_at`. */
 export const decodeAuthResponse = object<AuthResponse>({
   token: (value) => boundedText(value, 128),
+  session_id: recordId,
   expires_at: timestamp,
   user: object<UserInfo>({ id: filled, email: filled, display_name: filled }),
 });

@@ -51,12 +51,14 @@
     {
       "method": "POST",
       "path": "/api/auth/logout",
-      "handler": "crate::auth::routes::logout",
-      "policy": "refresh-cookie",
+      "handler": "crate::auth::sessions::logout",
+      "policy": "bearer-or-refresh-cookie",
       "body": null,
-      "unauthenticated_status": 204,
+      "unauthenticated_status": 401,
       "checks": [
-        "authorization_database_public_and_credential_routes_keep_their_declared_boundary"
+        "authorization_database_public_and_credential_routes_keep_their_declared_boundary",
+        "logout_preserves_other_sessions_and_rejects_mismatched_credentials",
+        "logout_pushes_revalidation_to_open_streams"
       ]
     },
     {

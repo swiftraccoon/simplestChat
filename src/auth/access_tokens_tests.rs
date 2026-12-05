@@ -162,7 +162,7 @@ async fn a_revoked_session_invalidates_its_access_token_immediately() {
     let principal = validate_access_token(&pool, &token).await.unwrap();
     revalidate_principal(&pool, &principal).await.unwrap();
     assert_eq!(
-        session::delete_session_by_token(&pool, &refresh.raw)
+        session::delete_session_by_token(&pool, &refresh.raw, None)
             .await
             .unwrap(),
         Some(UserId::from(user))

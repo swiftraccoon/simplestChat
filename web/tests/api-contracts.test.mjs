@@ -578,6 +578,7 @@ test("sign-in responses state the token's expiry and keep the token opaque", asy
   // The shape and timestamp the Rust serialization test pins.
   const signedIn = {
     token: 'A'.repeat(43),
+    session_id: '2b388336-e451-480b-9086-8a474ad02676',
     expires_at: '2027-01-15T08:15:00.250Z',
     user: { id: 'account', email: 'person@example.test', display_name: 'Person' },
   };
@@ -588,6 +589,8 @@ test("sign-in responses state the token's expiry and keep the token opaque", asy
   });
   for (const invalid of [
     { token: signedIn.token, user: signedIn.user },
+    { ...signedIn, session_id: undefined },
+    { ...signedIn, session_id: 'invalid' },
     { ...signedIn, expires_at: 'not a timestamp' },
     { ...signedIn, expires_at: 1800000900 },
     { ...signedIn, token: '' },

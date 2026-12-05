@@ -43,8 +43,10 @@ fn redacted_debug(name: &str, value: &impl std::fmt::Debug) -> String {
 #[test]
 fn sign_in_responses_state_the_token_expiry_beside_the_opaque_token() {
     let expires_at = chrono::DateTime::from_timestamp(1_800_000_900, 250_000_000).unwrap();
+    let session_id = uuid::Uuid::new_v4();
     let wire = serde_json::to_value(AuthResponse {
         token: SECRET.into(),
+        session_id,
         expires_at,
         user: UserInfo {
             id: "account".into(),
@@ -57,6 +59,7 @@ fn sign_in_responses_state_the_token_expiry_beside_the_opaque_token() {
         wire,
         json!({
             "token": SECRET,
+            "session_id": session_id,
             "expires_at": "2027-01-15T08:15:00.250Z",
             "user": {"id": "account", "email": "person@example.test", "display_name": "Person"},
         })
@@ -149,6 +152,7 @@ fn debug_output_redacts_every_secret_field() {
     // Response bodies redact their debug output and still carry the plain secret.
     let authentication = AuthResponse {
         token: SECRET.into(),
+        session_id: uuid::Uuid::new_v4(),
         expires_at: Utc::now(),
         user: UserInfo {
             id: "account".into(),

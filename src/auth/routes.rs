@@ -5,7 +5,7 @@ use crate::signaling::{ClientIp, SignalingServer};
 use axum::{
     Extension, Json,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -90,6 +90,7 @@ async fn signed_in(
         cookie,
         Json(AuthResponse {
             token,
+            session_id,
             expires_at,
             user,
         }),
@@ -527,43 +528,6 @@ pub(crate) async fn refresh(
     .await?;
     session::spawn_expired_cleanup(pool, server.session_cleanup());
     Ok(response)
-}
-
-/// POST /api/auth/logout
-pub(crate) async fn logout(
-    State(server): State<SignalingServer>,
-    headers: HeaderMap,
-) -> (HeaderMap, StatusCode) {
-    let response_headers = clear_refresh_cookie_headers();
-    let Some(raw_token) = refresh_token_from_headers(&headers) else {
-        return (response_headers, StatusCode::NO_CONTENT);
-    };
-    let Some(pool) = server.db_pool() else {
-        return (response_headers, StatusCode::NO_CONTENT);
-    };
-    let Some(_request_permit) = server.try_acquire_auth_request() else {
-        let mut headers = no_store_headers();
-        headers.insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
-        return (headers, StatusCode::SERVICE_UNAVAILABLE);
-    };
-
-    match session::delete_session_by_token(pool, raw_token).await {
-        Ok(ended) => {
-            // The ended session's streams and sockets re-check at once rather
-            // than at their next periodic check.
-            if let Some(account) = ended {
-                server.room_manager().account_updates().revalidate(account);
-            }
-            (response_headers, StatusCode::NO_CONTENT)
-        }
-        Err(error) => {
-            warn!(?error, "Failed to revoke refresh session during logout");
-            // Retain the HttpOnly cookie so the caller can retry revocation;
-            // clearing it here would discard the only handle to a still-live
-            // stolen server-side session.
-            (no_store_headers(), StatusCode::INTERNAL_SERVER_ERROR)
-        }
-    }
 }
 
 /// POST /api/auth/passkey/register/start

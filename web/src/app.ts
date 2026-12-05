@@ -980,6 +980,9 @@ function initializeApp(
       accountEpoch: () => invitations.accountEpoch,
       clearPreferences: () => localPreferences.clear(),
       forgetDevice: () => forgetThisDevice(localStorage),
+      showNotice: (message, acknowledge) => {
+        showActionToast(message, [{ label: 'Continue', action: acknowledge }], 0);
+      },
       reload: () => {
         if (!scope.signal.aborted) location.reload();
       },

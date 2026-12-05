@@ -499,7 +499,15 @@ test('blocked storage keeps optional preferences in memory without interrupting 
   }
 });
 
-for (const outcome of ['success', 'failure', 'replacement', 'blocked-storage']) {
+for (const outcome of [
+  'success',
+  'failure',
+  'replacement',
+  'blocked-storage',
+  'no-credential',
+  'no-credential-replaced',
+  'no-credential-blocked-storage',
+]) {
   test(`ordinary sign-out clears saved identity only after owned success: ${outcome}`, async () => {
     let epoch = 0;
     const task = Promise.withResolvers();
@@ -508,6 +516,9 @@ for (const outcome of ['success', 'failure', 'replacement', 'blocked-storage']) 
     const nameInput = { value: 'Before' };
     let forgotten = 0,
       reloaded = 0;
+    let notice;
+    const unconfirmed = outcome.startsWith('no-credential');
+    const blocked = outcome.endsWith('blocked-storage');
     const api = {
       signOutAndForget: () =>
         signOutAndForget({
@@ -516,8 +527,11 @@ for (const outcome of ['success', 'failure', 'replacement', 'blocked-storage']) 
           accountEpoch: () => epoch,
           clearPreferences: () => memoryPreferences.clear(),
           forgetDevice: () => {
-            if (outcome === 'blocked-storage') throw new Error('Blocked');
+            if (blocked) throw new Error('Blocked');
             forgotten++;
+          },
+          showNotice: (message, acknowledge) => {
+            notice = { message, acknowledge };
           },
           reload: () => reloaded++,
         }),
@@ -534,15 +548,34 @@ for (const outcome of ['success', 'failure', 'replacement', 'blocked-storage']) 
     } else {
       api.next();
       auth.isLoggedIn = outcome === 'replacement';
-      task.resolve();
+      task.resolve(unconfirmed ? 'no-credential' : 'revoked');
       if (outcome === 'blocked-storage')
         await assert.rejects(pending, /Signed out.*clear.*site data/i);
       else await pending;
     }
-    assert.equal(forgotten, outcome === 'success' ? 1 : 0);
+    assert.equal(forgotten, outcome === 'success' || (unconfirmed && !blocked) ? 1 : 0);
     assert.equal(reloaded, outcome === 'success' ? 1 : 0);
-    assert.equal(memoryPreferences.size, ['success', 'blocked-storage'].includes(outcome) ? 0 : 1);
-    assert.equal(nameInput.value, ['success', 'blocked-storage'].includes(outcome) ? '' : 'Before');
+    assert.equal(
+      memoryPreferences.size,
+      unconfirmed || ['success', 'blocked-storage'].includes(outcome) ? 0 : 1,
+    );
+    assert.equal(
+      nameInput.value,
+      unconfirmed || ['success', 'blocked-storage'].includes(outcome) ? '' : 'Before',
+    );
+    if (unconfirmed) {
+      assert.match(
+        notice.message,
+        /signed out on this device.*could not confirm.*Sign-in & security.*Signed-in sessions/,
+      );
+      assert.equal(notice.message.includes('Clear site data'), blocked);
+      if (outcome === 'no-credential-replaced') {
+        api.next();
+        auth.isLoggedIn = true;
+      }
+      notice.acknowledge();
+      assert.equal(reloaded, outcome === 'no-credential-replaced' ? 0 : 1);
+    } else assert.equal(notice, undefined);
     const source = await readFile(new URL('../src/app.ts', import.meta.url), 'utf8');
     assert.match(
       source,

@@ -515,6 +515,7 @@ async function run(env = process.env, runner = {}) {
                     signedIn
                       ? {
                           token: 'owned-layout-fixture',
+                          session_id: '33333333-3333-4333-8333-333333333333',
                           expires_at: new Date(Date.now() + 900_000).toISOString(),
                           user: {
                             id: account,

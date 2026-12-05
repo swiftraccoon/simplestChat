@@ -452,6 +452,8 @@ and [development](development.md) for native build requirements.
   the account's open update streams and authenticated sockets are told to
   re-check at once, so those of the ended session close after one database
   check. A logout affects only its own session; other devices stay signed in.
+  A 204 logout response follows server-side deletion. The private application
+  journal records `Logout revoked session` when that deletion succeeds.
   Each refresh keeps a session for seven more days but never past 30 days after
   sign-in, when that device must sign in again; no access token outlives its
   session, so that end is not announced. Refresh-token replay outside the

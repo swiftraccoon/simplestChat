@@ -945,7 +945,7 @@ async fn an_ended_session_closes_its_socket_at_the_hubs_notice() {
         // Let the socket's first account check settle; the next periodic one is
         // five seconds after it.
         fixture.observe_alive(Duration::from_millis(200)).await?;
-        crate::auth::session::delete_session_by_token(&pool, &refresh.raw)
+        crate::auth::session::delete_session_by_token(&pool, &refresh.raw, None)
             .await
             .map_err(|_| anyhow::anyhow!("the fixture session could not be ended"))?;
         fixture

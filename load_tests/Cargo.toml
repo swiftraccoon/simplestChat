@@ -67,7 +67,7 @@ tokio-tungstenite = { optional = true, version = "0.30.0" }
 tracing = { optional = true, version = "0.1.44" }
 tracing-subscriber = { features = ["env-filter", "json"], optional = true, version = "0.3.23" }
 url = { optional = true, version = "2.5.8" }
-uuid = { features = ["v4"], version = "1.27.0" }
+uuid = { features = ["v4", "serde"], version = "1.27.0" }
 webrtc = { optional = true, version = "0.21.0" }
 
 [dependencies.reqwest]

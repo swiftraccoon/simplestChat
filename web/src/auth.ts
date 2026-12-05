@@ -58,6 +58,7 @@ export class AuthManager {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshDeadline = 0;
   private tokenExpiresAt: number | null = null;
+  private sessionId: string | null = null;
   private tokenExpiryDeadline: number | null = null;
   private refreshBudget: RefreshBudget | null = null;
   private scheduledRefresh: ScheduledRefresh | null = null;
@@ -361,7 +362,12 @@ export class AuthManager {
     );
   }
 
-  async logout(): Promise<void> {
+  async logout(): Promise<'revoked' | 'no-credential'> {
+    const expected = this.sessionId;
+    if (!expected) {
+      this.clearSession();
+      return 'no-credential';
+    }
     const generation = this.beginAuthentication();
     const controller = new AbortController();
     this.sessionController = controller;
@@ -369,40 +375,59 @@ export class AuthManager {
     const wallDeadline = Date.now() + SESSION_DEADLINE_MS;
     const timer = setTimeout(() => controller.abort(), SESSION_DEADLINE_MS);
     let submitted = false;
+    let sessionChanged = false;
     try {
-      await abortable(
+      return await abortable(
         this.withSessionLock(controller.signal, async () => {
+          const request = async (bearer: string | null): Promise<Response> => {
+            this.assertCurrent(generation);
+            if (
+              controller.signal.aborted ||
+              performance.now() >= deadline ||
+              Date.now() >= wallDeadline
+            )
+              throw new Error('Sign out timed out; please check your session again');
+            const headers: Record<string, string> = { 'X-Logout-Session': expected };
+            if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
+            submitted = true;
+            try {
+              return await fetch('/api/auth/logout', {
+                method: 'POST',
+                headers,
+                credentials: 'include',
+                signal: controller.signal,
+              });
+            } catch (error) {
+              this.notifySessionMutation();
+              throw error;
+            }
+          };
+          const bearer = this.accessTokenExpired() ? null : this._token;
+          let response = await request(bearer);
+          // Expiry or eviction can precede the browser's deadline. The cookie
+          // request may only end the session this tab had selected originally.
+          if (response.status === 401 && bearer) response = await request(null);
+          const revoked = response.status === 204;
+          if (revoked) this.notifySessionMutation();
           this.assertCurrent(generation);
-          if (
-            controller.signal.aborted ||
-            performance.now() >= deadline ||
-            Date.now() >= wallDeadline
-          )
-            throw new Error('Sign out timed out; please check your session again');
-          let response: Response;
-          submitted = true;
-          try {
-            response = await fetch('/api/auth/logout', {
-              method: 'POST',
-              credentials: 'include',
-              signal: controller.signal,
-            });
-          } catch (error) {
-            this.notifySessionMutation();
-            throw error;
+          if (response.status === 409) {
+            sessionChanged = true;
+            throw new Error(
+              'The browser switched sessions. Check the current account before signing out.',
+            );
           }
-          if (response.ok) this.notifySessionMutation();
-          this.assertCurrent(generation);
-          if (!response.ok)
+          if (!revoked && response.status !== 401)
             throw new Error('Sign out could not revoke the session; please try again');
           if (this.sessionController === controller) this.sessionController = null;
           this.clearSession();
+          return revoked ? 'revoked' : 'no-credential';
         }),
         controller.signal,
       );
     } catch (error) {
       if (submitted && controller.signal.aborted) this.notifySessionMutation();
       this.assertCurrent(generation);
+      if (sessionChanged) await this.reconcileSharedSession();
       throw error;
     } finally {
       clearTimeout(timer);
@@ -542,6 +567,7 @@ export class AuthManager {
     if (restoreGeneration === undefined) this.beginAuthentication();
     else this.assertCurrent(restoreGeneration);
     this._token = null;
+    this.sessionId = null;
     this._user = null;
     this.tokenExpiresAt = null;
     this.tokenExpiryDeadline = null;
@@ -554,6 +580,7 @@ export class AuthManager {
     this.stopScheduledRefresh();
     this.clearRefreshBudget();
     this._token = data.token;
+    this.sessionId = data.session_id;
     this._user = data.user;
     // The server states the expiry; the token itself is never read.
     this.tokenExpiresAt = Date.parse(data.expires_at);
@@ -741,11 +768,7 @@ export class AuthManager {
 
   private retryRefresh(scheduled: ScheduledRefresh): void {
     if (!this.ownsScheduledRefresh(scheduled)) return;
-    if (
-      this.tokenExpiryDeadline === null ||
-      this.refreshExpired(scheduled) ||
-      scheduled.budget.attempts >= REFRESH_MAX_ATTEMPTS
-    ) {
+    if (this.refreshExpired(scheduled) || scheduled.budget.attempts >= REFRESH_MAX_ATTEMPTS) {
       this.clearSession();
       return;
     }
@@ -778,8 +801,14 @@ export class AuthManager {
     return (
       performance.now() >= scheduled.budget.deadline ||
       Date.now() >= scheduled.budget.wallDeadline ||
-      (this.tokenExpiryDeadline !== null && performance.now() >= this.tokenExpiryDeadline) ||
-      (this.tokenExpiresAt !== null && Date.now() >= this.tokenExpiresAt)
+      this.accessTokenExpired()
+    );
+  }
+
+  private accessTokenExpired(): boolean {
+    return (
+      performance.now() >= (this.tokenExpiryDeadline ?? 0) ||
+      Date.now() >= (this.tokenExpiresAt ?? 0)
     );
   }
 

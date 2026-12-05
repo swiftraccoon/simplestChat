@@ -179,6 +179,7 @@ async function runSuite(runner = {}) {
         headers: { 'Set-Cookie': 'fixture_refresh=accepted; HttpOnly; SameSite=Strict; Path=/' },
         json: {
           token: 'opaque-fixture-access-token-signature',
+          session_id: '33333333-3333-4333-8333-333333333333',
           expires_at: new Date(Date.now() + 900_000).toISOString(),
           user: { id: 'fixture-user', email: 'fixture@example.test', display_name: 'Fixture' },
         },

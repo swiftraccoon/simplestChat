@@ -26,7 +26,7 @@ impl SignalingServer {
                 .route("/register", post(crate::auth::routes::register))
                 .route("/login", post(crate::auth::routes::login))
                 .route("/refresh", post(crate::auth::routes::refresh))
-                .route("/logout", post(crate::auth::routes::logout))
+                .route("/logout", post(crate::auth::sessions::logout))
                 .route("/sessions", get(crate::auth::sessions::list))
                 .route(
                     "/sessions/others",

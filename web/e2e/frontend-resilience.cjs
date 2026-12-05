@@ -184,6 +184,17 @@ async function run(runner = {}) {
     let account = signedIn
       ? { id: fixtureAccount, email: 'fixture@example.test', display_name: 'Fixture owner' }
       : null;
+    function authResponse(token) {
+      return {
+        token,
+        session_id:
+          account.id === fixtureAccount
+            ? '33333333-3333-4333-8333-333333333331'
+            : '33333333-3333-4333-8333-333333333332',
+        expires_at: soon(),
+        user: account,
+      };
+    }
     await context.routeWebSocket('**/ws', async (owned) => {
       connections++;
       socket = owned;
@@ -340,7 +351,7 @@ async function run(runner = {}) {
       }
       if (url.pathname === '/api/auth/logout') {
         account = null;
-        return json({});
+        return route.fulfill({ status: 204 });
       }
       if (url.pathname === '/api/auth/login') {
         account = {
@@ -348,16 +359,14 @@ async function run(runner = {}) {
           email: 'replacement@example.test',
           display_name: 'Replacement owner',
         };
-        return json({ token: 'replacement-fixture', expires_at: soon(), user: account });
+        return json(authResponse('replacement-fixture'));
       }
       if (url.pathname === '/api/auth/refresh') {
         refreshRequests.push(route);
         refreshSeen.resolve();
         if (holdRestore) return;
         return json(
-          account
-            ? { token: 'owned-fixture', expires_at: soon(), user: account }
-            : { error: 'No saved session' },
+          account ? authResponse('owned-fixture') : { error: 'No saved session' },
           account ? 200 : 401,
         );
       }
@@ -451,7 +460,7 @@ async function run(runner = {}) {
       },
       finishRestore: () =>
         refreshRequests[0].fulfill({
-          json: { token: 'owned-fixture', expires_at: soon(), user: account },
+          json: authResponse('owned-fixture'),
         }),
       redemptions,
       inviteSeen: inviteSeen.promise,

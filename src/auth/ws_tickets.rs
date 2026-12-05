@@ -333,7 +333,7 @@ mod tests {
         }
         let first = store.issue(identities[0].0.clone()).unwrap();
         let second = store.issue(identities[1].0.clone()).unwrap();
-        session::delete_session_by_token(&pool, &identities[0].1.raw)
+        session::delete_session_by_token(&pool, &identities[0].1.raw, None)
             .await
             .unwrap();
         assert!(

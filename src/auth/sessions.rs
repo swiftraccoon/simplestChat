@@ -6,11 +6,12 @@ use super::{
     routes, session,
     types::{AuthError, Principal},
 };
+use crate::ids::UserId;
 use crate::signaling::SignalingServer;
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -61,7 +62,7 @@ pub(crate) async fn lock_current_session(
         return Err(AuthError::InvalidToken);
     }
     let current: Option<String> = sqlx::query_scalar(
-        "SELECT refresh_token_hash FROM sessions WHERE id = $1 AND user_id = $2
+        "SELECT refresh_token_family_hash FROM sessions WHERE id = $1 AND user_id = $2
          AND expires_at > clock_timestamp() FOR UPDATE",
     )
     .bind(principal.sid)
@@ -101,7 +102,7 @@ async fn revoke_sessions(
     cookie: Option<&str>,
 ) -> Result<bool, AuthError> {
     let mut transaction = pool.begin().await.map_err(routes::database_error)?;
-    let (user, current_hash) = lock_current_session(&mut transaction, principal).await?;
+    let (user, family_hash) = lock_current_session(&mut transaction, principal).await?;
     // Another tab may have installed a newer cookie since this bearer was
     // issued. Revoke the requested session without clearing that other cookie.
     let revoking_current = target == Some(principal.sid);
@@ -110,7 +111,7 @@ async fn revoke_sessions(
         ensure_locked_session_current(&mut transaction, principal).await?;
     }
     let clear_cookie = revoking_current
-        && cookie.is_some_and(|cookie| session::hash_token(cookie) == current_hash);
+        && cookie.and_then(session::refresh_family_hash).as_ref() == Some(&family_hash);
     if let Some(target) = target {
         // Missing and foreign handles have the same idempotent response.
         sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND id = $2")
@@ -134,6 +135,58 @@ async fn revoke_sessions(
     }
     transaction.commit().await.map_err(routes::database_error)?;
     Ok(clear_cookie)
+}
+
+fn revoked(server: &SignalingServer, user: UserId, clear_cookie: bool) -> (HeaderMap, StatusCode) {
+    server.room_manager().account_updates().revalidate(user);
+    let headers = if clear_cookie {
+        routes::clear_refresh_cookie_headers()
+    } else {
+        routes::no_store_headers()
+    };
+    (headers, StatusCode::NO_CONTENT)
+}
+
+/// A client may limit logout to its displayed session. The handle grants no authority.
+fn expected_logout_session(headers: &HeaderMap) -> Result<Option<Uuid>, AuthError> {
+    let mut values = headers.get_all("x-logout-session").iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() || value.as_bytes().len() != 36 {
+        return Err(AuthError::InvalidInput("Invalid logout session"));
+    }
+    Uuid::try_parse_ascii(value.as_bytes())
+        .map(Some)
+        .map_err(|_| AuthError::InvalidInput("Invalid logout session"))
+}
+
+/// POST /api/auth/logout. An explicit bearer selects the session to end. A
+/// cookie-only caller can end its own refresh family, including after rotation.
+pub(crate) async fn logout(
+    State(server): State<SignalingServer>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, StatusCode), AuthError> {
+    let _permit = routes::acquire_auth_request(&server)?;
+    let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
+    let cookie = routes::refresh_token_from_headers(&headers);
+    let expected = expected_logout_session(&headers)?;
+    let (user, clear_cookie) = if headers.contains_key(header::AUTHORIZATION) {
+        let principal = authenticated_principal(&server, &headers).await?;
+        if expected.is_some_and(|expected| expected != principal.sid) {
+            return Err(AuthError::SessionChanged);
+        }
+        let clear_cookie = revoke_sessions(pool, &principal, Some(principal.sid), cookie).await?;
+        (principal.user, clear_cookie)
+    } else {
+        let cookie = cookie.ok_or(AuthError::MissingToken)?;
+        let user = session::delete_session_by_token(pool, cookie, expected)
+            .await?
+            .ok_or(AuthError::InvalidToken)?;
+        (user, true)
+    };
+    tracing::info!("Logout revoked session");
+    Ok(revoked(&server, user, clear_cookie))
 }
 
 /// GET /api/auth/sessions: live sessions belonging to the caller, current first.
@@ -168,16 +221,7 @@ pub(crate) async fn revoke(
         routes::refresh_token_from_headers(&headers),
     )
     .await?;
-    server
-        .room_manager()
-        .account_updates()
-        .revalidate(principal.user);
-    let headers = if clear_cookie {
-        routes::clear_refresh_cookie_headers()
-    } else {
-        routes::no_store_headers()
-    };
-    Ok((headers, StatusCode::NO_CONTENT))
+    Ok(revoked(&server, principal.user, clear_cookie))
 }
 
 /// DELETE /api/auth/sessions/others: keep the calling session and revoke the rest.
@@ -194,11 +238,7 @@ pub(crate) async fn revoke_others(
         None,
     )
     .await?;
-    server
-        .room_manager()
-        .account_updates()
-        .revalidate(principal.user);
-    Ok((routes::no_store_headers(), StatusCode::NO_CONTENT))
+    Ok(revoked(&server, principal.user, false))
 }
 
 #[cfg(test)]

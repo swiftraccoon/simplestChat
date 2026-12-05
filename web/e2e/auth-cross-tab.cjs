@@ -82,12 +82,15 @@ async function runSuite(runner = {}) {
   const unloadReceiptKey = 'simplestchat-e2e-account-unload';
   let activeCheck = 'launch';
   let activePhase = 'starting';
+  const firstSessionId = '33333333-3333-4333-8333-333333333331';
+  const secondSessionId = '33333333-3333-4333-8333-333333333332';
 
   /** Keep the departing fixture's counters across the deliberate sign-out reload. */
 
   function accountSession(name, revision) {
     return {
       token: `opaque-${name}-signature-${revision}`,
+      session_id: name === 'First' ? firstSessionId : secondSessionId,
       expires_at: new Date(Date.now() + 900_000).toISOString(),
       user: { id: name, email: `${name}@example.test`, display_name: name },
     };

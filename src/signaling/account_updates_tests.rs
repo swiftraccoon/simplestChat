@@ -864,8 +864,8 @@ async fn authorization_database_account_updates_commit_completion_survives_aband
 #[ignore = "requires DISPOSABLE_TEST_DATABASE=1 and TEST_DATABASE_URL"]
 async fn logout_pushes_revalidation_to_open_streams() {
     let mut fixture = Fixture::new(1).await;
-    let refresh = session::generate_refresh_token().unwrap();
-    let second = session::create_session(&fixture.pool, &fixture.users[0], &refresh)
+    let credential = session::generate_refresh_token().unwrap();
+    let second = session::create_session(&fixture.pool, &fixture.users[0], &credential)
         .await
         .unwrap();
     let token = fixture.token(second).await;
@@ -881,8 +881,8 @@ async fn logout_pushes_revalidation_to_open_streams() {
         .method("POST")
         .uri("/api/auth/logout")
         .header(
-            header::COOKIE,
-            format!("__Host-refresh_token={}", refresh.raw),
+            header::AUTHORIZATION,
+            format!("Bearer {}", fixture.tokens[1]),
         )
         .body(Body::empty())
         .unwrap();
@@ -897,6 +897,14 @@ async fn logout_pushes_revalidation_to_open_streams() {
         .await
         .unwrap();
     assert_eq!(logout.status(), StatusCode::NO_CONTENT);
+    assert!(!logout.headers().contains_key(header::SET_COOKIE));
+    let old_refresh = refresh(&fixture, &credential.raw, 31).await;
+    assert_eq!(old_refresh.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        access_tokens::validate_access_token(&fixture.pool, &fixture.tokens[1])
+            .await
+            .is_err()
+    );
     // Both waits end well before the five-second periodic check.
     tokio::time::timeout(Duration::from_secs(2), socket.notice())
         .await

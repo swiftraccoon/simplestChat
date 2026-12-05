@@ -90,6 +90,10 @@ pub(super) fn refresh_token_is_valid(raw_token: &str) -> bool {
     family_secret(raw_token).is_some()
 }
 
+pub(super) fn refresh_family_hash(raw_token: &str) -> Option<String> {
+    family_secret(raw_token).map(|family| hash_bytes(&family))
+}
+
 /// Return the 256-bit stable family capability from the current token format.
 fn family_secret(raw_token: &str) -> Option<[u8; REFRESH_SECRET_BYTES]> {
     let payload = raw_token.strip_prefix(REFRESH_TOKEN_PREFIX)?;
@@ -356,30 +360,38 @@ pub(crate) async fn rotate_refresh_token_with(
 }
 
 /// Revoke the family represented by either its current token or any predecessor,
-/// returning the account whose session ended. Logout remains idempotent, so an
-/// unknown or malformed token is not an error: it ends nothing and names no one.
-/// Both digests are unique, and a token's family names its own session, so at
-/// most one session matches.
+/// returning the account whose session ended. An unknown or malformed token
+/// ends nothing. A caller can require the cookie to still identify the
+/// expected session under the same row lock as the deletion.
 pub(crate) async fn delete_session_by_token(
     pool: &PgPool,
     raw_token: &str,
+    expected_session: Option<Uuid>,
 ) -> Result<Option<UserId>, AuthError> {
-    let token_hash = hash_token(raw_token);
-    let Some(family_secret) = family_secret(raw_token) else {
+    let Some(family_hash) = refresh_family_hash(raw_token) else {
         return Ok(None);
     };
-    let family_hash = hash_bytes(&family_secret);
-    sqlx::query_scalar(
-        "DELETE FROM sessions
-         WHERE refresh_token_hash = $1
-            OR refresh_token_family_hash = $2
-         RETURNING user_id",
+    let outcome: Option<(UserId, bool)> = sqlx::query_as(
+        "WITH matched AS (
+            SELECT id, user_id FROM sessions
+            WHERE refresh_token_family_hash = $1
+            FOR UPDATE
+         ), ended AS (
+            DELETE FROM sessions s USING matched m
+            WHERE s.id = m.id AND ($2::uuid IS NULL OR m.id = $2)
+            RETURNING s.id
+         ) SELECT user_id, EXISTS (SELECT 1 FROM ended) FROM matched",
     )
-    .bind(token_hash)
     .bind(family_hash)
+    .bind(expected_session)
     .fetch_optional(pool)
     .await
-    .map_err(crate::auth::routes::database_error)
+    .map_err(crate::auth::routes::database_error)?;
+    match outcome {
+        Some((user, true)) => Ok(Some(user)),
+        Some((_, false)) => Err(AuthError::SessionChanged),
+        None => Ok(None),
+    }
 }
 
 /// Serializes the opportunistic expired-session sweep. A refresh burst must

@@ -266,7 +266,7 @@ async fn database_logout_retires_the_access_token_issued_with_its_session() {
     assert_eq!(first.sid, sessions[0].1);
 
     assert_eq!(
-        delete_session_by_token(&pool, &sessions[0].0.raw)
+        delete_session_by_token(&pool, &sessions[0].0.raw, None)
             .await
             .unwrap(),
         Some(UserId::from(user_id)),

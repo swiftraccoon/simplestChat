@@ -18,6 +18,7 @@ pub(crate) enum AuthError {
     EmailAlreadyExists,
     UserNotFound,
     InvalidToken,
+    SessionChanged,
     MissingToken,
     TokenExpired,
     RateLimited,
@@ -78,6 +79,7 @@ impl IntoResponse for AuthError {
             AuthError::EmailAlreadyExists => (StatusCode::CONFLICT, "Email already registered"),
             AuthError::UserNotFound => (StatusCode::NOT_FOUND, "User not found"),
             AuthError::InvalidToken => (StatusCode::UNAUTHORIZED, "Invalid token"),
+            AuthError::SessionChanged => (StatusCode::CONFLICT, "The browser session has changed"),
             AuthError::MissingToken => (StatusCode::UNAUTHORIZED, "Missing authorization"),
             AuthError::TokenExpired => (StatusCode::UNAUTHORIZED, "Token expired"),
             AuthError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "Too many attempts"),
@@ -132,6 +134,8 @@ pub(crate) struct AuthResponse {
     /// An opaque access token for `Authorization: Bearer`; clients never read
     /// anything from it.
     pub token: SecretString,
+    /// Public handle for conditionally ending this session after the bearer expires.
+    pub session_id: uuid::Uuid,
     /// When the token stops being accepted; refresh before then.
     pub expires_at: DateTime<Utc>,
     pub user: UserInfo,
