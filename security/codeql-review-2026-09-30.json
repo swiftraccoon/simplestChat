@@ -743,15 +743,15 @@
       "toolVersion": "2.27.1",
       "path": "src/metrics.rs",
       "region": {
-        "start_line": 1163,
-        "end_line": 1163,
+        "start_line": 1259,
+        "end_line": 1259,
         "start_column": 13,
         "end_column": 21
       },
       "messageSha256": "f3a41a98c9e17d302a77434763ce9ae4e42f51df43895cdf2eb21c97ed1b9706",
-      "sourceSha256": "34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d",
-      "scope": "src/metrics.rs:1163:1163:13:21",
-      "fingerprint": "codeql:6dd2994a31e1ed5929b219f5ff747f534f3c6a141a1993c4451c07dc40cca8d1",
+      "sourceSha256": "24ad5f9548bd86b4334d8352dbfb867e80b1133f856f1e8d526cc009e0087ee6",
+      "scope": "src/metrics.rs:1259:1259:13:21",
+      "fingerprint": "codeql:89690ce00ff73e32d604255c68f04b88427cff228f826f4e59ef13aaae81121e",
       "number": 33,
       "severity": "high",
       "state": "open",
@@ -759,23 +759,23 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/33",
-      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
-      "sourceReviewBlob": "22cc0f4f20e223cf9ea3ac75c592299baec8e26d"
+      "sourceReviewBlob": "3b3684402a3bf296f7e7640d836374de3281b613",
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27"
     },
     {
       "rule": "rust/cleartext-logging",
       "toolVersion": "2.27.1",
       "path": "src/metrics.rs",
       "region": {
-        "start_line": 1167,
-        "end_line": 1167,
+        "start_line": 1263,
+        "end_line": 1263,
         "start_column": 13,
         "end_column": 21
       },
       "messageSha256": "f3a41a98c9e17d302a77434763ce9ae4e42f51df43895cdf2eb21c97ed1b9706",
-      "sourceSha256": "34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d",
-      "scope": "src/metrics.rs:1167:1167:13:21",
-      "fingerprint": "codeql:7077c563af06c9496c32d0e0a05fa05ad465374f573dfb010b61760901c1681b",
+      "sourceSha256": "24ad5f9548bd86b4334d8352dbfb867e80b1133f856f1e8d526cc009e0087ee6",
+      "scope": "src/metrics.rs:1263:1263:13:21",
+      "fingerprint": "codeql:7d0b266a54a855b5dec2ecc722ad0b4f16b90447e80b9922b830e778d9e15852",
       "number": 34,
       "severity": "high",
       "state": "open",
@@ -783,8 +783,8 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/34",
-      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
-      "sourceReviewBlob": "22cc0f4f20e223cf9ea3ac75c592299baec8e26d"
+      "sourceReviewBlob": "3b3684402a3bf296f7e7640d836374de3281b613",
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27"
     },
     {
       "rule": "rust/cleartext-logging",
@@ -797,9 +797,9 @@
         "end_column": 161
       },
       "messageSha256": "f3a41a98c9e17d302a77434763ce9ae4e42f51df43895cdf2eb21c97ed1b9706",
-      "sourceSha256": "0ae923163602d5c00a75e62fa5bd34ced9e000cd49a8f14b00682a128b6428b9",
+      "sourceSha256": "2e70686980fbcc714701c168e1334d9925da2006b8a73132f78dbb1ec41a5bd2",
       "scope": "src/signaling/security_tests.rs:184:184:149:161",
-      "fingerprint": "codeql:ac14787758dd5da24e4a8462ed2b02bc7341af8c18dd3e42296246901afe65c5",
+      "fingerprint": "codeql:bc6339a7532edebb7ddca8490af87a2ccbe81beda73ce3ecf0f4d190e4a0ba65",
       "number": 35,
       "severity": "high",
       "state": "open",
@@ -807,9 +807,8 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/35",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "3102604f7fc22517b9d52766fc970136f7690fbf",
-      "sourceReviewBlob": "3e8f51c3d126ed449025c556919a612cb22e2bca"
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27",
+      "sourceReviewBlob": "4cc1726d65f97f2fedbf76324d675795b2d2820b"
     },
     {
       "rule": "rust/cleartext-logging",
@@ -1366,15 +1365,15 @@
       "toolVersion": "2.27.1",
       "path": "src/auth/routes.rs",
       "region": {
-        "start_line": 938,
-        "end_line": 938,
+        "start_line": 902,
+        "end_line": 902,
         "start_column": 44,
         "end_column": 68
       },
       "messageSha256": "d6798191115c7adefc7f5ee1f720512e328f10329b99fba8c42e1a015eaa1afb",
-      "sourceSha256": "83762ef1901aeed5f71ccccc6af94abb132e6ffffc1674dd6f26f55d08018d64",
-      "scope": "src/auth/routes.rs:938:938:44:68",
-      "fingerprint": "codeql:ed140b549acf355450d5343035b512232890735e7318caa9f8344b2fa30ebe53",
+      "sourceSha256": "f5655aa2137a40e9fecd81ce0b821b4087834587383612cfeabc97607f373460",
+      "scope": "src/auth/routes.rs:902:902:44:68",
+      "fingerprint": "codeql:f7a8065405dfcd98c6fab7dee0d2e1914c9f51ff942d6171a925f1db79d5b861",
       "number": 58,
       "severity": "critical",
       "state": "open",
@@ -1382,8 +1381,8 @@
       "rationale": "This cfg(test) assertion verifies the timing-equalization dummy password hash does not match an arbitrary public input. It provisions no account and is outside runtime credential selection.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/58",
-      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
-      "sourceReviewBlob": "2d6fa2a2f43c9992b89a6f1377c668c36f659112"
+      "sourceReviewBlob": "0a55e5a11363f07633e1fbdab656d4443a34900b",
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27"
     },
     {
       "rule": "rust/hard-coded-cryptographic-value",
@@ -1640,9 +1639,9 @@
         "end_column": 87
       },
       "messageSha256": "d46f9dd9e35359ee0e1f76406f350f66c4a01df130e8f29bfaca169997ada897",
-      "sourceSha256": "0ae923163602d5c00a75e62fa5bd34ced9e000cd49a8f14b00682a128b6428b9",
+      "sourceSha256": "2e70686980fbcc714701c168e1334d9925da2006b8a73132f78dbb1ec41a5bd2",
       "scope": "src/signaling/security_tests.rs:175:175:75:87",
-      "fingerprint": "codeql:56ce3be505256cc5dd31f709d3cd1d2788f524d0c16e2e807b3f4ba1962e7f90",
+      "fingerprint": "codeql:99cc41e8eca06ec375a061dfe7dd0c1ee0ed9ad608f5d1d47bcca13f88565e29",
       "number": 69,
       "severity": "medium",
       "state": "open",
@@ -1650,9 +1649,8 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a response from the test-owned loopback HTTP server. The route returns fixed status/body bytes to test timeout and admission metrics; no external input or production logging path is used.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/69",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "3102604f7fc22517b9d52766fc970136f7690fbf",
-      "sourceReviewBlob": "3e8f51c3d126ed449025c556919a612cb22e2bca"
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27",
+      "sourceReviewBlob": "4cc1726d65f97f2fedbf76324d675795b2d2820b"
     },
     {
       "rule": "rust/cleartext-logging",
@@ -1685,15 +1683,15 @@
       "toolVersion": "2.27.1",
       "path": "load_tests/src/account_session.rs",
       "region": {
-        "start_line": 267,
-        "end_line": 267,
+        "start_line": 270,
+        "end_line": 270,
         "start_column": 19,
         "end_column": 62
       },
       "messageSha256": "fe430a4c332c479768c10c91d71d73a2823adf1c1a03b80ac8587d72df9f03dc",
-      "sourceSha256": "9f33433f10256cc892a38a4625e4879cffcbe085c1353b13a9ad8f39badc6db8",
-      "scope": "load_tests/src/account_session.rs:267:267:19:62",
-      "fingerprint": "codeql:8f26f21d4beed4945aee3f2ef00e2ccfaa60b91f384f903245ead1f98f824fee",
+      "sourceSha256": "578a0ef4a516fff895aab61201985fad82cd3415de1e77da04a128cd56ac11f9",
+      "scope": "load_tests/src/account_session.rs:270:270:19:62",
+      "fingerprint": "codeql:1097768fc51b787e430fd2878d3f923b54fec48e50632cab681ee5d7ae87198f",
       "severity": "high",
       "number": 953,
       "state": "open",
@@ -1703,8 +1701,8 @@
       "observedRunId": 39085371470,
       "reviewed": "2026-10-18",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/953",
-      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
-      "sourceReviewBlob": "8cc193730bb86f04febbdfbb5e5b4973c2c3068d"
+      "sourceReviewBlob": "bd60c3eb318a32cfe7552079393902c9e2dc8584",
+      "sourceProvenanceRevision": "f5f01a34d167d2b03361082baef0bb7b5ac96c27"
     }
   ]
 }

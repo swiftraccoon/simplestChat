@@ -1545,3 +1545,22 @@ Git blob and whole-file SHA-256.
 The rule, analyzer version, rendered-message digest, decision and February 20
 expiry retain their prior values. A fresh analyzer run must independently match
 the replacement identity. [Exact review records](codeql-review-2026-09-30.json)
+
+## Logout and attachment changes (2026-12-05)
+
+CodeQL 2.27.1 and the pinned Rust security query pack 0.1.43 analyzed
+`f5f01a34d167d2b03361082baef0bb7b5ac96c27` with fresh extraction and query
+evaluation. The original SARIF contains 33 results and has SHA-256
+`f9cded890084fc9db34dd6ccc1db45d25c671830ddc5049d097ee3cc887d8050`.
+Five high or critical findings and one medium finding needed a new source review.
+
+| Alerts | Location | Review |
+| --- | --- | --- |
+| 33, 34 | `src/metrics.rs:1259`, `:1263` | Both assertions print a test registry populated with two synthetic worker CPU samples. |
+| 35, 69 | `src/signaling/security_tests.rs:184`, `:175` | The HTTP timeout test owns the loopback listener and sends fixed requests. Its assertion diagnostics print its bounded metrics snapshot and local response. |
+| 58 | `src/auth/routes.rs:902` | The public test input must fail verification against the dummy hash used to equalize sign-in timing. |
+| 953 | `load_tests/src/account_session.rs:270` | The request URL contains the validated loopback origin and a fixed refresh path. The client disables redirects and proxies and puts the refresh credential in a separate header. |
+
+The six records bind the observed rule, analyzer version, message, source
+bytes and range. Each retains its existing owner and February 20, 2027 expiry.
+[Finding identities](codeql-review-2026-09-30.json) · [Exceptions](exceptions.json)

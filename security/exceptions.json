@@ -263,31 +263,31 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:6dd2994a31e1ed5929b219f5ff747f534f3c6a141a1993c4451c07dc40cca8d1",
-      "scope": "src/metrics.rs:1163:1163:13:21",
+      "fingerprint": "codeql:89690ce00ff73e32d604255c68f04b88427cff228f826f4e59ef13aaae81121e",
+      "scope": "src/metrics.rs:1259:1259:13:21",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
-      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test-only diagnostic prints a local metrics snapshot built from numeric worker counters and gauges. A change to the source, location or query output requires a fresh review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies src/metrics.rs:1259:1259:13:21 in source SHA-256 24ad5f9548bd86b4334d8352dbfb867e80b1133f856f1e8d526cc009e0087ee6. The worker-CPU test renders a locally constructed snapshot of numeric counters and asserts a fixed gauge value. The assertion's failure output receives no account credentials.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-33"
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:7077c563af06c9496c32d0e0a05fa05ad465374f573dfb010b61760901c1681b",
-      "scope": "src/metrics.rs:1167:1167:13:21",
+      "fingerprint": "codeql:7d0b266a54a855b5dec2ecc722ad0b4f16b90447e80b9922b830e778d9e15852",
+      "scope": "src/metrics.rs:1263:1263:13:21",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
-      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test-only diagnostic prints a local metrics snapshot built from numeric worker counters and gauges. A change to the source, location or query output requires a fresh review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies src/metrics.rs:1263:1263:13:21 in source SHA-256 24ad5f9548bd86b4334d8352dbfb867e80b1133f856f1e8d526cc009e0087ee6. The worker-CPU test prints that same locally constructed numeric snapshot when the assertion for an absent worker gauge fails.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-34"
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:ac14787758dd5da24e4a8462ed2b02bc7341af8c18dd3e42296246901afe65c5",
+      "fingerprint": "codeql:bc6339a7532edebb7ddca8490af87a2ccbe81beda73ce3ecf0f4d190e4a0ba65",
       "scope": "src/signaling/security_tests.rs:184:184:149:161",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
-      "reachability": "Exact CodeQL 2.27.1 query, primary range/message and complete-file SHA256 0ae923163602d5c00a75e62fa5bd34ced9e000cd49a8f14b00682a128b6428b9. Source re-reviewed at revision 4481e7f0e33969fcc822fe33919834d3ab962279: the flagged line and complete enclosing cfg(test) function are byte-identical to the actual analyzed source 82157a895bc710a3c382e356dac6ab3ad6e662a7. Account-update routing, the independent account-data guard, atomic notification PATCH route and revocation hook shift this unchanged fixture by 48 lines. The rendered-message identity is retained from successful original analysis in run 39097391051; only source identity and line location are rebound by this static review. No new analysis, broader test/query exclusion or remote dismissal is claimed. Changed source, location or query output requires another review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies src/signaling/security_tests.rs:184:184:149:161 in source SHA-256 2e70686980fbcc714701c168e1334d9925da2006b8a73132f78dbb1ec41a5bd2. The timeouts test renders its own metrics registry and checks fixed 408 and 429 counts for its loopback fixture route. Its failure diagnostic receives only the counters and bounded metric labels.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-35"
     },
@@ -513,11 +513,11 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:ed140b549acf355450d5343035b512232890735e7318caa9f8344b2fa30ebe53",
-      "scope": "src/auth/routes.rs:938:938:44:68",
+      "fingerprint": "codeql:f7a8065405dfcd98c6fab7dee0d2e1914c9f51ff942d6171a925f1db79d5b861",
+      "scope": "src/auth/routes.rs:902:902:44:68",
       "owner": "swiftraccoon",
       "rationale": "This cfg(test) assertion verifies the timing-equalization dummy password hash does not match an arbitrary public input. It provisions no account and is outside runtime credential selection.",
-      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 83762ef1901aeed5f71ccccc6af94abb132e6ffffc1674dd6f26f55d08018d64. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test supplies a fixed public input to verify rejection by the timing-equalization dummy hash. A change to the source, location or query output requires a fresh review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies src/auth/routes.rs:902:902:44:68 in source SHA-256 f5655aa2137a40e9fecd81ce0b821b4087834587383612cfeabc97607f373460. The test checks that a fixed public negative input fails verification against the timing-equalization dummy hash. This value does not authenticate an account.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-58"
     },
@@ -553,11 +553,11 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:56ce3be505256cc5dd31f709d3cd1d2788f524d0c16e2e807b3f4ba1962e7f90",
+      "fingerprint": "codeql:99cc41e8eca06ec375a061dfe7dd0c1ee0ed9ad608f5d1d47bcca13f88565e29",
       "scope": "src/signaling/security_tests.rs:175:175:75:87",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a response from the test-owned loopback HTTP server. The route returns fixed status/body bytes to test timeout and admission metrics; no external input or production logging path is used.",
-      "reachability": "Exact CodeQL 2.27.1 query, primary range/message and complete-file SHA256 0ae923163602d5c00a75e62fa5bd34ced9e000cd49a8f14b00682a128b6428b9. Source re-reviewed at revision 4481e7f0e33969fcc822fe33919834d3ab962279: the flagged line and complete enclosing cfg(test) function are byte-identical to the actual analyzed source 82157a895bc710a3c382e356dac6ab3ad6e662a7. Account-update routing, the independent account-data guard, atomic notification PATCH route and revocation hook shift this unchanged fixture by 48 lines. The rendered-message identity is retained from successful original analysis in run 39097391051; only source identity and line location are rebound by this static review. No new analysis, broader test/query exclusion or remote dismissal is claimed. Changed source, location or query output requires another review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies src/signaling/security_tests.rs:175:175:75:87 in source SHA-256 2e70686980fbcc714701c168e1334d9925da2006b8a73132f78dbb1ec41a5bd2. The timeout test prints a reply from its own ephemeral loopback listener only if the expected status is absent. That fixture uses fixed requests, a fixed handler and local middleware.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-69"
     },
@@ -1073,11 +1073,11 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:8f26f21d4beed4945aee3f2ef00e2ccfaa60b91f384f903245ead1f98f824fee",
-      "scope": "load_tests/src/account_session.rs:267:267:19:62",
+      "fingerprint": "codeql:1097768fc51b787e430fd2878d3f923b54fec48e50632cab681ee5d7ae87198f",
+      "scope": "load_tests/src/account_session.rs:270:270:19:62",
       "owner": "swiftraccoon",
       "rationale": "The sensitive-name heuristic treats the entire local account Option and refresh receiver as account data; the reported sink is format!(self.origin) passed as the reqwest request URL. That value contains only the validated public loopback origin and fixed /api/auth/refresh path, without credentials, bearer token or cookie. The generator requires a plain literal loopback IPv4 endpoint for account workloads; the account helper module additionally rejects URL userinfo, query, fragment and paths other than /ws, disables redirects and proxies, and bounds requests. Separate fixture credentials are intentionally sent in body/header only to this disposable local server. This decision covers the reported public-URL taint in the owned experiment, not remote HTTP authentication. Since the workspace change the helper is the module file load_tests/src/account_session.rs and the identity binds that complete file, so any guard change there invalidates the approval.",
-      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 9f33433f10256cc892a38a4625e4879cffcbe085c1353b13a9ad8f39badc6db8. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The reported URL contains the validated loopback origin and fixed refresh path. Credentials use separate request fields. The origin checks and redirect and proxy restrictions are unchanged. A change to the source, location or query output requires a fresh review.",
+      "reachability": "CodeQL 2.27.1 Rust security SARIF from f5f01a34d167d2b03361082baef0bb7b5ac96c27 identifies load_tests/src/account_session.rs:270:270:19:62 in source SHA-256 578a0ef4a516fff895aab61201985fad82cd3415de1e77da04a128cd56ac11f9. The request URL contains the fixture's validated loopback origin and the fixed refresh path. The origin check rejects userinfo, query strings, fragments, other paths and remote hosts. The client disables redirects and proxies. The cookie is supplied in a separate header.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/reviews.md"
     },
