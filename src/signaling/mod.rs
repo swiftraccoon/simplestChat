@@ -572,6 +572,12 @@ impl SignalingServer {
         self.sign_in_failures.record_success(address, account);
     }
 
+    /// Record the committed revocation and notify the account's open connections.
+    pub(crate) fn note_refresh_reuse_revocation(&self, account: UserId) {
+        self.metrics.inc_refresh_reuse_family_revocations();
+        self.room_manager.account_updates().revalidate(account);
+    }
+
     /// One of this address's hourly registration answers, taken if available.
     pub(crate) fn allow_registration(&self, address: IpAddr) -> bool {
         self.registration_limiter.allow(address)

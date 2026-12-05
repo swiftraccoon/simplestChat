@@ -499,7 +499,7 @@ pub(crate) async fn refresh(
                 // token, then tell the account's open streams and sockets, so
                 // those of the revoked session close at once.
                 transaction.commit().await.map_err(database_error)?;
-                server.room_manager().account_updates().revalidate(user_id);
+                server.note_refresh_reuse_revocation(user_id);
                 warn!("Refresh-token reuse detected; revoked session family");
                 return Err(AuthError::InvalidToken);
             }

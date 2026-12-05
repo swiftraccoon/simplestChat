@@ -117,6 +117,7 @@ struct Inner {
     media_worker_recoveries: [AtomicU64; 2],
     next_connection_id: AtomicU64,
     password_work_rejected: AtomicU64,
+    refresh_reuse_family_revocations: AtomicU64,
     joins_refused_saturated_total: AtomicU64,
     consumer_layer_requests_total: AtomicU64,
     /// Latest CPU saturation reading, published by the monitor task.
@@ -169,6 +170,7 @@ impl ServerMetrics {
                 media_worker_recoveries: std::array::from_fn(|_| AtomicU64::new(0)),
                 next_connection_id: AtomicU64::new(1),
                 password_work_rejected: AtomicU64::new(0),
+                refresh_reuse_family_revocations: AtomicU64::new(0),
                 joins_refused_saturated_total: AtomicU64::new(0),
                 consumer_layer_requests_total: AtomicU64::new(0),
                 saturation: crate::sync::RwLock::new(None),
@@ -253,6 +255,12 @@ impl ServerMetrics {
 
     pub(crate) fn inc_password_work_rejected(&self) {
         self.inner.password_work_rejected.fetch_add(1, Relaxed);
+    }
+
+    pub(crate) fn inc_refresh_reuse_family_revocations(&self) {
+        self.inner
+            .refresh_reuse_family_revocations
+            .fetch_add(1, Relaxed);
     }
 
     pub(crate) fn inc_errors(&self) {
@@ -399,6 +407,12 @@ impl ServerMetrics {
             "simplestchat_auth_password_work_rejected_total",
             "Authentication password jobs refused because the bounded lane was full",
             i.password_work_rejected.load(Relaxed),
+        );
+        render_counter(
+            &mut out,
+            "simplestchat_auth_refresh_reuse_family_revocations_total",
+            "Session families revoked after confirmed refresh-token reuse",
+            i.refresh_reuse_family_revocations.load(Relaxed),
         );
 
         // Counters

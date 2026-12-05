@@ -942,8 +942,26 @@ async fn refresh_token_reuse_pushes_revalidation_to_open_streams() {
         .unwrap();
     let token = fixture.token(second).await;
     fixture.tokens.push(token);
-    let rotated = refresh(&fixture, &predecessor.raw, 32).await;
-    assert_eq!(rotated.status(), StatusCode::OK);
+    let assert_revocations = |count: u64| {
+        let metric = "simplestchat_auth_refresh_reuse_family_revocations_total";
+        let scrape = fixture.server.metrics.render_prometheus(0, 0, 0);
+        assert_eq!(
+            scrape
+                .lines()
+                .filter(|line| line.starts_with(metric))
+                .collect::<Vec<_>>(),
+            [format!("{metric} {count}")]
+        );
+    };
+    assert_revocations(0);
+    let (first, second_request) = tokio::join!(
+        refresh(&fixture, &predecessor.raw, 32),
+        refresh(&fixture, &predecessor.raw, 37)
+    );
+    let mut statuses = [first.status(), second_request.status()];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::UNAUTHORIZED]);
+    assert_revocations(0);
     // Past the concurrency grace, presenting the consumed token again is reuse.
     sqlx::query(
         "UPDATE sessions
@@ -962,6 +980,7 @@ async fn refresh_token_reuse_pushes_revalidation_to_open_streams() {
     let mut ended = Feed::open(&fixture, 1, 33).await;
     let mut sibling = Feed::open(&fixture, 0, 34).await;
     let replay = refresh(&fixture, &predecessor.raw, 35).await;
+    assert_revocations(1);
     let unknown = refresh(
         &fixture,
         &session::generate_refresh_token().unwrap().raw,
@@ -971,6 +990,7 @@ async fn refresh_token_reuse_pushes_revalidation_to_open_streams() {
     // The revocation answers exactly as any token the server does not know.
     assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(unknown.status(), StatusCode::UNAUTHORIZED);
+    assert_revocations(1);
     assert_eq!(
         axum::body::to_bytes(replay.into_body(), 4096)
             .await

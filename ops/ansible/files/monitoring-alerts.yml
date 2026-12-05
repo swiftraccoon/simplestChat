@@ -123,6 +123,9 @@ groups:
         expr: sum(increase(simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="429"}[10m])) >= 20
         for: 2m
         labels: {severity: warning}
+      - alert: RefreshSessionFamilyRevoked
+        expr: sum(increase(simplestchat_auth_refresh_reuse_family_revocations_total{job="app"}[5m])) > 0
+        labels: {severity: warning}
       - alert: SignalingRejectionBurst
         expr: sum(increase(simplestchat_signaling_operations_total{job="app",outcome="rejected"}[10m])) >= 50
         for: 10m

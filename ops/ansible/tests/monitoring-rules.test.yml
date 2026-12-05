@@ -2,6 +2,28 @@ rule_files:
   - ../files/monitoring-alerts.yml
 evaluation_interval: 30s
 tests:
+  - name: A committed refresh family revocation opens one warning and then ages out
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_auth_refresh_reuse_family_revocations_total{job="app",instance="one"}'
+        values: '0 0 1 1 0 0 0 0 0 0 0 0'
+      - series: 'simplestchat_auth_refresh_reuse_family_revocations_total{job="other"}'
+        values: '0+1x11'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: RefreshSessionFamilyRevoked
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: RefreshSessionFamilyRevoked
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 5m
+        alertname: RefreshSessionFamilyRevoked
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 8m
+        alertname: RefreshSessionFamilyRevoked
+        exp_alerts: []
   - name: Failed scrapes become incidents after the configured debounce
     interval: 30s
     input_series:

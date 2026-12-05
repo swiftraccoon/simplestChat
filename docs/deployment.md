@@ -546,6 +546,13 @@ Record UTC times, the release revision and aggregate counts in the incident.
 If legitimate users are affected or registration pressure persists, escalate
 to the operator while keeping registration rate limits in place.
 
+**Refresh-token reuse.** `RefreshSessionFamilyRevoked` warns when the app commits
+a session-family revocation after detecting refresh-token reuse. The app exports
+one counter without account or session labels. Compare the UTC interval with the
+committed revocation events in the private app journal. A delayed retry can reuse
+an old credential, so review sign-in and session activity before attributing the
+event. A concurrent refresh that preserves the session leaves this counter unchanged.
+
 **Signaling rejections.** `SignalingRejectionBurst` warns when the application
 records an estimated 50 or more rejected WebSocket commands per rolling ten
 minutes for ten consecutive minutes. It counts server dispatch outcomes across
