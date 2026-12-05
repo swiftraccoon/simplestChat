@@ -73,9 +73,7 @@ small direct adapter over a general framework without a concrete need.
 First-party APIs support one current contract. When an HTTP endpoint or
 WebSocket command changes, replace the old contract and update every caller,
 generated type, fixture, and protocol example in the same change. Remove
-retired endpoints, field aliases, and decoding fallbacks. For a saved artifact
-with a format version, its reader accepts the current version and reports an
-unsupported version explicitly.
+retired endpoints, field aliases, and decoding fallbacks.
 
 ## Formatting, toolchains and dependencies
 
