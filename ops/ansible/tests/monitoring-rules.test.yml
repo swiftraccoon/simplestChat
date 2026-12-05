@@ -102,3 +102,36 @@ tests:
       - eval_time: 2m
         alertname: TransferAllowanceNearlyUsed
         exp_alerts: []
+  - name: Sustained registration throttling alone opens one warning and resolves as the window clears
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="429"}'
+        values: '0x30 10+10x6 70x25'
+    alert_rule_test:
+      - eval_time: 32m
+        alertname: RegistrationThrottlingBurst
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: RegistrationThrottlingBurst
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 49m
+        alertname: RegistrationThrottlingBurst
+        exp_alerts: []
+  - name: Unmatched requests, other routes, and successful registration leave this warning inactive
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_http_requests_total{job="app",route="unmatched",method="GET",status="4xx"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/login",method="POST",status="429"}'
+        values: '0+20x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/register",method="GET",status="429"}'
+        values: '0+20x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="2xx"}'
+        values: '0+20x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="429"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RegistrationThrottlingBurst
+        exp_alerts: []

@@ -13,7 +13,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// Every alert rule the recorder accepts.
-pub(super) const RULES: [&str; 37] = [
+pub(super) const RULES: [&str; 38] = [
     "AdmissionRefusals",
     "ApplicationUnavailable",
     "BackupStale",
@@ -40,6 +40,7 @@ pub(super) const RULES: [&str; 37] = [
     "QualitySampleStale",
     "RecorderSpoolLoss",
     "RecorderUnavailable",
+    "RegistrationThrottlingBurst",
     "RestoreEvidenceMissing",
     "ServerErrors",
     "TelemetrySeriesDropped",
@@ -623,14 +624,15 @@ mod tests {
         assert_eq!(record(&host, None), Err(Failure::Key));
     }
 
-    /// The rule list is the recorded one, and every recorded incident has the
-    /// recorded key or refusal.
+    /// Keep the original rule identities and incident outcomes as the live rule set grows.
     #[test]
     fn incidents_have_the_recorded_keys_and_refusals() {
         let recorded = super::super::recorded::reference();
         let rules = recorded["rules"].as_array().unwrap();
-        let rules = rules.iter().map(|rule| rule.as_str().unwrap());
-        assert_eq!(rules.collect::<Vec<_>>(), RULES);
+        let mut rules: Vec<_> = rules.iter().map(|rule| rule.as_str().unwrap()).collect();
+        rules.push("RegistrationThrottlingBurst");
+        rules.sort_unstable();
+        assert_eq!(rules, RULES);
         let cases = recorded["incident"].as_array().unwrap();
         assert_eq!(cases.len(), 15);
         for case in cases {
@@ -693,7 +695,7 @@ mod tests {
         let alert = |line: &'static str| line.trim_start().strip_prefix("- alert: ");
         let rules: &'static str = rules.leak();
         let alerts: Vec<&str> = rules.lines().filter_map(alert).collect();
-        assert_eq!(alerts.len(), 34);
+        assert_eq!(alerts.len(), 35);
         for alert in alerts {
             assert!(RULES.contains(&alert), "{alert}");
         }

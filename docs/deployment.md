@@ -527,6 +527,24 @@ are idempotent. An incomplete Prometheus response cannot resolve existing
 incidents. Resolved history is bounded to 30 days and the most recent 10,000 rows;
 active incidents are retained. There is no external alert delivery configured.
 
+**Registration throttling.** `RegistrationThrottlingBurst` warns when the
+application returns an estimated 20 or more HTTP 429 responses to registration
+POSTs in ten minutes and the condition holds for two minutes. The rule combines
+instances and records one incident. Deploy the signed Ops executable that
+recognizes the rule before applying `ops/ansible/monitoring.yml`. Confirm the
+rule is healthy in the private Prometheus rules view and the collector timer
+is publishing fresh snapshots before relying on the incident history.
+
+When it fires, check scrape and collector freshness, then compare registration
+429s with successful registrations, login responses and worker or database
+pressure in the same window. Check unrelated scanning separately with
+`sum(increase(simplestchat_http_requests_total{job="app",route="unmatched",method="GET",status="4xx"}[30m]))`.
+Compare with an earlier healthy window and any authorized test schedule.
+The counters measure backend responses. They cannot identify callers.
+Record UTC times, the release revision and aggregate counts in the incident.
+If legitimate users are affected or registration pressure persists, escalate
+to the operator while keeping registration rate limits in place.
+
 During database failure the recorder keeps up to 1,440 snapshots, each at most
 64 KiB, in a root-only disk spool. It keeps the earliest and latest evidence when
 that cap is exceeded and exposes a durable discarded-snapshot counter. Replay is
