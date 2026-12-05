@@ -1,6 +1,32 @@
 //! Shared assertions for recorded command and image policy outcomes.
 
 use crate::document::Document;
+use std::{env, ffi::OsStr, process::Command, thread};
+
+/// Reproduce the file creation mask used to record permission-sensitive trees.
+/// The mask belongs to the process, so only change it when running this test alone.
+pub(crate) fn with_recorded_umask(replay: impl FnOnce()) {
+    let thread = thread::current();
+    let test = thread.name().expect("the current test name");
+    assert!(test.contains("::"), "expected a fully qualified test name");
+    let args = ["--exact", test, "--test-threads=1"];
+    if env::args_os().skip(1).eq(args.map(OsStr::new)) {
+        rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
+        replay();
+        return;
+    }
+    let output = Command::new(env::current_exe().expect("the test executable"))
+        .args(args)
+        .output()
+        .expect("run the recorded test in its own process");
+    assert!(
+        output.status.success(),
+        "{test} failed with {}\n{}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
 
 pub(crate) fn text<'a>(case: &'a Document, name: &str) -> &'a str {
     let held = case.get(name).and_then(Document::text);

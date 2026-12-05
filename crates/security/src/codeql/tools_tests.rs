@@ -283,6 +283,10 @@ fn every_recorded_verification_is_judged_alike() {
 
 #[test]
 fn every_recorded_installation_is_made_alike() {
+    crate::recording_tests::with_recorded_umask(replay_installations);
+}
+
+fn replay_installations() {
     let recorded = recording(RECORDED);
     let bundle = text(&recorded, "bundle");
     let mut tally = Tally::default();

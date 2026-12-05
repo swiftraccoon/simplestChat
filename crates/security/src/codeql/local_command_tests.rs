@@ -687,6 +687,10 @@ fn rerun(recorded: &Document, case: &Document, edit: &dyn Fn(&Path), out: &mut d
 
 #[test]
 fn every_recorded_main_leaves_the_same_evidence() {
+    crate::recording_tests::with_recorded_umask(replay_main);
+}
+
+fn replay_main() {
     let recorded = command_recording();
     let cases = items(&recorded, "mains");
     let mut statuses = [0; 2];

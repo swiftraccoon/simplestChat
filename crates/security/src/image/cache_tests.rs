@@ -539,11 +539,13 @@ fn every_recorded_copy_is_made_alike() {
 
 #[test]
 fn every_recorded_restore_is_made_alike() {
-    let tables = [
-        (&UNREAD_RESTORES[..], There::Raised),
-        (&SAME_KIND[..], There::Held),
-    ];
-    assert_eq!(tallied(restores(), &tables), [6, 16, 8, 1, 0]);
+    crate::recording_tests::with_recorded_umask(|| {
+        let tables = [
+            (&UNREAD_RESTORES[..], There::Raised),
+            (&SAME_KIND[..], There::Held),
+        ];
+        assert_eq!(tallied(restores(), &tables), [6, 16, 8, 1, 0]);
+    });
 }
 
 #[test]
