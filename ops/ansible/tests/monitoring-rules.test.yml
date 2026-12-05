@@ -2,6 +2,45 @@ rule_files:
   - ../files/monitoring-alerts.yml
 evaluation_interval: 30s
 tests:
+  - name: API client errors across routes and instances open one warning and resolve
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_http_requests_total{job="app",instance="a",route="/api/rooms/{id}",method="GET",status="4xx"}'
+        values: '0x30 20+20x3 80x20'
+      - series: 'simplestchat_http_requests_total{job="app",instance="b",route="/api/auth/profile",method="PATCH",status="4xx"}'
+        values: '0x30 20+20x3 80x20'
+    alert_rule_test:
+      - eval_time: 34m
+        alertname: ApiClientErrorBurst
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: ApiClientErrorBurst
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 46m
+        alertname: ApiClientErrorBurst
+        exp_alerts: []
+  - name: Other HTTP status classes and routes cannot push API client errors over threshold
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/rooms",method="GET",status="4xx"}'
+        values: '0+9x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="unmatched",method="GET",status="4xx"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/ws",method="GET",status="4xx"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="429"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/rooms",method="GET",status="408"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="app",route="/api/rooms",method="GET",status="2xx"}'
+        values: '0+100x30'
+      - series: 'simplestchat_http_requests_total{job="other",route="/api/rooms",method="GET",status="4xx"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ApiClientErrorBurst
+        exp_alerts: []
   - name: A committed refresh family revocation opens one warning and then ages out
     interval: 1m
     input_series:

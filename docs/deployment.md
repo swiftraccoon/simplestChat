@@ -531,6 +531,15 @@ Deploy the signed Ops executable that recognizes new rules before applying
 `ops/ansible/monitoring.yml`. Confirm the rules are healthy in the private
 Prometheus rules view and the collector timer is publishing fresh snapshots.
 
+**API client errors.** `ApiClientErrorBurst` warns when matched API routes
+return an estimated 100 or more responses in the `4xx` class over ten minutes
+and the condition holds for two minutes. HTTP 408 and 429 have their own labels
+and are excluded. To find the affected route templates and methods, use
+`sum by (route, method) (increase(simplestchat_http_requests_total{job="app",route=~"/api/.*",status="4xx"}[10m]))`.
+Compare with a healthy window, recent releases and authorized tests. This class
+includes invalid requests, missing resources and expected access denials.
+Record UTC times and aggregate counts when escalating persistent user impact.
+
 **Registration throttling.** `RegistrationThrottlingBurst` warns when the
 application returns an estimated 20 or more HTTP 429 responses to registration
 POSTs in ten minutes and the condition holds for two minutes. The rule combines

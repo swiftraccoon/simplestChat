@@ -13,8 +13,9 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// Every alert rule the recorder accepts.
-pub(super) const RULES: [&str; 40] = [
+pub(super) const RULES: [&str; 41] = [
     "AdmissionRefusals",
+    "ApiClientErrorBurst",
     "ApplicationUnavailable",
     "BackupStale",
     "CollectorFailed",
@@ -633,6 +634,7 @@ mod tests {
         let rules = recorded["rules"].as_array().unwrap();
         let mut rules: Vec<_> = rules.iter().map(|rule| rule.as_str().unwrap()).collect();
         rules.extend([
+            "ApiClientErrorBurst",
             "RefreshSessionFamilyRevoked",
             "RegistrationThrottlingBurst",
             "SignalingRejectionBurst",
@@ -701,7 +703,7 @@ mod tests {
         let alert = |line: &'static str| line.trim_start().strip_prefix("- alert: ");
         let rules: &'static str = rules.leak();
         let alerts: Vec<&str> = rules.lines().filter_map(alert).collect();
-        assert_eq!(alerts.len(), 37);
+        assert_eq!(alerts.len(), 38);
         for alert in alerts {
             assert!(RULES.contains(&alert), "{alert}");
         }

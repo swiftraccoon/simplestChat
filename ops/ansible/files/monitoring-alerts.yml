@@ -119,6 +119,10 @@ groups:
       - alert: RecorderSpoolLoss
         expr: increase(simplestchat_ops_recorder_spool_dropped_total[1h]) > 0
         labels: {severity: critical}
+      - alert: ApiClientErrorBurst
+        expr: sum(increase(simplestchat_http_requests_total{job="app",route=~"/api/.*",status="4xx"}[10m])) >= 100
+        for: 2m
+        labels: {severity: warning}
       - alert: RegistrationThrottlingBurst
         expr: sum(increase(simplestchat_http_requests_total{job="app",route="/api/auth/register",method="POST",status="429"}[10m])) >= 20
         for: 2m
