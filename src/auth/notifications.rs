@@ -31,9 +31,9 @@ pub(crate) struct QuietHours {
     time_zone: String,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct NotificationPolicy {
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NotificationPolicy {
     private_messages: bool,
     mentions: bool,
     quiet_hours: Option<QuietHours>,
@@ -232,22 +232,6 @@ impl TimeZoneNames {
     }
 }
 
-async fn save_policy(
-    pool: &PgPool,
-    zones: &TimeZoneNames,
-    principal: &Principal,
-    policy: &NotificationPolicy,
-) -> Result<Uuid, AuthError> {
-    principal.ensure_unexpired()?;
-    let mut tx = pool.begin().await.map_err(routes::database_error)?;
-    let (user, _) = lock_current_session(&mut tx, principal).await?;
-    current_policy_session(&mut tx, principal, user).await?;
-    write_policy(&mut tx, zones, user, policy).await?;
-    current_policy_session(&mut tx, principal, user).await?;
-    tx.commit().await.map_err(routes::database_error)?;
-    Ok(user)
-}
-
 async fn current_policy_session(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -281,8 +265,8 @@ async fn patch_policy(
     }
     principal.ensure_unexpired()?;
     let mut tx = pool.begin().await.map_err(routes::database_error)?;
-    // The account lock serializes creation of an absent policy as well as all
-    // PUT/PATCH writers; the retained row is read only after these locks wait.
+    // Lock the account before reading the policy so concurrent patches also
+    // serialize when the first write creates the policy row.
     let (user, _) = lock_current_session(&mut tx, principal).await?;
     current_policy_session(&mut tx, principal, user).await?;
     let stored: Option<StoredPolicy> = sqlx::query_as(
@@ -444,27 +428,6 @@ pub(crate) async fn get_preferences(
     Ok((routes::no_store_headers(), Json(result)))
 }
 
-pub(crate) async fn put_preferences(
-    State(server): State<SignalingServer>,
-    headers: HeaderMap,
-    Json(policy): Json<NotificationPolicy>,
-) -> Result<(HeaderMap, Json<NotificationPreferences>), AuthError> {
-    let permit = routes::acquire_account_request(&server)?;
-    let principal = authenticated_principal(&server, &headers).await?;
-    let result = super::updates::owned(permit, async move {
-        let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
-        let user = save_policy(pool, server.time_zone_names(), &principal, &policy).await?;
-        server.room_manager().account_updates().changed(
-            user,
-            super::updates::Scope::Notifications,
-            None,
-        );
-        preferences(pool, user).await
-    })
-    .await?;
-    Ok((routes::no_store_headers(), Json(result)))
-}
-
 pub(crate) async fn patch_preferences(
     State(server): State<SignalingServer>,
     headers: HeaderMap,
@@ -620,16 +583,15 @@ mod tests {
         super::super::access_tokens::fixtures::principal(pool, sid).await
     }
 
-    /// Private messages off, mentions on, quiet from 22:00 to 07:00 in New York.
-    fn quiet_policy() -> NotificationPolicy {
-        NotificationPolicy {
-            private_messages: false,
-            mentions: true,
-            quiet_hours: Some(QuietHours {
+    fn quiet_patch(zone: &str) -> NotificationPatch {
+        NotificationPatch {
+            private_messages: Some(false),
+            mentions: Some(true),
+            quiet_hours: Some(Some(QuietHours {
                 start_minute: 1320,
                 end_minute: 420,
-                time_zone: "America/New_York".into(),
-            }),
+                time_zone: zone.into(),
+            })),
         }
     }
 
@@ -757,11 +719,11 @@ mod tests {
         let pool = database_pool(1).await;
         let user = account(&pool).await;
         let principal = signed_in(&pool, user).await;
-        save_policy(
+        patch_policy(
             &pool,
             &TimeZoneNames::default(),
             &principal,
-            &quiet_policy(),
+            quiet_patch("America/New_York"),
         )
         .await
         .unwrap();
@@ -787,8 +749,7 @@ mod tests {
         let user = users[0];
         let peer = users[1];
         let principal = signed_in(&pool, user).await;
-        let mut policy = quiet_policy();
-        save_policy(&pool, &zones, &principal, &policy)
+        patch_policy(&pool, &zones, &principal, quiet_patch("America/New_York"))
             .await
             .unwrap();
         assert!(
@@ -805,9 +766,8 @@ mod tests {
                 .policy
                 .private_messages
         );
-        policy.quiet_hours.as_mut().unwrap().time_zone = "Unknown/Nowhere".into();
         assert!(
-            save_policy(&pool, &zones, &principal, &policy)
+            patch_policy(&pool, &zones, &principal, quiet_patch("Unknown/Nowhere"))
                 .await
                 .is_err()
         );
@@ -861,9 +821,12 @@ mod tests {
             save_conversation(&pool, &principal, peer, &mute).await,
             Err(AuthError::InvalidToken)
         ));
-        policy.quiet_hours = None;
+        let clear_quiet = NotificationPatch {
+            quiet_hours: Some(None),
+            ..NotificationPatch::default()
+        };
         assert!(matches!(
-            save_policy(&pool, &zones, &principal, &policy).await,
+            patch_policy(&pool, &zones, &principal, clear_quiet).await,
             Err(AuthError::InvalidToken)
         ));
         sqlx::query("DELETE FROM users WHERE id=ANY($1)")

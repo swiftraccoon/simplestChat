@@ -110,12 +110,20 @@ async fn authorization_database_notification_patch_merges_current_fields_and_pre
     let second_token = fixture.token(second_session).await;
     let path = "/api/auth/notification-preferences";
     let quiet = json!({"startMinute":1320,"endMinute":420,"timeZone":"America/New_York"});
+    let retired = operation("PUT", path.into(), Some(json!({"mentions": false})));
+    assert_eq!(
+        fixture
+            .request(&retired, Some(&second_token), 30)
+            .await
+            .status(),
+        StatusCode::METHOD_NOT_ALLOWED
+    );
     // A remote device disables PM alerts while this device still has an older
     // full snapshot. Its later mention intent must not restore remote fields.
     data(
         &fixture,
         0,
-        "PUT",
+        "PATCH",
         path.into(),
         json!({"privateMessages":false,"mentions":true,"quietHours":quiet}),
     )
@@ -153,7 +161,7 @@ async fn authorization_database_notification_patch_merges_current_fields_and_pre
     data(
         &fixture,
         0,
-        "PUT",
+        "PATCH",
         path.into(),
         json!({"privateMessages":true,"mentions":true,"quietHours":quiet}),
     )
@@ -314,7 +322,7 @@ async fn authorization_database_account_updates_publish_committed_scoped_mutatio
     data(
         &fixture,
         0,
-        "PUT",
+        "PATCH",
         "/api/auth/notification-preferences".into(),
         json!({"privateMessages":false,"mentions":true,"quietHours":null}),
     )

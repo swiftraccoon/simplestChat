@@ -111,7 +111,7 @@ export function videoTileKey(participantId: string, source?: string): string {
 
 export interface ReceiveCandidate {
   id: string;
-  source?: string | undefined;
+  source: string;
   visible?: boolean | undefined;
   pinned: boolean;
   hidden: boolean;

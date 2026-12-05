@@ -67,7 +67,7 @@ const participant = {
   name: 'Person',
   role: 'user',
   authenticated: true,
-  producers: [{ id: 'producer', kind: 'audio', source: null }],
+  producers: [{ id: 'producer', kind: 'audio', source: 'microphone' }],
   chatStyle: { color: 'rose', style: 'accent' },
 };
 const chat = {
@@ -273,7 +273,7 @@ const fixtures = [
     participantId: 'participant',
     producerId: 'producer',
     kind: 'video',
-    source: null,
+    source: 'camera',
   },
   ...['producerClosed', 'producerPaused', 'producerResumed'].map((type) => ({
     type,
@@ -615,7 +615,6 @@ test('normalizes Rust null optionals without losing meaningful false, zero, or e
   assert.equal(Object.hasOwn(room.roomSettings, 'maxParticipants'), false);
   assert.equal(Object.hasOwn(room.roomSettings, 'maxBroadcasters'), false);
   assert.equal(Object.hasOwn(room.roomSettings, 'topic'), false);
-  assert.equal(Object.hasOwn(room.participants[0].producers[0], 'source'), false);
   assert.equal(Object.hasOwn(room.roomSettings, 'ownerId'), false, 'unknown fields are stripped');
   assert.deepEqual(decode({ type: 'connectionStats', availableBitrate: 0 }), {
     type: 'connectionStats',
@@ -631,6 +630,31 @@ test('normalizes Rust null optionals without losing meaningful false, zero, or e
     success: false,
     participantId: '',
   });
+});
+
+test('requires an explicit source matching the kind for announced and listed producers', () => {
+  const event = fixtures.find((value) => value.type === 'newProducer');
+  const joined = fixtures.find((value) => value.type === 'roomJoined');
+  const decodeRoster = (metadata) =>
+    decode({
+      ...joined,
+      participants: [{ ...participant, producers: [{ id: 'producer', ...metadata }] }],
+    }).participants[0].producers[0];
+  for (const [kind, sources] of [
+    ['audio', ['microphone', 'screen-audio']],
+    ['video', ['camera', 'screen']],
+  ]) {
+    for (const source of sources) {
+      assert.equal(decode({ ...event, kind, source }).source, source);
+      assert.equal(decodeRoster({ kind, source }).source, source);
+    }
+    const wrongKind = kind === 'audio' ? 'camera' : 'microphone';
+    for (const source of [undefined, null, 'other', wrongKind]) {
+      assert.throws(() => decode({ ...event, kind, source }), invalid);
+      assert.throws(() => decodeRoster({ kind, source }), invalid);
+    }
+    assert.throws(() => decodeRoster({ kind }), invalid);
+  }
 });
 
 test('requires the wire ICE address and derives the local client alias from it', () => {
@@ -724,7 +748,6 @@ test('rejects missing or mistyped required top-level fields for every variant', 
   const optionals = {
     roomJoined: ['roomSettings'],
     transportCreated: ['iceServers'],
-    newProducer: ['source'],
     reconnectResult: ['reconnectToken'],
     chatReceived: ['replyTo', 'removedAt'],
     socialError: ['requestId', 'clientMessageId'],

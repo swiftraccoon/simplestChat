@@ -6,6 +6,7 @@ import { deferred, flush } from './ui-fixture.mjs';
 const policy = await loadTypeScript('src/receive-policy.ts');
 const candidates = Array.from({ length: 20 }, (_, index) => ({
   id: String(index),
+  source: 'camera',
   visible: true,
   hidden: false,
   pinned: false,
@@ -247,7 +248,7 @@ async function fixture(t, count = 12, includeScreen = true, options = {}) {
                   kind: 'video',
                   source: includeScreen && index === count - 1 ? 'screen' : 'camera',
                 },
-                { id: `a${index}`, kind: 'audio' },
+                { id: `a${index}`, kind: 'audio', source: 'microphone' },
               ],
             })),
           }),

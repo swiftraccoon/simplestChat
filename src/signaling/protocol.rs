@@ -191,8 +191,8 @@ pub enum ClientMessage {
         transport_id: TransportId,
         kind: MediaKind,
         rtp_parameters: RtpParameters,
-        #[serde(default)]
-        source: Option<String>, // "camera", "microphone", "screen", "screen-audio"
+        /// Capture source: "camera", "microphone", "screen" or "screen-audio".
+        source: String,
     },
     /// Consume media from another participant
     Consume {
@@ -483,7 +483,6 @@ pub enum ServerMessage {
         /// The name the room knows this participant by; a guest's may carry a number.
         your_name: String,
         /// This participant's look: an account's saved one, or the guest's.
-        #[serde(default)]
         your_chat_style: ChatStyle,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         room_settings: Option<RoomSettingsView>,
@@ -554,7 +553,6 @@ pub enum ServerMessage {
         participant_name: String,
         role: Role,
         authenticated: bool,
-        #[serde(default)]
         chat_style: ChatStyle,
     },
     /// Participant left the room
@@ -566,8 +564,7 @@ pub enum ServerMessage {
         participant_id: ParticipantId,
         producer_id: ProducerId,
         kind: MediaKind,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        source: Option<String>,
+        source: String,
     },
     /// Producer closed by another participant
     ProducerClosed {
@@ -634,11 +631,9 @@ pub enum ServerMessage {
         sent_at: DateTime<Utc>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         removed_at: Option<DateTime<Utc>>,
-        #[serde(default)]
         revision: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edited_at: Option<DateTime<Utc>>,
-        #[serde(default)]
         chat_style: ChatStyle,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply_to: Option<ChatReplyRef>,
@@ -811,9 +806,7 @@ pub struct ParticipantInfo {
     pub name: String,
     pub producers: Vec<ProducerMetadata>,
     pub role: Role,
-    #[serde(default)]
     pub authenticated: bool,
-    #[serde(default)]
     pub chat_style: ChatStyle,
 }
 
@@ -937,7 +930,6 @@ pub struct ChatEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited_at: Option<DateTime<Utc>>,
     /// The sender's look when they sent it, so history keeps it after they leave.
-    #[serde(default)]
     pub chat_style: ChatStyle,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<ChatReplyRef>,
@@ -1019,8 +1011,7 @@ pub struct RetryChatMessage {
 pub struct ProducerMetadata {
     pub id: ProducerId,
     pub kind: MediaKind,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
+    pub source: String,
 }
 
 /// The reply to one social request, serialized beside the request id as
@@ -1290,7 +1281,8 @@ mod tests {
         );
         let mut entry: ChatEntry = serde_json::from_value(json!({
             "messageId": mid("m2").to_string(), "clientMessageId": "c2", "participantId": pid("p").to_string(),
-            "participantName": "P", "content": "hi", "revision":0, "sentAt": "2026-09-28T00:00:00Z"
+            "participantName": "P", "content": "hi", "revision":0, "sentAt": "2026-09-28T00:00:00Z",
+            "chatStyle": {"color": null, "style": "accent"}
         }))
         .unwrap();
         let bare = serde_json::to_value(&entry).unwrap();
@@ -1314,6 +1306,7 @@ mod tests {
         let entry: ChatEntry = serde_json::from_value(json!({
             "messageId": mid("message"), "clientMessageId": "client", "participantId": pid("p"),
             "participantName": "P", "content": canary, "revision":0, "sentAt": "2026-09-28T00:00:00Z",
+            "chatStyle": {"color": null, "style": "accent"},
             "replyTo": { "messageId": mid("quote"), "participantId": pid("q"),
                          "participantName": "Q", "excerpt": canary }
         }))
@@ -1338,6 +1331,48 @@ mod tests {
             canary
         );
         assert_eq!(serde_json::to_value(retry).unwrap()["content"], canary);
+    }
+
+    #[test]
+    fn current_room_and_chat_replies_require_the_fields_published_by_the_server() {
+        fn required<T: serde::de::DeserializeOwned>(wire: &Value, fields: &[&str]) {
+            serde_json::from_value::<T>(wire.clone()).expect("the current wire message");
+            for field in fields {
+                let mut missing = wire.clone();
+                missing.as_object_mut().unwrap().remove(*field).unwrap();
+                assert!(serde_json::from_value::<T>(missing).is_err(), "{field}");
+            }
+        }
+
+        let style = json!({"color": null, "style": "accent"});
+        let participant = json!({
+            "id": pid("guest"), "name": "Guest", "role": "guest", "producers": [],
+            "authenticated": false, "chatStyle": style
+        });
+        required::<super::ParticipantInfo>(&participant, &["authenticated", "chatStyle"]);
+        required::<ServerMessage>(
+            &json!({
+                "type": "roomJoined", "participantId": pid("local"), "participants": [participant],
+                "reconnectToken": "test", "yourRole": "guest", "yourName": "Local",
+                "yourChatStyle": style
+            }),
+            &["yourChatStyle"],
+        );
+        required::<ServerMessage>(
+            &json!({
+                "type": "participantJoined", "participantId": pid("guest"), "participantName": "G",
+                "role": "guest", "authenticated": false, "chatStyle": style
+            }),
+            &["chatStyle"],
+        );
+        let mut entry = json!({
+            "messageId": mid("message"), "clientMessageId": "client", "participantId": pid("guest"),
+            "participantName": "G", "content": "hello", "revision": 0, "chatStyle": style,
+            "sentAt": "2026-09-28T00:00:00Z"
+        });
+        required::<ChatEntry>(&entry, &["chatStyle", "revision"]);
+        entry["type"] = json!("chatReceived");
+        required::<ServerMessage>(&entry, &["chatStyle", "revision"]);
     }
 
     #[test]

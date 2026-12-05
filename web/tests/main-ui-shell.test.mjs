@@ -402,7 +402,7 @@ for (const [label, setup, toggleName, menuName] of [
 
 test('one pinned tile fills the stage, and a tile that is gone cannot stay pinned', async () => {
   const f = await roomScreenFixture({ room: {} });
-  f.controls.renderDeferredVideo('alice', 'Alice', undefined, 'offscreen');
+  f.controls.renderDeferredVideo('alice', 'Alice', 'camera', 'offscreen');
   f.controls.renderDeferredVideo('bob', 'Bob', 'screen', 'offscreen');
   const alice = f.controls.tiles.get('alice');
   const screen = f.controls.tiles.get('bob:screen');
@@ -428,7 +428,7 @@ test('following changes tile order while preserving shared screens, a manual pin
     f.controls.renderDeferredVideo(
       id.split(':')[0],
       id,
-      id.endsWith(':screen') ? 'screen' : undefined,
+      id.endsWith(':screen') ? 'screen' : 'camera',
       'offscreen',
     );
     Object.assign(f.controls.tiles.get(id).style, { width: '160px', height: '90px' });

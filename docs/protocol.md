@@ -1198,9 +1198,9 @@ For `updateRoomSettings`, omission leaves a setting unchanged. `password`,
 value; a supplied value sets it. For example:
 
 ```json
-{"type":"updateRoomSettings","allowChat":false}
-{"type":"updateRoomSettings","maxParticipants":null,"password":null}
-{"type":"updateRoomSettings","maxParticipants":12,"maxBroadcasters":4}
+{"type":"updateRoomSettings","requestId":"disable-chat","allowChat":false}
+{"type":"updateRoomSettings","requestId":"clear-limits","maxParticipants":null,"password":null}
+{"type":"updateRoomSettings","requestId":"set-limits","maxParticipants":12,"maxBroadcasters":4}
 ```
 
 These are three separate messages: change only chat availability; clear the
@@ -1240,7 +1240,9 @@ generic invalid-message refusal) rather than in a later lookup:
 - Media identifiers (`transportId`, `producerId`, `consumerId`) are the UUIDs the
   media layer minted for that transport, producer or consumer. A `produce` names
   the member's current send transport; one naming any other transport is refused
-  as not found.
+  as not found. The command must identify its capture source. Audio uses
+  `microphone` or `screen-audio`, and video uses `camera` or `screen`. The server
+  includes the same source in `newProducer` and in each participant’s producer list.
 
 Clients never invent participant, message or media identifiers; they echo the
 values the server issued.
@@ -1363,8 +1365,8 @@ explicit global field intents: optional `privateMessages`, `mentions`, and
 an empty patch are rejected. The transaction locks the account, issuing session
 and current policy before merging, then rechecks session/bearer expiry before
 commit. A stale mention edit cannot restore PM alerts disabled by another device.
-PUT retains its complete three-field replacement contract. Both return the full
-saved snapshot and publish a notification-policy invalidation only after commit.
+A successful patch returns the saved snapshot and publishes a notification-policy
+invalidation after commit.
 PUT `/api/auth/notification-preferences/conversations/{peer}`
 accepts `{muted,snoozedUntil}`; the timestamp is null or a future RFC3339 instant
 within 30 days. False/null deletes the override. Both writes return the complete

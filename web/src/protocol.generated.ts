@@ -170,7 +170,8 @@ export type ClientMessage =
       transportId: string;
       kind: MediaKind;
       rtpParameters: RtpParameters;
-      source?: string;
+      /** Capture source: "camera", "microphone", "screen" or "screen-audio". */
+      source: string;
     }
   | {
       type: 'consume';
@@ -531,7 +532,7 @@ export type ServerMessage =
       participantId: string;
       producerId: string;
       kind: MediaKind;
-      source?: string;
+      source: string;
     }
   | {
       type: 'producerClosed';
@@ -1170,7 +1171,7 @@ export interface SnapshotLobbyEntry {
 export interface ProducerMetadata {
   id: string;
   kind: MediaKind;
-  source?: string;
+  source: string;
 }
 
 /** What a moderator did, as the history stores and serializes it. */

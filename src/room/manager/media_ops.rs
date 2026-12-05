@@ -203,11 +203,8 @@ impl RoomManager {
         transport_id: TransportId,
         kind: MediaKind,
         rtp_parameters: RtpParameters,
-        source: Option<String>,
+        source: &str,
     ) -> Result<ProducerId, RoomError> {
-        let source = source
-            .as_deref()
-            .ok_or_else(|| Refusal::Invalid("Media source is required".into()))?;
         if !Self::valid_media_source(kind, source) {
             return Err(Refusal::Invalid("Media kind does not match source".into()).into());
         }
@@ -295,7 +292,7 @@ impl RoomManager {
                 producer_id,
                 ProducerRecord {
                     kind,
-                    source: Some(source.to_string()),
+                    source: source.to_owned(),
                     paused: false,
                 },
             );
@@ -308,7 +305,7 @@ impl RoomManager {
                     participant_id: *participant_id,
                     producer_id,
                     kind,
-                    source: Some(source.to_string()),
+                    source: source.to_owned(),
                 },
             );
 
@@ -385,7 +382,7 @@ impl RoomManager {
                 .ok_or_else(|| Refusal::NotFound("Producer is not in this room".into()))?;
             crate::media::transport_manager::ConsumerMediaSource::from_room_source(
                 metadata.kind,
-                metadata.source.as_deref(),
+                &metadata.source,
             )
         };
         let _ipc_reservation = self
@@ -1105,14 +1102,12 @@ impl RoomManager {
             .values()
             .filter(|participant| {
                 participant.producers.values().any(|record| {
-                    record.source.as_deref().is_some_and(|source| {
-                        Self::producer_allowed_without_capacity(
-                            room,
-                            participant,
-                            record.kind,
-                            source,
-                        )
-                    })
+                    Self::producer_allowed_without_capacity(
+                        room,
+                        participant,
+                        record.kind,
+                        &record.source,
+                    )
                 })
             })
             .map(|participant| (participant.id, participant.role))
@@ -1136,14 +1131,12 @@ impl RoomManager {
             .flat_map(|participant| {
                 participant.producers.iter().filter_map(
                     |(producer_id, ProducerRecord { kind, source, .. })| {
-                        let allowed = source.as_deref().is_some_and(|source| {
-                            Self::producer_allowed_without_capacity(
-                                room,
-                                participant,
-                                *kind,
-                                source,
-                            )
-                        });
+                        let allowed = Self::producer_allowed_without_capacity(
+                            room,
+                            participant,
+                            *kind,
+                            source,
+                        );
                         (!allowed || over_capacity.contains(&participant.id)).then_some(
                             RevokedProducer {
                                 participant_id: participant.id,

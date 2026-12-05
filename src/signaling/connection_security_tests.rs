@@ -284,12 +284,28 @@ fn unrelated_joins_do_not_use_the_password_challenge_allowance() {
 }
 
 #[test]
+fn produce_requires_an_explicit_media_source() {
+    let message = ClientMessage::Produce {
+        transport_id: trid("transport"),
+        kind: mediasoup::prelude::MediaKind::Audio,
+        rtp_parameters: mediasoup::prelude::RtpParameters::default(),
+        source: "microphone".to_owned(),
+    };
+    let mut wire = serde_json::to_value(message).unwrap();
+    assert!(serde_json::from_value::<ClientMessage>(wire.clone()).is_ok());
+    wire.as_object_mut().unwrap().remove("source");
+    assert!(serde_json::from_value::<ClientMessage>(wire.clone()).is_err());
+    wire["source"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<ClientMessage>(wire).is_err());
+}
+
+#[test]
 fn media_mutation_budgets_cover_all_client_driven_mediasoup_ipc() {
     assert!(is_media_mutation(&ClientMessage::Produce {
         transport_id: trid("transport"),
         kind: mediasoup::prelude::MediaKind::Audio,
         rtp_parameters: mediasoup::prelude::RtpParameters::default(),
-        source: Some("microphone".to_string()),
+        source: "microphone".to_owned(),
     }));
     assert!(is_media_mutation(&ClientMessage::CloseProducer {
         producer_id: prid("producer"),
@@ -473,7 +489,7 @@ async fn reconnect_rate_state_is_isolated_between_session_incarnations() {
         transport_id: trid("transport"),
         kind: mediasoup::prelude::MediaKind::Audio,
         rtp_parameters: mediasoup::prelude::RtpParameters::default(),
-        source: Some("microphone".to_string()),
+        source: "microphone".to_owned(),
     };
 
     let mut stale = grace_entry(&stale_token);

@@ -129,10 +129,6 @@ pub(super) async fn handle(
             source,
         } => {
             let room_id = joined(current_room_id)?;
-            let source = source.clone().unwrap_or_else(|| match kind {
-                mediasoup::prelude::MediaKind::Audio => "microphone".to_string(),
-                mediasoup::prelude::MediaKind::Video => "camera".to_string(),
-            });
 
             // Newer Chromium omits the RTCP CNAME from its SDP, so browsers send an
             // empty cname. Consumers' mediasoup-client uses the cname as the msid
@@ -156,7 +152,7 @@ pub(super) async fn handle(
                     *transport_id,
                     *kind,
                     rtp_parameters,
-                    Some(source),
+                    source,
                 )
                 .await?;
 

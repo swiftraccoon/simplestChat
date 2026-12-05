@@ -108,7 +108,7 @@ test('every initial renderer applies both colors, and a chosen color, from the s
     }
     f.controls.updateLocalTile();
     assertColors(f.document.getElementById('local-tile').querySelector('.avatar-initial'));
-    f.controls.renderDeferredVideo('remote', name, undefined, 'offscreen');
+    f.controls.renderDeferredVideo('remote', name, 'camera', 'offscreen');
     assertColors(f.controls.tiles.get('remote').querySelector('.avatar-initial'));
     f.controller.dispose();
   }

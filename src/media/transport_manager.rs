@@ -40,8 +40,8 @@ pub(crate) enum ConsumerMediaSource {
 }
 
 impl ConsumerMediaSource {
-    pub(crate) fn from_room_source(kind: MediaKind, source: Option<&str>) -> Self {
-        if kind == MediaKind::Video && source == Some("screen") {
+    pub(crate) fn from_room_source(kind: MediaKind, source: &str) -> Self {
+        if kind == MediaKind::Video && source == "screen" {
             Self::ScreenVideo
         } else {
             Self::Other

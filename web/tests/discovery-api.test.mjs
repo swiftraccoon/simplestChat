@@ -72,13 +72,7 @@ test('global and conversation rules return the complete validated current policy
     mentions: true,
     quietHours: { startMinute: 1320, endMinute: 420, timeZone: 'America/New_York' },
   };
-  assert.deepEqual(
-    await f.ui.api.saveNotificationPreferences('token', global, controller.signal),
-    policy,
-  );
-  assert.equal(f.state.requests.at(-1)[0], '/api/auth/notification-preferences');
-  assert.deepEqual(JSON.parse(f.state.requests.at(-1)[1].body), global);
-  for (const patch of [{ mentions: false }, { quietHours: null }]) {
+  for (const patch of [global, { mentions: false }, { quietHours: null }]) {
     assert.deepEqual(
       await f.ui.api.patchNotificationPreferences('token', patch, controller.signal),
       policy,

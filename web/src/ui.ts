@@ -567,15 +567,6 @@ export const api = {
       undefined,
       signal,
     ),
-  saveNotificationPreferences: (token: string, policy: NotificationPolicy, signal: AbortSignal) =>
-    apiJson(
-      decodeNotificationPreferences,
-      '/api/auth/notification-preferences',
-      token,
-      'PUT',
-      policy,
-      signal,
-    ),
   patchNotificationPreferences: (
     token: string,
     patch: Partial<NotificationPolicy>,

@@ -72,7 +72,7 @@ test('leaving releases old tile observers and a repeated participant gets a fres
     }
   }
   const f = await roomScreenFixture({ room: {}, globals: { ResizeObserver } });
-  f.controls.renderRemoteTrack('alice', 'Alice', { kind: 'video' }, 'video');
+  f.controls.renderRemoteTrack('alice', 'Alice', { kind: 'video' }, 'video', 'camera');
   const oldVideo = observers[0].element;
   assert.ok(oldVideo.srcObject);
   await f.controller.leaveCurrentRoom();
@@ -80,7 +80,7 @@ test('leaving releases old tile observers and a repeated participant gets a fres
   assert.equal(oldVideo.srcObject, null);
   let staleSizeChanges = 0;
   f.store.room = f.makeRoom({ setRemoteVideoSizeCap: () => staleSizeChanges++ });
-  f.controls.renderRemoteTrack('alice', 'Alice', { kind: 'video' }, 'video');
+  f.controls.renderRemoteTrack('alice', 'Alice', { kind: 'video' }, 'video', 'camera');
   assert.equal(observers.length, 2);
   assert.notEqual(observers[1].element, oldVideo);
   observers[0].callback([{ contentRect: { width: 640 } }]);

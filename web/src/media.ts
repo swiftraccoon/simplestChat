@@ -3,7 +3,7 @@ import type { CallHealthSource, CallHealthState } from './call-health';
 import type * as mediasoupClient from 'mediasoup-client';
 // The pinned package barrel also exports test fixtures; load only its shipped Device module.
 import { Device } from '../node_modules/mediasoup-client/lib/Device.js';
-import type { ClientMessage, RequestResponses } from './protocol';
+import { isProducerSource, type ClientMessage, type RequestResponses } from './protocol';
 import { SignalingRequestTimeoutError, type SignalingClient } from './signaling';
 import {
   loadScreenPresentationMode,
@@ -524,13 +524,14 @@ export class MediaManager {
       const produce = async () => {
         assertCurrent();
         const source: unknown = appData['source'];
+        if (!isProducerSource(kind, source)) throw new Error('Invalid media producer source');
         const resp = await this.signaling.request(
           {
             type: 'produce',
             transportId: sendTransport.id,
             kind,
             rtpParameters,
-            ...(typeof source === 'string' && { source }),
+            source,
           },
           'producerCreated',
         );

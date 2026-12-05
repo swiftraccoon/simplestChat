@@ -707,7 +707,7 @@ export function createRoomMedia(
   function ensureRemoteTile(
     participantId: string,
     participantName: string,
-    source?: string,
+    source: string,
   ): HTMLDivElement {
     const isScreen = source === 'screen' || source === 'screen-audio';
     const tileKey = isScreen ? `${participantId}:screen` : participantId;
@@ -767,7 +767,7 @@ export function createRoomMedia(
   function renderDeferredVideo(
     participantId: string,
     participantName: string,
-    source: string | undefined,
+    source: string,
     reason: VideoDeferredReason,
   ): void {
     if (scope.signal.aborted) return;
@@ -802,7 +802,7 @@ export function createRoomMedia(
     participantName: string,
     track: MediaStreamTrack,
     _kind: 'audio' | 'video',
-    source?: string,
+    source: string,
   ): void {
     if (scope.signal.aborted) return;
     const isScreen = source === 'screen' || source === 'screen-audio';
@@ -851,7 +851,7 @@ export function createRoomMedia(
     participantId: string,
     _producerId: string,
     kind: 'audio' | 'video',
-    source?: string,
+    source: string,
   ): void {
     if (scope.signal.aborted) return;
     const isScreen = source === 'screen' || source === 'screen-audio';

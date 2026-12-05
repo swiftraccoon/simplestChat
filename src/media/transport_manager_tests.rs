@@ -5,11 +5,11 @@ fn presentation_priority_requires_canonical_video_source() {
     use super::*;
     let screen = AppData::new(ConsumerMediaSource::from_room_source(
         MediaKind::Video,
-        Some("screen"),
+        "screen",
     ));
     assert_eq!(consumer_video_priority(MediaKind::Video, &screen), 4);
     assert_eq!(consumer_video_priority(MediaKind::Audio, &screen), 1);
-    for source in [None, Some("camera"), Some("screen-audio"), Some("Screen")] {
+    for source in ["camera", "screen-audio", "Screen"] {
         let data = AppData::new(ConsumerMediaSource::from_room_source(
             MediaKind::Video,
             source,

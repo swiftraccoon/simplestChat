@@ -51,7 +51,7 @@ import {
   list,
   object,
 } from './validation';
-import { ERROR_CODES, MODERATION_ACTIONS, ROLES } from './protocol';
+import { ERROR_CODES, isProducerSource, MODERATION_ACTIONS, ROLES } from './protocol';
 type Variant<K extends ServerMessage['type']> = Extract<ServerMessage, { type: K }>;
 /** Any server frame may echo a request id; the reply to a correlated command must. */
 type Correlation<V extends { requestId?: string }> = undefined extends V['requestId']
@@ -90,7 +90,17 @@ const direction = choice('sendrecv', 'sendonly', 'recvonly', 'inactive');
 const priority = choice('very-low', 'low', 'medium', 'high');
 const uint32 = integer(0xffffffff);
 const byte = integer(255);
-const producer = object<ProducerMetadata>({ id: text, kind: mediaKind, source: optional(text) });
+function withProducerSource<T extends Pick<ProducerMetadata, 'kind' | 'source'>>(
+  decode: Decoder<T>,
+): Decoder<T> {
+  return (value) => {
+    const metadata = decode(value);
+    return isProducerSource(metadata.kind, metadata.source) ? metadata : invalid();
+  };
+}
+const producer = withProducerSource(
+  object<ProducerMetadata>({ id: text, kind: mediaKind, source: text }),
+);
 const replyRef = object<ChatReplyRef>({
   messageId: text,
   participantId: text,
@@ -536,12 +546,14 @@ const messages = {
     chatStyle: decodeAppearance,
   }),
   participantLeft: message('participantLeft', { participantId: text }),
-  newProducer: message('newProducer', {
-    participantId: text,
-    producerId: text,
-    kind: mediaKind,
-    source: optional(text),
-  }),
+  newProducer: withProducerSource(
+    message('newProducer', {
+      participantId: text,
+      producerId: text,
+      kind: mediaKind,
+      source: text,
+    }),
+  ),
   producerClosed: message('producerClosed', { producerId: text }),
   producerPaused: message('producerPaused', { producerId: text }),
   producerResumed: message('producerResumed', { producerId: text }),

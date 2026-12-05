@@ -1280,9 +1280,11 @@ export function createRoomScreen(
     const all = Array.from(participants.values());
     const localId = store.room?.localParticipantId;
     if (localId && store.room) {
-      const producers = new Map<string, { kind: 'audio' | 'video'; source?: string }>();
-      if (store.room.audioEnabled) producers.set('local-audio', { kind: 'audio' });
-      if (store.room.videoEnabled) producers.set('local-video', { kind: 'video' });
+      const producers: Participant['producers'] = new Map();
+      if (store.room.audioEnabled)
+        producers.set('local-audio', { kind: 'audio', source: 'microphone' });
+      if (store.room.videoEnabled)
+        producers.set('local-video', { kind: 'video', source: 'camera' });
       all.push({
         id: localId,
         name: store.room.nickname || nameInput.value.trim(),

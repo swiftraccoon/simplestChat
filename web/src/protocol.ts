@@ -65,6 +65,12 @@ export type RoomControl = RequestCommand<
 
 // --- Shared types ---
 
+export function isProducerSource(kind: 'audio' | 'video', source: unknown): source is string {
+  return kind === 'audio'
+    ? source === 'microphone' || source === 'screen-audio'
+    : source === 'camera' || source === 'screen';
+}
+
 /**
  * A refusal the server sent: an `Error` whose `name` is `ServerError` and that
  * carries the code clients switch on. Built with `Object.assign` where the

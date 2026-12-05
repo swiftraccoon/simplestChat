@@ -80,7 +80,7 @@ struct RevokedProducer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProducerRecord {
     pub kind: MediaKind,
-    pub source: Option<String>,
+    pub source: String,
     /// Whether its owner paused it: told to joiners, and a repeated request is a no-op.
     pub paused: bool,
 }

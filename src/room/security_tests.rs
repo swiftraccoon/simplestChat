@@ -1889,7 +1889,7 @@ fn restrictive_policy_removes_existing_unauthorized_producers() {
         prid("microphone"),
         ProducerRecord {
             kind: MediaKind::Audio,
-            source: Some("microphone".to_string()),
+            source: "microphone".to_owned(),
             paused: false,
         },
     );
@@ -1922,7 +1922,7 @@ fn moderated_role_demotion_removes_existing_producers() {
         prid("camera"),
         ProducerRecord {
             kind: MediaKind::Video,
-            source: Some("camera".to_string()),
+            source: "camera".to_owned(),
             paused: false,
         },
     );

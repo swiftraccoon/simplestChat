@@ -8,7 +8,7 @@ export interface Participant {
   role: Role;
   authenticated?: boolean;
   chatStyle?: ChatStyle;
-  producers: Map<string, { kind: 'audio' | 'video'; source?: string }>;
+  producers: Map<string, { kind: 'audio' | 'video'; source: string }>;
 }
 
 export type RoomEventHandler = {
@@ -24,19 +24,19 @@ export type RoomEventHandler = {
     participantName: string,
     track: MediaStreamTrack,
     kind: 'audio' | 'video',
-    source?: string,
+    source: string,
   ) => void;
   onRemoteTrackRemoved: (
     participantId: string,
     producerId: string,
     kind: 'audio' | 'video',
-    source?: string,
+    source: string,
   ) => void;
   /** Preserve the same tile while this viewer deliberately leaves its video unsubscribed. */
   onRemoteVideoDeferred?: (
     participantId: string,
     participantName: string,
-    source: string | undefined,
+    source: string,
     reason: VideoDeferredReason,
   ) => void;
   /** The server or media stack refused a subscription; the tile would otherwise stay blank silently. */
@@ -44,7 +44,7 @@ export type RoomEventHandler = {
     participantId: string,
     participantName: string,
     kind: 'audio' | 'video',
-    source: string | undefined,
+    source: string,
     reason: string,
   ) => void;
   onParticipantLeft: (participantId: string, participantName?: string) => void;

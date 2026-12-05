@@ -283,7 +283,12 @@ test('call outcomes wait for settled admission and include only expected selecte
       participantId: 'local',
       reconnectToken: 'token',
       participants: [
-        { id: 'remote', name: 'Remote', role: 'user', producers: [{ id: 'audio', kind: 'audio' }] },
+        {
+          id: 'remote',
+          name: 'Remote',
+          role: 'user',
+          producers: [{ id: 'audio', kind: 'audio', source: 'microphone' }],
+        },
       ],
     }),
     events: { onCallSignal: (signal) => signals.push(signal) },
@@ -352,7 +357,13 @@ test('failed subscription evidence is retired with the producer and telemetry ca
     participantName: 'Remote',
     role: 'user',
   });
-  h.reply({ type: 'newProducer', participantId: 'remote', producerId: 'video', kind: 'video' });
+  h.reply({
+    type: 'newProducer',
+    participantId: 'remote',
+    producerId: 'video',
+    kind: 'video',
+    source: 'camera',
+  });
   await flush();
   assert.equal(h.room.telemetryCallState().unavailable, true);
   h.reply({ type: 'producerClosed', producerId: 'video' });
@@ -897,9 +908,27 @@ test('consumer jobs serialize and late completion cannot restore a departed part
     role: 'user',
     authenticated: true,
   });
-  h.reply({ type: 'newProducer', participantId: 'remote', producerId: 'first', kind: 'audio' });
-  h.reply({ type: 'newProducer', participantId: 'remote', producerId: 'first', kind: 'audio' });
-  h.reply({ type: 'newProducer', participantId: 'remote', producerId: 'second', kind: 'video' });
+  h.reply({
+    type: 'newProducer',
+    participantId: 'remote',
+    producerId: 'first',
+    kind: 'audio',
+    source: 'microphone',
+  });
+  h.reply({
+    type: 'newProducer',
+    participantId: 'remote',
+    producerId: 'first',
+    kind: 'audio',
+    source: 'microphone',
+  });
+  h.reply({
+    type: 'newProducer',
+    participantId: 'remote',
+    producerId: 'second',
+    kind: 'video',
+    source: 'camera',
+  });
   await flush();
   assert.deepEqual(consumed, ['first']);
   const request = h.room.requestSocial('getRoomSnapshot');
@@ -913,8 +942,8 @@ test('consumer jobs serialize and late completion cannot restore a departed part
           role: 'user',
           authenticated: true,
           producers: [
-            { id: 'first', kind: 'audio' },
-            { id: 'second', kind: 'video' },
+            { id: 'first', kind: 'audio', source: 'microphone' },
+            { id: 'second', kind: 'video', source: 'camera' },
           ],
         },
       ],
@@ -944,7 +973,7 @@ test('a snapshot response cannot resurrect media after leaving while consumption
           name: 'Remote',
           role: 'user',
           authenticated: true,
-          producers: [{ id: 'camera', kind: 'video' }],
+          producers: [{ id: 'camera', kind: 'video', source: 'camera' }],
         },
       ],
     }),

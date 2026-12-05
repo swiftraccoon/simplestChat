@@ -219,6 +219,35 @@ async function fixture(t, { published = true } = {}) {
   return { media, state, signaling, sender, producers, makeConsumer };
 }
 
+test('the send transport publishes only explicit sources matching the captured kind', async (t) => {
+  const { sender, state } = await fixture(t, { published: false });
+  const rtpParameters = { codecs: [] };
+  state.request = (message) => ({ producerId: message.source });
+  const publish = (kind, appData) =>
+    new Promise((resolve, reject) =>
+      sender.emit('produce', { kind, rtpParameters, appData }, resolve, reject),
+    );
+  state.requests.length = 0;
+  for (const [kind, source] of [
+    ['audio', 'microphone'],
+    ['audio', 'screen-audio'],
+    ['video', 'camera'],
+    ['video', 'screen'],
+  ]) {
+    assert.deepEqual(await publish(kind, { source }), { id: source });
+    assert.deepEqual(state.requests.pop(), {
+      type: 'produce',
+      transportId: 'sender',
+      kind,
+      rtpParameters,
+      source,
+    });
+  }
+  for (const appData of [{}, { source: null }, { source: 'microphone' }, { source: 'other' }])
+    await assert.rejects(publish('video', appData), /Invalid media producer source/);
+  assert.deepEqual(state.requests, []);
+});
+
 function assertPublishingPreserved(f) {
   assert.equal(f.media.sendTransport, f.sender);
   assert.equal(f.sender.closes, 0);

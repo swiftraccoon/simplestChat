@@ -2223,7 +2223,7 @@ async fn run_client_inner(
                 transport_id: *st_id,
                 kind: MediaKind::Audio,
                 rtp_parameters: audio_params,
-                source: Some("microphone".to_string()),
+                source: "microphone".to_owned(),
             };
             send_message(&mut write, produce_msg).await?;
             match receive_response(&mut read, &mut buffered_events, config.deadline).await? {
@@ -2260,7 +2260,7 @@ async fn run_client_inner(
                 transport_id: *st_id,
                 kind: MediaKind::Video,
                 rtp_parameters: video_params,
-                source: Some("camera".to_string()),
+                source: "camera".to_owned(),
             };
             send_message(&mut write, produce_msg).await?;
             match receive_response(&mut read, &mut buffered_events, config.deadline).await? {
@@ -5221,7 +5221,7 @@ mod incremental_receive_tests {
                     participant_id: simplestchat::ids::ParticipantId::random(),
                     producer_id: media_id("batch-producer"),
                     kind: MediaKind::Audio,
-                    source: None,
+                    source: "microphone".to_owned(),
                 }],
                 None,
                 None,
@@ -5398,7 +5398,11 @@ mod subscription_loop_tests {
             participant_id: simplestchat::ids::ParticipantId::random(),
             producer_id: media_id(id),
             kind,
-            source: None,
+            source: match kind {
+                MediaKind::Audio => "microphone",
+                MediaKind::Video => "camera",
+            }
+            .to_owned(),
         }
     }
 

@@ -513,12 +513,7 @@ export class RoomClient {
         role: p.role,
         ...(p.authenticated !== undefined && { authenticated: p.authenticated }),
         ...(p.chatStyle && { chatStyle: p.chatStyle }),
-        producers: new Map(
-          p.producers.map((pr) => [
-            pr.id,
-            { kind: pr.kind, ...(pr.source !== undefined && { source: pr.source }) },
-          ]),
-        ),
+        producers: new Map(p.producers.map((pr) => [pr.id, { kind: pr.kind, source: pr.source }])),
       });
     }
     this.callRosterKnown = true;
@@ -908,7 +903,7 @@ export class RoomClient {
     this.scheduleReceiveSelection();
   }
 
-  private applyVideoSizeCap(participantId: string, producerId: string, source?: string): void {
+  private applyVideoSizeCap(participantId: string, producerId: string, source: string): void {
     const sizeCap = source === 'screen' ? null : (this.videoSizeCaps.get(participantId) ?? null);
     if (this.receiveMode === 'data-saver' || sizeCap !== null)
       this.media?.setConsumerSizeCapByProducer(
@@ -1520,12 +1515,7 @@ export class RoomClient {
         role: p.role,
         ...(p.authenticated !== undefined && { authenticated: p.authenticated }),
         ...(p.chatStyle && { chatStyle: p.chatStyle }),
-        producers: new Map(
-          p.producers.map((pr) => [
-            pr.id,
-            { kind: pr.kind, ...(pr.source !== undefined && { source: pr.source }) },
-          ]),
-        ),
+        producers: new Map(p.producers.map((pr) => [pr.id, { kind: pr.kind, source: pr.source }])),
       });
     }
     this.callRosterKnown = true;
@@ -1550,7 +1540,7 @@ export class RoomClient {
     participantId: string,
     producerId: string,
     kind: 'audio' | 'video',
-    source?: string,
+    source: string,
   ): Promise<void> {
     const pending = this.pendingConsumes.get(producerId);
     if (pending) return pending;
@@ -1760,7 +1750,7 @@ export class RoomClient {
         if (!participant.producers.has(msg.producerId)) {
           participant.producers.set(msg.producerId, {
             kind: msg.kind,
-            ...(msg.source !== undefined && { source: msg.source }),
+            source: msg.source,
           });
         }
         this.events.onParticipantsChanged(this.participants);
@@ -2049,7 +2039,7 @@ export class RoomClient {
                 ? old
                 : {
                     kind: producer.kind,
-                    ...(producer.source !== undefined && { source: producer.source }),
+                    source: producer.source,
                   },
             ];
           }),
