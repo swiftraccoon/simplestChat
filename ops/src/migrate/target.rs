@@ -391,15 +391,27 @@ fn mounts_database(mounts: &Json, directory: &Path) -> Result<bool> {
 pub(super) fn abort(session: &mut Move<'_>, prior: &Json) -> Result<Json> {
     let host = session.host;
     let abortable = ["restoring", "aborting"];
-    let admitted = says(prior, "role", "destination")
+    let admitted = says(prior, "operation", "server_migration")
+        && says(prior, "role", "destination")
+        && holds(prior, "finalized", false)
         && phase(prior).is_some_and(|phase| abortable.contains(&phase));
     require(admitted, "destination_abort_phase")?;
     let release = host.paths.root.join("release-state.json");
     let shared = read_object(host, &release, MAX_PRIVATE)?;
-    let ours = says(&shared, "operation", "server_migration")
+    // record() publishes the shared phase first. These are the only two
+    // intermediate pairs that its abort transitions can leave on disk.
+    let finish_publication = phase(prior) == Some("aborting")
+        && phase(&shared) == Some("aborted")
+        && holds(&shared, "finalized", true);
+    let abort_in_progress = holds(&shared, "finalized", false)
+        && (phase(&shared) == phase(prior)
+            || (phase(&shared) == Some("aborting") && phase(prior) == Some("restoring")));
+    let attempt = session.directory.to_str().ok_or(Failure::Value)?;
+    let ours = counts(&shared, "schemaVersion", 1)
+        && says(&shared, "operation", "server_migration")
+        && says(&shared, "attempt", attempt)
         && bound(&shared, session.request)
-        && same(shared.get("phase"), prior.get("phase"))
-        && holds(&shared, "finalized", false);
+        && (abort_in_progress || finish_publication);
     require(ours, "destination_abort_journal")?;
     let before = object_of(field(prior, "before")?)?;
     let unchanged = configuration_hashes(host)?.semantic_eq(field(before, "configurationSha256")?);
@@ -409,6 +421,18 @@ pub(super) fn abort(session: &mut Move<'_>, prior: &Json) -> Result<Json> {
         require(!created, "destination_application_was_created")?;
     }
     let database = owned_container(session, "postgres", true)?;
+    if finish_publication {
+        require(database.is_none(), "destination_abort_container_changed")?;
+        // Both directories existed before the shared final record. A missing
+        // one can no longer be attributed to the interrupted journal write.
+        require(
+            session.directory.join("retained-postgres").is_dir()
+                && host.paths.root.join("postgres").is_dir(),
+            "failed_database_missing",
+        )?;
+        retain_failed_database(session)?;
+        return record(session, "aborted", prior, true);
+    }
     let restoring = phase(prior) == Some("restoring");
     if restoring {
         require(database.is_some(), "failed_database_container_missing")?;

@@ -391,6 +391,15 @@ fn asked(call: &Value) -> Vec<String> {
 
 #[test]
 fn every_recorded_data_step_is_replayed_command_by_command() {
+    replay_data(false);
+}
+
+#[test]
+fn interrupted_abort_publications_resume_without_repeating_completed_host_changes() {
+    replay_data(true);
+}
+
+fn replay_data(interrupted: bool) {
     let recorded: Value = serde_json::from_str(RECORDED).unwrap();
     let scenarios = recorded["scenarios"].as_array().unwrap();
     let table = values(&recorded);
@@ -410,6 +419,9 @@ fn every_recorded_data_step_is_replayed_command_by_command() {
     let (mut invocations, mut passed, mut usage) = (0, 0, 0);
     for scenario in scenarios {
         let name = scenario["name"].as_str().unwrap();
+        if interrupted && name != "an aborted move is not aborted again" {
+            continue;
+        }
         let scratch = Scratch::new();
         let base = scratch.path();
         let start = recorded["trees"][number(&scenario["start"])]
@@ -466,15 +478,16 @@ fn every_recorded_data_step_is_replayed_command_by_command() {
                 opened: Cell::new(0),
                 free: step["free"].as_u64().unwrap_or(FREE),
             };
+            let host_paths = || Paths {
+                root: base.join("srv/simplestchat-public"),
+                config: base.join("etc/simplestchat-public"),
+                work: base.join("run/simplestchat-bench"),
+                ..paths(base)
+            };
             let host = Host {
                 commands: &machine,
                 clock: &clock,
-                paths: Paths {
-                    root: base.join("srv/simplestchat-public"),
-                    config: base.join("etc/simplestchat-public"),
-                    work: base.join("run/simplestchat-bench"),
-                    ..paths(base)
-                },
+                paths: host_paths(),
                 owner: uid,
             };
             let rearmed = Cell::new(0_usize);
@@ -486,6 +499,72 @@ fn every_recorded_data_step_is_replayed_command_by_command() {
                 archive,
             };
             let privileged = step.get("euid").is_none_or(|euid| euid == 0);
+            if interrupted && action == Action::Abort {
+                assert_eq!(status, 0);
+                let attempt = run.path(&journal);
+                let saved = base.join("saved-attempt");
+                let shared = host.paths.root.join("release-state.json");
+                let read = |path: &Path| -> Value {
+                    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+                };
+                let retry = |host: &Host<'_>| {
+                    execute(host, action, path, true, &rearm, database, |takeover| {
+                        Workload::fixture_for(base, uid, takeover)
+                    })
+                };
+                let mut changes = Vec::new();
+                for (after, published, previous) in [
+                    ("{{json .Mounts}}", "aborting", "restoring"),
+                    ("rm", "aborted", "aborting"),
+                ] {
+                    machine.position.set(0);
+                    let commands = InterruptAbort {
+                        machine: &machine,
+                        after,
+                        attempt: &attempt,
+                        saved: &saved,
+                        changes: RefCell::new(Vec::new()),
+                    };
+                    let host = Host {
+                        commands: &commands,
+                        paths: host_paths(),
+                        ..host
+                    };
+                    assert_eq!(retry(&host).unwrap_err(), Failure::Os);
+                    assert_eq!(read(&shared)["phase"], published);
+                    std::fs::remove_dir(&attempt).unwrap();
+                    std::fs::rename(&saved, &attempt).unwrap();
+                    assert_eq!(read(&attempt)["phase"], previous);
+                    changes.extend(commands.changes.into_inner());
+                    if published == "aborting" {
+                        assert!(changes.is_empty());
+                    }
+                }
+                assert_eq!(changes, ["stop", "update", "rm"]);
+                assert_eq!(machine.position.get(), machine.calls.len());
+                assert!(read(&attempt)["abortedContainer"].is_string());
+                let retained = run.directory().join("retained-postgres");
+                let identity = std::fs::metadata(&retained).unwrap().ino();
+                let empty = EmptyContainers::default();
+                let host = Host {
+                    commands: &empty,
+                    ..host
+                };
+                let replacement = host.paths.root.join("postgres").join("unexpected");
+                std::fs::write(&replacement, b"new").unwrap();
+                assert_eq!(
+                    retry(&host).unwrap_err(),
+                    Failure::Refused("replacement_database_not_empty")
+                );
+                std::fs::remove_file(replacement).unwrap();
+                assert!(retry(&host).is_ok());
+                let final_attempt = read(&attempt);
+                assert_eq!(final_attempt["phase"], "aborted");
+                assert_eq!(final_attempt["finalized"], true);
+                assert_eq!(std::fs::metadata(retained).unwrap().ino(), identity);
+                assert_eq!(empty.0.get(), 6);
+                return;
+            }
             let outcome = execute(
                 &host,
                 action,
@@ -650,6 +729,49 @@ fn the_recording_covers_every_refusal_a_data_step_names() {
     assert_eq!(foreign, ["database_identity", "database_snapshot_mismatch"]);
     let unrecorded: Vec<&String> = named.difference(&given).collect();
     assert!(unrecorded.is_empty(), "{unrecorded:?}");
+}
+
+/// Replay the recorded abort commands, obstructing the next attempt-journal
+/// rename after the selected command. The shared journal remains writable.
+struct InterruptAbort<'a> {
+    machine: &'a Machine<'a>,
+    after: &'static str,
+    attempt: &'a Path,
+    saved: &'a Path,
+    changes: RefCell<Vec<String>>,
+}
+
+impl Commands for InterruptAbort<'_> {
+    fn run(&self, asked: &Asked<'_>) -> Result<Vec<u8>> {
+        let call = self.machine.next("run", &asked.argv);
+        let command = asked.argv[3].as_str();
+        if matches!(command, "stop" | "update" | "rm") {
+            self.changes.borrow_mut().push(command.to_owned());
+        }
+        if asked.argv.iter().any(|word| word == self.after) {
+            std::fs::rename(self.attempt, self.saved).unwrap();
+            std::fs::create_dir(self.attempt).unwrap();
+        }
+        std::fs::write(asked.archive.unwrap(), self.machine.answer(call))?;
+        Ok(Vec::new())
+    }
+}
+
+/// A terminal retry may only list the app, proxy and database.
+#[derive(Default)]
+struct EmptyContainers(Cell<usize>);
+impl Commands for EmptyContainers {
+    fn run(&self, asked: &Asked<'_>) -> Result<Vec<u8>> {
+        let service = ["simplestchat", "caddy", "postgres"][self.0.get() % 3];
+        assert!(asked.argv.iter().any(|word| word == "ps"));
+        assert_eq!(
+            asked.argv.last().unwrap(),
+            &format!("label=com.docker.compose.service={service}")
+        );
+        self.0.set(self.0.get() + 1);
+        std::fs::write(asked.archive.unwrap(), [])?;
+        Ok(Vec::new())
+    }
 }
 
 /// A machine no command may reach.

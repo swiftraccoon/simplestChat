@@ -265,7 +265,10 @@ the destination, retains the failed PostgreSQL directory inside that attempt as
 `retained-postgres`.
 It checks the unfinished destination journal, unchanged configuration and owned
 database mount, stops and removes only that PostgreSQL container, then finalizes
-the aborted attempt. It never deletes database files or accepts a completed
+the aborted attempt. If the shared journal advances but the attempt journal write
+is interrupted, rerun the same command. It rechecks the request and host
+state and completes the interrupted phase. A published final phase also
+requires the retained database and its empty replacement to exist. It never deletes database files or accepts a completed
 restore or any existing app/proxy container. After inspecting that result, run a
 new migration to take a fresh source archive; do not reuse the failed archive.
 
