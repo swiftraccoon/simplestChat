@@ -206,17 +206,23 @@ RUN cargo build --locked --release -p simplestchat-load-test --bin load_test
 
 FROM docker.io/library/fedora:44@sha256:43b29f65a41eb9c35e1cd5323e3bdf3b655c2357a9f4f1ff2f9c2798e5045d80 AS runtime-base
 ARG FEDORA_REFRESH_EPOCH
+# Keep the inherited notice visible for Vim bytes in the published Fedora base layer.
 RUN --mount=type=bind,from=image-review-inputs,source=/image-exceptions.json,target=/tmp/simplestchat-image-exceptions.json,readonly \
     --mount=type=bind,source=security/image-policy.json,target=/tmp/simplestchat-image-policy.json,readonly \
     test -n "${FEDORA_REFRESH_EPOCH}" \
     && test -s /tmp/simplestchat-image-exceptions.json \
     && test -s /tmp/simplestchat-image-policy.json \
+    && install -D -m 0644 /usr/share/licenses/vim-data/LICENSE /usr/share/licenses/simplestchat/fedora-base-vim/LICENSE \
+    && dnf remove -y --setopt=clean_requirements_on_remove=False vim-minimal vim-data \
     && dnf upgrade -y --refresh \
     && dnf install -y --setopt=install_weak_deps=False \
     ca-certificates \
     libstdc++ \
     openssl-libs \
     shadow-utils \
+    && ! rpm -q --quiet vim-minimal \
+    && ! rpm -q --quiet vim-data \
+    && echo '0b3f1f330cb1b179bb17c7c687d4cec601e0aa3462bc7f890ad4c3888d37d720  /usr/share/licenses/simplestchat/fedora-base-vim/LICENSE' | sha256sum --check --status \
     && groupadd --gid 10001 simplestchat \
     && useradd --system --uid 10001 --gid 10001 --home-dir /nonexistent \
         --shell /sbin/nologin simplestchat \

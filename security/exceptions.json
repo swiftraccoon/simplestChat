@@ -823,26 +823,6 @@
     },
     {
       "scanner": "image-license",
-      "fingerprint": "license:d40108afa2b4493cd6b9aa96c8d5709f0e5c0209d1548bbb5817c869d7c654b0",
-      "scope": "pkg:rpm/fedora/vim-data@9.2.1302-2.fc44?arch=noarch&distro=fedora-44&epoch=2&upstream=vim-9.2.1302-2.fc44.src.rpm",
-      "owner": "swiftraccoon",
-      "rationale": "Pinned Fedora legal data generally rejects OPUBL-1.0 but explicitly permits documentation without section VI options and lists Vim. The exact upstream v9.2.1302 user manual (byte-identical to the reviewed v9.2.1202 manual and to the member of the manifest-verified Fedora source archive) assigns Open Publication License 1.0-or-later without exercising those options; its charity appeal is encouraged, not a stated distribution condition. Installed vim-data LICENSE is the separate Vim software notice and equals the archive's LICENSE. Neither inspected vim subpackage owns the manual path in the retained image; the metadata can reflect the source-wide aggregate. Keep every declared software term and limit any later exception to the exact package/expression with this documented context (re-reviewed 2026-11-11).",
-      "reachability": "The canonical artifact retains the exact vim-data notice set recorded in the review. This is a package-specific technical license-policy assessment; absent execution does not remove redistribution obligations. Only the exact PURL and current declaration fingerprint match automatically; changed notice/source context requires fresh review.",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-runtime-license-review.md"
-    },
-    {
-      "scanner": "image-license",
-      "fingerprint": "license:d40108afa2b4493cd6b9aa96c8d5709f0e5c0209d1548bbb5817c869d7c654b0",
-      "scope": "pkg:rpm/fedora/vim-minimal@9.2.1302-2.fc44?arch=x86_64&distro=fedora-44&epoch=2&upstream=vim-9.2.1302-2.fc44.src.rpm",
-      "owner": "swiftraccoon",
-      "rationale": "This package shares the exact Vim source RPM and complete aggregate with vim-data, whose software LICENSE supplies the retained notice. The tagged manual and pinned Fedora Vim-specific Open Publication context are unchanged at 9.2.1302; the only spec change outside the patch level and release replaces the Fedora 45 gtk4 build conditional with a fixed disabled one, so every Fedora 44 configuration still builds against GTK 3. No individually owned license file appears here. This does not infer that the minimal binary is governed by the documentation license or that all Open Publication variants are acceptable (re-reviewed 2026-11-11).",
-      "reachability": "The canonical artifact retains the exact vim-data notice set recorded in the review. This is a package-specific technical license-policy assessment; absent execution does not remove redistribution obligations. Only the exact PURL and current declaration fingerprint match automatically; changed notice/source context requires fresh review.",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-runtime-license-review.md"
-    },
-    {
-      "scanner": "image-license",
       "fingerprint": "license:94134be676675c5ba629f85c6669a86f9988dc782fb24088a55dd05fa507535e",
       "scope": "pkg:rpm/fedora/xz@5.8.2-2.fc44?arch=x86_64&distro=fedora-44&epoch=1&upstream=xz-5.8.2-2.fc44.src.rpm",
       "owner": "swiftraccoon",

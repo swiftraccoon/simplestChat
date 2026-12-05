@@ -1,5 +1,27 @@
 # Canonical runtime RPM license context review
 
+## Vim removal from the runtime image, 2026-12-04
+
+The pinned Fedora 44 base contains `vim-minimal` and `vim-data` at
+`2:9.2.967-1.fc44`. Its first layer remains part of the published image.
+The runtime build copies its 5,021-byte Vim software notice to
+`/usr/share/licenses/simplestchat/fedora-base-vim/LICENSE`, removes both packages
+before upgrading Fedora, and checks both package absences and the notice SHA-256.
+The notice digest is `0b3f1f330cb1b179bb17c7c687d4cec601e0aa3462bc7f890ad4c3888d37d720`.
+The copied file is unowned by an installed RPM. The Docker build verifies it
+separately from the installed-package notice collector.
+
+The prior image contained `2:9.2.1302-3.fc44`. Both RPMs carried the same
+source-wide declaration as the preceding Fedora build. Fedora's source RPM
+and the tagged Vim sources contain the same software license and manual as
+the preceding review. The image and Fedora RPM both supplied that exact software
+notice. The server and operations playbooks require neither editor package.
+On the pinned amd64 base, DNF removed exactly those two packages and its
+dependency check passed. The removal retires their two active
+`9.2.1302-2.fc44` license exceptions. Earlier signed images retain their own
+signed security verdict and evidence. [Failed image scan](https://github.com/swiftraccoon/simplestChat/actions/runs/47478882166/job/145544806128)
+and [Fedora's 9.2.1302-3 build](https://koji.fedoraproject.org/koji/buildinfo?buildID=3147223).
+
 ## vim 9.2.1302-2 refresh — 2026-11-11
 
 The canonical packages `vim-data` (noarch) and `vim-minimal` (x86_64) changed from

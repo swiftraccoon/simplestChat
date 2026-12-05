@@ -569,7 +569,7 @@ fn current_packages() -> Vec<Document> {
         .into_iter()
         .filter(|package| !superseded.contains(&text(package, "name")))
         .collect();
-    for name in [GLIBC, TZDATA_2026F, VIM, GCC] {
+    for name in [GLIBC, TZDATA_2026F, GCC] {
         kept.extend(packages(&evidence(name)));
     }
     kept.push(util_linux_package());
@@ -620,11 +620,11 @@ fn carried(old: &(Document, Document), new: &(Document, Document)) {
 fn every_runtime_record_needs_its_exact_current_review() {
     let observed = current_packages();
     let reviews = current();
-    assert_eq!(observed.len(), 26);
-    assert_eq!(items(&verdict(&observed, &[]), "blocked").len(), 26);
+    assert_eq!(observed.len(), 24);
+    assert_eq!(items(&verdict(&observed, &[]), "blocked").len(), 24);
     let judged = verdict(&observed, &reviews);
     assert!(passed(&judged));
-    assert_eq!(items(&judged, "waived").len(), 26);
+    assert_eq!(items(&judged, "waived").len(), 24);
     for package in &observed {
         let purl = text(package, "purl");
         let others: Vec<Exception> = reviews
@@ -796,7 +796,7 @@ fn superseded_vim_scopes_are_historical_evidence_only() {
     assert_eq!(listed(&updated, "supersedes"), scopes(&old));
     let reviews = current();
     assert_eq!(items(&verdict(&old, &reviews), "blocked").len(), 2);
-    assert!(passed(&verdict(&new, &reviews)));
+    assert_eq!(items(&verdict(&new, &reviews), "blocked").len(), 2);
     let entries = items(&runtime, "packages");
     let after = declared(&updated, "D01", "N01");
     for name in VIM_PACKAGES {
@@ -950,7 +950,7 @@ fn runtime_expiry_and_contextual_terms_remain_restrictive() {
         .iter()
         .filter(|entry| observed.contains(&entry.scope))
         .collect();
-    assert_eq!(selected.len(), 26);
+    assert_eq!(selected.len(), 24);
     let expiry = Date::parse("2027-02-20").expect("a day");
     assert!(selected.iter().all(|entry| entry.expires == expiry));
     assert_eq!(
