@@ -527,13 +527,14 @@ are idempotent. An incomplete Prometheus response cannot resolve existing
 incidents. Resolved history is bounded to 30 days and the most recent 10,000 rows;
 active incidents are retained. There is no external alert delivery configured.
 
+Deploy the signed Ops executable that recognizes new rules before applying
+`ops/ansible/monitoring.yml`. Confirm the rules are healthy in the private
+Prometheus rules view and the collector timer is publishing fresh snapshots.
+
 **Registration throttling.** `RegistrationThrottlingBurst` warns when the
 application returns an estimated 20 or more HTTP 429 responses to registration
 POSTs in ten minutes and the condition holds for two minutes. The rule combines
-instances and records one incident. Deploy the signed Ops executable that
-recognizes the rule before applying `ops/ansible/monitoring.yml`. Confirm the
-rule is healthy in the private Prometheus rules view and the collector timer
-is publishing fresh snapshots before relying on the incident history.
+instances and records one incident.
 
 When it fires, check scrape and collector freshness, then compare registration
 429s with successful registrations, login responses and worker or database
@@ -544,6 +545,17 @@ The counters measure backend responses. They cannot identify callers.
 Record UTC times, the release revision and aggregate counts in the incident.
 If legitimate users are affected or registration pressure persists, escalate
 to the operator while keeping registration rate limits in place.
+
+**Signaling rejections.** `SignalingRejectionBurst` warns when the application
+records an estimated 50 or more rejected WebSocket commands per rolling ten
+minutes for ten consecutive minutes. It counts server dispatch outcomes across
+all operations and instances. Check which operations increased using
+`sum by (operation) (increase(simplestchat_signaling_operations_total{job="app",outcome="rejected"}[10m]))`.
+Compare the same window with a healthy period, known tests, reconnects and
+recent deployments. Check affected join or room workflows if the pattern persists.
+The `room_action` label groups social and administrative commands. A rejection
+can result from insufficient permissions, an invalid identifier or stale state.
+Record UTC times and aggregate counts when escalating to the operator.
 
 During database failure the recorder keeps up to 1,440 snapshots, each at most
 64 KiB, in a root-only disk spool. It keeps the earliest and latest evidence when

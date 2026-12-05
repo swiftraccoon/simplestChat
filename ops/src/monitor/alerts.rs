@@ -13,7 +13,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// Every alert rule the recorder accepts.
-pub(super) const RULES: [&str; 38] = [
+pub(super) const RULES: [&str; 39] = [
     "AdmissionRefusals",
     "ApplicationUnavailable",
     "BackupStale",
@@ -43,6 +43,7 @@ pub(super) const RULES: [&str; 38] = [
     "RegistrationThrottlingBurst",
     "RestoreEvidenceMissing",
     "ServerErrors",
+    "SignalingRejectionBurst",
     "TelemetrySeriesDropped",
     "TransferAccountingFailed",
     "TransferAllowanceExhausted",
@@ -630,7 +631,7 @@ mod tests {
         let recorded = super::super::recorded::reference();
         let rules = recorded["rules"].as_array().unwrap();
         let mut rules: Vec<_> = rules.iter().map(|rule| rule.as_str().unwrap()).collect();
-        rules.push("RegistrationThrottlingBurst");
+        rules.extend(["RegistrationThrottlingBurst", "SignalingRejectionBurst"]);
         rules.sort_unstable();
         assert_eq!(rules, RULES);
         let cases = recorded["incident"].as_array().unwrap();
@@ -695,12 +696,19 @@ mod tests {
         let alert = |line: &'static str| line.trim_start().strip_prefix("- alert: ");
         let rules: &'static str = rules.leak();
         let alerts: Vec<&str> = rules.lines().filter_map(alert).collect();
-        assert_eq!(alerts.len(), 35);
+        assert_eq!(alerts.len(), 36);
         for alert in alerts {
             assert!(RULES.contains(&alert), "{alert}");
         }
         let mut server = String::new();
         sources(&ops.parent().unwrap().join("src"), &mut server);
+        // Observation::render appends "_total" to each supplied telemetry family.
+        let observation_counters: Vec<_> = server
+            .split("observation.render(")
+            .skip(1)
+            .filter_map(|call| call.trim_start().strip_prefix('"')?.split_once('"'))
+            .map(|(prefix, _)| format!("{prefix}_total"))
+            .collect();
         let recorded = [
             include_str!("recorded_collect.json"),
             include_str!("recorded_external.json"),
@@ -724,8 +732,10 @@ mod tests {
             }
             let quality = metric.strip_prefix("simplestchat_quality_");
             let quality = quality.map(|name| format!("\"{name}\""));
-            let exported =
-                server.contains(&metric) || quality.is_some_and(|name| server.contains(&name));
+            let exported = server.contains(&metric)
+                || (observation_counters.contains(&metric)
+                    && server.contains("{prefix}_total{{{labels}}}"))
+                || quality.is_some_and(|name| server.contains(&name));
             assert!(exported, "{metric}");
         }
     }

@@ -135,3 +135,44 @@ tests:
       - eval_time: 20m
         alertname: RegistrationThrottlingBurst
         exp_alerts: []
+  - name: Sustained signaling rejections across operations open one warning on their own
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_signaling_operations_total{job="app",instance="a",operation="room_action",outcome="rejected"}'
+        values: '0x30 3+3x19 60x25'
+      - series: 'simplestchat_signaling_operations_total{job="app",instance="b",operation="join_room",outcome="rejected"}'
+        values: '0x30 3+3x19 60x25'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SignalingRejectionBurst
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: SignalingRejectionBurst
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 65m
+        alertname: SignalingRejectionBurst
+        exp_alerts: []
+  - name: Ordinary disconnects, generic errors and a single rejection spike leave the warning inactive
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_leaves_total{job="app"}'
+        values: '0+30x60'
+      - series: 'simplestchat_signaling_operations_total{job="app",operation="leave_room",outcome="completed"}'
+        values: '0+30x60'
+      - series: 'simplestchat_signaling_operations_total{job="other",operation="room_action",outcome="rejected"}'
+        values: '0+30x60'
+      - series: 'simplestchat_errors_total{job="app"}'
+        values: '0+30x60'
+      - series: 'simplestchat_signaling_operations_total{job="app",operation="room_action",outcome="rejected"}'
+        values: '0x30 100x29'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: SignalingRejectionBurst
+        exp_alerts: []
+      - eval_time: 39m
+        alertname: SignalingRejectionBurst
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: SignalingRejectionBurst
+        exp_alerts: []
