@@ -273,6 +273,7 @@ jobs:
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable (2026-10-01)
         with:
           toolchain: 1.99.0
+          components: rustfmt, clippy, rust-analyzer
 
       - name: Fingerprint the exact rust-test inputs
         id: verified-inputs
