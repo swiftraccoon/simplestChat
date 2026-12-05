@@ -322,7 +322,7 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
             cases.push(json!({"op":"performanceRunStatus","args":[[base]]}));
             for evidence in [
                 Value::Null,
-                json!({"requested":false}),
+                json!({"requested":false,"complete":null}),
                 json!({"requested":true,"complete":true}),
                 json!({"requested":true,"complete":false}),
             ] {
@@ -337,7 +337,7 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
                 for stall in [
                     None,
                     Some(Value::Null),
-                    Some(json!({"requested":false})),
+                    Some(json!({"requested":false,"written":null,"available":null})),
                     Some(json!({"requested":true,"written":true,"available":true})),
                     Some(json!({"requested":true,"written":false,"available":true})),
                 ] {
@@ -345,7 +345,10 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
                     if let Some(stall) = stall {
                         row["receiverStallReport"] = stall;
                     }
-                    cases.push(json!({"op":"diagnosticRunStatus","args":[[row]]}));
+                    for detail in [Value::Null, json!("full"), json!("capture-only")] {
+                        row["diagnosticDetail"] = detail;
+                        cases.push(json!({"op":"diagnosticRunStatus","args":[[row]]}));
+                    }
                 }
             }
         }
@@ -367,7 +370,7 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
         for scenario in ["conference-10", "audio-10"] {
             for variant in ["baseline", "candidate"] {
                 for repeat in 0..count {
-                    let mut row = json!({"scenario":scenario,"variant":variant,"workloadPassed":true,"serverExit":{"code":0}});
+                    let mut row = json!({"scenario":scenario,"variant":variant,"subscriptionPlan":"fifo","workloadPassed":true,"serverExit":{"code":0}});
                     for (index, field) in fields.iter().enumerate() {
                         row[*field] = json!(
                             (index + repeat) as f64 * 2.145837259
@@ -382,6 +385,7 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
         for mutate in [
             "missing-peer",
             "mismatched-graph",
+            "object-mode",
             "failed-shutdown",
             "diagnostic",
             "missing-field",
@@ -391,6 +395,7 @@ fn independent_run_verdicts_and_paired_comparisons_match_reference() {
                 "missing-peer" => {
                     rows.pop();
                 }
+                "object-mode" => rows[0]["subscriptionPlan"] = json!({"fifo":null}),
                 "mismatched-graph" => {
                     rows[0]["subscriptionPlan"] = json!("PRIVATE");
                 }

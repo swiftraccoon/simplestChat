@@ -2,7 +2,7 @@
 
 use crate::bench::options::{Plan, Scenario, number};
 use crate::bench::subscription::GraphRequest;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -188,12 +188,10 @@ pub(super) fn parse(arguments: &[OsString], cwd: &Path) -> Result<Options> {
         Ok::<_, anyhow::Error>(value == "true")
     })?;
     let capture_image = get("capture-image", "localhost/simplestchat-tcpdump:dev");
-    let subscription_plan = match get("subscription-plan", "fifo").as_str() {
-        "fifo" => Plan::Fifo,
-        "ring-v1" => Plan::Ring,
-        "hotspot-v1" => Plan::Hotspot,
-        _ => bail!("--subscription-plan must be fifo, ring-v1 or hotspot-v1"),
-    };
+    let subscription_plan =
+        Plan::from_name(&get("subscription-plan", "fifo")).ok_or_else(|| {
+            anyhow::anyhow!("--subscription-plan must be fifo, ring-v1 or hotspot-v1")
+        })?;
     let subscription_seed = if subscription_plan != Plan::Fifo {
         let seed = raw.get("subscription-seed");
         let seed = seed

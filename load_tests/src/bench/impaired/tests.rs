@@ -239,6 +239,7 @@ pub(super) fn summary(plan: &Plan, exit: i32) -> Value {
     json!({"schemaVersion":2,"successfulConnections":30,"failedConnections":0,
         "validatedConsumers":200,"failedConsumers":7,"keyframesRequested":42,
         "bandwidthEstimates":150,"totalPacketsReceived":900,"totalErrors":7,
+        "keyframesGenerated":50,"clientsWithBandwidthEstimate":30,"diagnosticFailures":0,
         "skippedShortLivedConsumers":0,"p99ConnectionTimeMs":15,
         "sendMediaReady":latency,"receiveMediaReady":latency,
         "measurement":{"durationMs":60000,"packetsQueued":1000,"packetsReceived":900,
@@ -843,36 +844,34 @@ async fn all_eight_projection_counters_must_be_present_before_summary_admission(
 }
 
 #[test]
-fn projection_agrees_with_all_original_counter_values_without_changing_legacy_defaults() {
+fn selected_summary_requires_the_generator_counters_including_zeroes() {
     let (_fixture, plan) = Fixture::new(Fault::None, 0);
     let original = summary(&plan, 0);
-    let parsed = crate::bench::summary::parse(&original).unwrap();
     for name in [
         "successfulConnections",
         "failedConnections",
         "validatedConsumers",
         "failedConsumers",
+        "keyframesGenerated",
         "keyframesRequested",
         "bandwidthEstimates",
+        "clientsWithBandwidthEstimate",
         "totalPacketsReceived",
         "totalErrors",
+        "diagnosticFailures",
     ] {
         let mut changed = original.clone();
-        changed[name] = json!(original[name].as_u64().unwrap() + 1);
-        assert!(parsed.impaired_projection(&changed).is_err(), "{name}");
-        changed[name] = json!("0");
-        assert!(parsed.impaired_projection(&changed).is_err(), "{name}");
-    }
-    for name in [
-        "successfulConnections",
-        "totalPacketsReceived",
-        "keyframesRequested",
-        "bandwidthEstimates",
-    ] {
-        let mut legacy = original.clone();
-        legacy.as_object_mut().unwrap().remove(name);
-        let legacy = crate::bench::summary::parse(&legacy).unwrap();
-        assert!(legacy.impaired_projection(&original).is_err(), "{name}");
+        changed.as_object_mut().unwrap().remove(name);
+        assert!(
+            crate::bench::summary::parse(&changed).is_err(),
+            "{name} missing"
+        );
+        for invalid in [json!(null), json!(-1), json!("0")] {
+            changed[name] = invalid;
+            assert!(crate::bench::summary::parse(&changed).is_err(), "{name}");
+        }
+        changed[name] = json!(0);
+        assert!(crate::bench::summary::parse(&changed).is_ok(), "{name}");
     }
 }
 

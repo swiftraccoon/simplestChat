@@ -413,7 +413,7 @@ impl State<'_> {
         if options.full_diagnostics() {
             ensure!(
                 raw["run"]["configuration"]["diagnostics"] == true
-                    && summary.diagnostic_failures == Some(0)
+                    && summary.diagnostic_failures == 0
                     && raw["run"]["configuration"]["departure"]
                         == commands::departure(options.departure),
                 "Missing or failing diagnostics"
@@ -466,8 +466,8 @@ impl State<'_> {
             "variant":self.context.variant,"repetition":self.context.repetition,
             "startedAt":self.started_at,"workloadPassed":true,
             "cleanupMs":services.clock.elapsed_ms()-cleanup_start,"media":{
-                "validatedConsumers":summary.validated_consumers,
-                "failedConsumers":summary.failed_consumers,
+                "validatedConsumers":summary.delivery.validated_consumers,
+                "failedConsumers":summary.delivery.failed_consumers,
                 "skippedShortLivedConsumers":summary.skipped_short_lived_consumers}});
         row.as_object_mut()
             .unwrap()

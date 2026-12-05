@@ -1,4 +1,4 @@
-//! Legacy/current snapshot validation before any native value enters a report.
+//! Native v2 snapshot validation before any native value enters a report.
 
 use anyhow::{Result, ensure};
 use serde_json::Value;
@@ -105,7 +105,7 @@ pub(super) fn json_bytes(value: &Value, maximum: usize) -> usize {
     count.min(maximum.saturating_add(1))
 }
 
-/// Both schema versions are accepted, with exactly their documented fields.
+/// Validate the native v2 snapshot and its exact stream fields.
 /// Bounds use JavaScript safe integers because retained collectors use Node.
 pub(super) fn snapshot(value: &Value) -> Result<()> {
     ensure!(
@@ -120,7 +120,7 @@ pub(super) fn snapshot(value: &Value) -> Result<()> {
                 "coverage",
                 "entities"
             ]
-        ) && [Some(1), Some(2)].contains(&uint(&value["schemaVersion"]))
+        ) && uint(&value["schemaVersion"]) == Some(2)
             && hex(&value["correlationSalt"], 32)
             && uint(&value["sampleId"]).is_some_and(|id| id > 0),
         "invalid_media_schema"
@@ -213,10 +213,14 @@ pub(super) fn snapshot(value: &Value) -> Result<()> {
         let mut ssrcs = BTreeSet::new();
         let mut encodings = BTreeSet::new();
         for stream in streams {
-            let mut fields = vec!["ssrc", "packetCount", "rtpBytes", "workerTimestampMs"];
-            if value["schemaVersion"] == 2 {
-                fields.extend(["score", "encodingIndex"]);
-            }
+            let fields = [
+                "ssrc",
+                "packetCount",
+                "rtpBytes",
+                "workerTimestampMs",
+                "score",
+                "encodingIndex",
+            ];
             ensure!(
                 keys(stream, &fields)
                     && fields[..4].iter().all(|key| uint(&stream[*key]).is_some()),
@@ -227,18 +231,15 @@ pub(super) fn snapshot(value: &Value) -> Result<()> {
                 ssrc <= u32::MAX.into() && ssrcs.insert(ssrc),
                 "invalid_media_schema"
             );
-            if value["schemaVersion"] == 2 {
-                ensure!(
-                    uint(&stream["score"]).is_some_and(|score| score <= 10)
-                        && nullable(&stream["encodingIndex"], |value| uint(value)
-                            .is_some_and(|index| index <= 255))
-                        && (entity["entityType"] != "consumer"
-                            || stream["encodingIndex"].is_null()),
-                    "invalid_media_schema"
-                );
-                if let Some(index) = uint(&stream["encodingIndex"]) {
-                    ensure!(encodings.insert(index), "invalid_media_schema");
-                }
+            ensure!(
+                uint(&stream["score"]).is_some_and(|score| score <= 10)
+                    && nullable(&stream["encodingIndex"], |value| uint(value)
+                        .is_some_and(|index| index <= 255))
+                    && (entity["entityType"] != "consumer" || stream["encodingIndex"].is_null()),
+                "invalid_media_schema"
+            );
+            if let Some(index) = uint(&stream["encodingIndex"]) {
+                ensure!(encodings.insert(index), "invalid_media_schema");
             }
         }
     }

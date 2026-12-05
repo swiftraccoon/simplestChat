@@ -2,7 +2,7 @@
 
 use super::format::{general, grouped};
 use super::json::Json;
-use super::model::{Ceilings, Host, Profile, Suggestion};
+use super::model::{Ceilings, Host, Suggestion};
 use anyhow::{Result, ensure};
 
 pub(super) fn suggestion(
@@ -141,62 +141,58 @@ fn ceiling(entry: &Json) -> Result<String> {
     ))
 }
 
-pub(super) fn comparison_row(report: &Json) -> Result<(f64, String)> {
+fn comparison_row(report: &Json) -> Result<(Option<f64>, String)> {
     let host = &report["host"];
     host.object("host")?;
     let projection = &report["projection"];
     projection.object("projection")?;
     let ceilings = &report["ceilings"];
-    ceilings.object("ceilings")?;
-    for (value, fields) in [
-        (report, &["label"][..]),
-        (host, &["logicalCpus", "cpuModel"][..]),
-        (
-            projection,
-            &["meetingParticipants", "egressMbpsPerParticipant"][..],
-        ),
-    ] {
-        for field in fields {
-            ensure!(value.get(field).is_some(), "missing report field: {field}");
-        }
-    }
+    let label = report["label"]
+        .string()
+        .ok_or_else(|| anyhow::anyhow!("invalid host label"))?;
+    let cpus = host["logicalCpus"].integer("logicalCpus")?;
+    let cpu_model = host["cpuModel"]
+        .string()
+        .ok_or_else(|| anyhow::anyhow!("invalid cpuModel"))?;
+    let participants = projection["meetingParticipants"].integer("meetingParticipants")?;
+    let egress = projection["egressMbpsPerParticipant"].number("egressMbpsPerParticipant")?;
+    let Json::Bool(lower_bound) = projection["lowerBound"] else {
+        anyhow::bail!("lowerBound must be a boolean");
+    };
+    ensure!(
+        cpus > 0 && participants >= 0 && egress >= 0.0,
+        "invalid measured projection"
+    );
     let room = ceiling(&ceilings["large-meeting"])?;
     let webinar = ceiling(&ceilings["webinar"])?;
-    let mut meetings = format!(
-        "{}{}",
-        if projection["lowerBound"].is_true() {
-            "≥"
-        } else {
-            ""
-        },
-        projection["meetingParticipants"].display()
-    );
+    let mut meetings = format!("{}{}", if lower_bound { "≥" } else { "" }, participants);
     ceilings["meetings"].object("meetings")?;
     if matches!(ceilings["meetings"]["ceiling"], Json::Null) {
         meetings = "-".into();
     }
-    let mut price = "-".into();
-    let mut per_1000 = f64::INFINITY;
-    if matches!(report["cost"], Json::Object(_)) {
-        let cost = &report["cost"];
-        per_1000 = cost["dollarsPer1000ParticipantHours"].number("cost")?;
-        cost["prices"].object("prices")?;
-        price = format!("${}", general(cost["prices"]["monthly"].number("price")?));
-    }
-    let dollars = if per_1000.is_finite() {
-        format!("{per_1000:.3}")
-    } else {
-        "-".into()
+    let (price, per_1000) = match report.get("cost") {
+        Some(Json::Null) => ("-".into(), None),
+        Some(cost @ Json::Object(_)) => {
+            let ratio = match cost.get("dollarsPer1000ParticipantHours") {
+                Some(Json::Null) => None,
+                Some(value) => Some(value.number("dollarsPer1000ParticipantHours")?),
+                None => anyhow::bail!("missing dollarsPer1000ParticipantHours"),
+            };
+            let monthly = cost["prices"]["monthly"].number("monthly price")?;
+            ensure!(
+                monthly >= 0.0 && ratio.is_none_or(|value| value >= 0.0),
+                "invalid cost"
+            );
+            (format!("${}", general(monthly)), ratio)
+        }
+        _ => anyhow::bail!("cost must be an object or null"),
     };
-    let model = host["cpuModel"]
-        .display()
-        .chars()
-        .take(28)
-        .collect::<String>();
+    let dollars = per_1000.map_or_else(|| "-".into(), |value| format!("{value:.3}"));
+    let model = cpu_model.chars().take(28).collect::<String>();
     let row = format!(
         "{:<24} {:>4} {:<28} {:>8} {:>6} {:>5} {:>6} {:>6} {:>9}",
-        report["label"].display(),
-        host["logicalCpus"].display(),
+        label,
+        cpus,
         model,
         price,
         meetings,
@@ -211,7 +207,7 @@ pub(super) fn comparison_row(report: &Json) -> Result<(f64, String)> {
 pub(super) fn compare(reports: &[Json]) -> Result<String> {
     let profiles = reports
         .iter()
-        .map(Profile::read)
+        .map(|report| super::model::calibration(report).map(|(profile, _)| profile))
         .collect::<Result<Vec<_>>>()?;
     ensure!(
         profiles
@@ -227,11 +223,13 @@ pub(super) fn compare(reports: &[Json]) -> Result<String> {
         .map(comparison_row)
         .collect::<Result<Vec<_>>>()?;
     rows.sort_by(|(left_cost, left), (right_cost, right)| {
-        match left_cost.partial_cmp(right_cost) {
-            Some(std::cmp::Ordering::Equal) => left.cmp(right),
-            Some(order) => order,
-            None => std::cmp::Ordering::Equal,
+        match (left_cost, right_cost) {
+            (Some(a), Some(b)) => a.total_cmp(b),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
         }
+        .then_with(|| left.cmp(right))
     });
     let mut output = format!(
         "{:<24} {:>4} {:<28} {:>8} {:>6} {:>5} {:>6} {:>6} {:>9}\n",

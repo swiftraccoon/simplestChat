@@ -91,7 +91,7 @@ export function subscriptionArguments(options) {
 }
 
 function subscriptionComparisonIdentity(row) {
-  const mode = row.subscriptionPlan ?? 'fifo';
+  const mode = row.subscriptionPlan;
   if (mode === 'fifo' && row.subscriptionSeed == null && row.subscriptionPlanSha256 == null) return 'fifo';
   if (!plannedSubscriptionModes.has(mode) || !unsigned32(row.subscriptionSeed) || !sha256(row.subscriptionPlanSha256)) {
     throw new Error('Missing or malformed subscription graph identity');
@@ -135,13 +135,13 @@ export function expectedSubscriptionPlan(options, scenario) {
 
 /** Passing booleans alone do not establish a reproducible subscription workload.
  * Match the requested graph and each realized native consumer's delivery proof.
- * Historical FIFO reports may omit these newly introduced fields entirely.
+ * FIFO uses an explicit configuration mode and an empty graph payload.
  */
 export function verifySubscriptionReport(summary, results, options, scenario) {
   const mode = options.subscriptionPlan ?? 'fifo';
   const config = summary?.run?.configuration;
   if (mode === 'fifo') {
-    if ((config?.subscriptionPlan != null && config.subscriptionPlan !== 'fifo') ||
+    if (config?.subscriptionPlan !== 'fifo' ||
         config?.subscriptionSeed != null || summary?.subscriptionPlan != null) {
       throw new Error('Generator subscription plan does not match the requested FIFO workload');
     }
@@ -354,7 +354,7 @@ export function lifecycleWorkload(summary, options, generatorSha256) {
   const config = run?.configuration;
   if (summary?.schemaVersion !== 2 || run?.completed !== true || config?.diagnostics !== true ||
       run?.provenance?.generatorBinarySha256 !== generatorSha256 || config.departure !== options.departure ||
-      (config.subscriptionPlan ?? 'fifo') !== (options.subscriptionPlan ?? 'fifo') ||
+      config.subscriptionPlan !== (options.subscriptionPlan ?? 'fifo') ||
       (config.subscriptionSeed ?? null) !== (options.subscriptionSeed ?? null) ||
       config.rampUpSecs !== options.rampUp || config.warmupSecs !== options.warmup || config.durationSecs !== options.duration) return null;
   return { startedAt: run.startedAt, finishedAt: run.finishedAt,
@@ -370,17 +370,19 @@ export function serverDiagnosticEnvironment(options, directory) {
 
 export function diagnosticRunStatus(rows) {
   const { workloadPassed, serverShutdownPassed } = performanceRunStatus(rows);
-  const diagnosticCoverageComplete = rows.length > 0 && rows.every(row =>
-    row.diagnosticCoverage?.requested === false || row.diagnosticCoverage?.complete === true);
-  const mediaDiagnosticCoverageComplete = rows.length > 0 && rows.every(row =>
-    row.mediaDiagnosticCoverage?.requested === false || row.mediaDiagnosticCoverage?.complete === true);
-  const lifecycleDiagnosticCoverageComplete = rows.length > 0 && rows.every(row =>
-    row.lifecycleDiagnosticCoverage?.requested === false || row.lifecycleDiagnosticCoverage?.complete === true);
-  // Older rows predate this report. New requested reports must be persisted
-  // before a passing per-run result can be published.
-  const stallReportsWritten = rows.every(row => !Object.hasOwn(row, 'receiverStallReport') ||
-    row.receiverStallReport?.requested === false ||
-    (row.receiverStallReport?.written === true && row.receiverStallReport?.available === true));
+  const coverage = key => rows.length > 0 && rows.every(row => {
+    const evidence = row[key];
+    if (row.diagnosticDetail === 'full') return evidence?.requested === true && evidence.complete === true;
+    return row.diagnosticDetail === 'capture-only' && evidence?.requested === false && evidence.complete === null;
+  });
+  const diagnosticCoverageComplete = coverage('diagnosticCoverage');
+  const mediaDiagnosticCoverageComplete = coverage('mediaDiagnosticCoverage');
+  const lifecycleDiagnosticCoverageComplete = coverage('lifecycleDiagnosticCoverage');
+  const stallReportsWritten = rows.every(row => {
+    const stall = row.receiverStallReport;
+    if (row.diagnosticDetail === 'full') return stall?.requested === true && stall.written === true && stall.available === true;
+    return row.diagnosticDetail === 'capture-only' && stall?.requested === false && stall.written === null && stall.available === null;
+  });
   return { workloadPassed, diagnosticCoverageComplete, mediaDiagnosticCoverageComplete, lifecycleDiagnosticCoverageComplete, serverShutdownPassed,
     passed: workloadPassed && diagnosticCoverageComplete && mediaDiagnosticCoverageComplete && lifecycleDiagnosticCoverageComplete && serverShutdownPassed && stallReportsWritten };
 }

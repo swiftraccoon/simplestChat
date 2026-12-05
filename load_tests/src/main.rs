@@ -215,7 +215,8 @@ impl TestConfig {
             !self.media_config.audio_enabled
                 || self.audio_limit_override
                 || remote <= self.max_audio_consumers,
-            "Browser audio fanout exceeds its consumer budget; use an explicit custom --max-audio workload"
+            "Browser audio fanout exceeds its consumer budget; use an explicit custom \
+                --max-audio workload"
         );
         browser_profile::validate_consumer_budget(
             remote,
@@ -345,7 +346,8 @@ fn offered_load_deficit(queued: u64, eligible_seconds: usize, nominal_rate: f64)
     let expected = nominal_rate * eligible_seconds as f64 * OFFERED_LOAD_TOLERANCE;
     ((queued as f64) < expected).then(|| {
         format!(
-            "offered load deficit: queued {queued} packets, expected at least {} over {eligible_seconds} eligible seconds",
+            "offered load deficit: queued {queued} packets, expected at least {} over \
+                {eligible_seconds} eligible seconds",
             expected.ceil() as u64
         )
     })
@@ -471,7 +473,11 @@ fn gate_attempt_coverage(
             if validated_churn {
                 summary.validated_churners += 1;
             } else {
-                failures.push(format!("{}: insufficient measured churn; no later joined, eligible, passing attempt against a stable publisher", client.client_id));
+                failures.push(format!(
+                    "{}: insufficient measured churn; no later joined, eligible, passing attempt \
+                        against a stable publisher",
+                    client.client_id
+                ));
             }
         }
     }
@@ -951,7 +957,8 @@ impl BrowserOptions {
                     .context("--viewport-width must be an integer number of CSS pixels")?;
                 anyhow::ensure!(
                     (browser_profile::MIN_DESKTOP_VIEWPORT..=7_680).contains(&width),
-                    "--viewport-width must be {} to 7680 CSS pixels (narrower screens use the stacked mobile layout this profile does not model)",
+                    "--viewport-width must be {} to 7680 CSS pixels (narrower screens use the \
+                        stacked mobile layout this profile does not model)",
                     browser_profile::MIN_DESKTOP_VIEWPORT
                 );
                 self.viewport_width = Some(width);
@@ -984,7 +991,8 @@ impl BrowserOptions {
             Some("browser") => {
                 anyhow::ensure!(
                     !synthetic_media_given,
-                    "--quality and --fps shape the synthetic stream; the browser profile publishes the web client's simulcast layers (use --capture)"
+                    "--quality and --fps shape the synthetic stream; the browser profile \
+                        publishes the web client's simulcast layers (use --capture)"
                 );
                 Ok(Profile::Browser(
                     browser_profile::BrowserProfile::new(
@@ -1002,7 +1010,8 @@ impl BrowserOptions {
             _ => {
                 anyhow::ensure!(
                     !browser_settings,
-                    "--capture, --speakers, --viewport-width, --pixel-ratio, --layout and --receive-mode require --profile browser"
+                    "--capture, --speakers, --viewport-width, --pixel-ratio, --layout and \
+                        --receive-mode require --profile browser"
                 );
                 Ok(Profile::Synthetic)
             }
@@ -1170,7 +1179,8 @@ async fn run_load_test(config: TestConfig) -> Result<()> {
                 && config.chat_interval_ms.is_some()
                 && config.profile.browser().is_some()
                 && config.duration_secs >= 1200,
-            "Account measurements require a loopback browser-profile room, explicit leave, chat and at least twenty minutes"
+            "Account measurements require a loopback browser-profile room, explicit leave, chat \
+                and at least twenty minutes"
         );
     }
     let num_churners = config.churner_count()?;
@@ -1403,7 +1413,7 @@ async fn run_load_test(config: TestConfig) -> Result<()> {
     for (index, handle) in handles.into_iter().enumerate() {
         if let Err(error) = handle.await {
             metrics_collectors[index].record_error(format!("Client task failed: {error}"));
-            metrics_collectors[index].end_session();
+            metrics_collectors[index].observations.end_session();
             failures.push(format!("client-{index}: task failed: {error}"));
         }
     }
@@ -1674,7 +1684,8 @@ fn gate_continuous_audio(
             if !covered {
                 passed = false;
                 failures.push(format!(
-                    "{} audio consumer {}: expected at least 95% of {expected} packets in complete eligible seconds, observed {:?}",
+                    "{} audio consumer {}: expected at least 95% of {expected} packets in \
+                        complete eligible seconds, observed {:?}",
                     client.client_id, consumer.consumer_id, consumer.eligible_packets,
                 ));
             }
@@ -1685,7 +1696,9 @@ fn gate_continuous_audio(
                 "eligibleSeconds": consumer.eligible_seconds,
                 "expectedPackets": expected,
                 "receivedPackets": consumer.eligible_packets,
-                "ratio": consumer.eligible_packets.filter(|_| expected > 0).map(|received| received as f64 / expected as f64),
+                "ratio": consumer.eligible_packets
+                    .filter(|_| expected > 0)
+                    .map(|received| received as f64 / expected as f64),
                 "passed": covered,
             }));
         }
@@ -1715,8 +1728,10 @@ fn generator_provenance(config: &TestConfig) -> Result<serde_json::Value> {
         "profile": if cfg!(debug_assertions) { "debug" } else { "release" },
         "payload": "synthetic Opus/VP8-shaped RTP; not a browser decode/encode quality test",
         "sentCounters": "packets accepted by the local RTP writer, not confirmed network egress",
-        "byteCounters": "queued RTP packet bytes; received RTP payload bytes (not comparable wire-byte totals)",
-        "latencyPercentiles": "nearest-rank exact millisecond histograms merged across every operation",
+        "byteCounters": "queued RTP packet bytes; received RTP payload bytes (not comparable \
+            wire-byte totals)",
+        "latencyPercentiles": "nearest-rank exact millisecond histograms merged across every \
+            operation",
         "window": "shared steady-state interval after ramp-up plus warmup",
     }))
 }
@@ -1733,7 +1748,7 @@ async fn run_client(config: ClientConfig, client_id: String, metrics: Arc<Metric
                 tracing::error!("{}: Client failed: {}", client_id, e);
             }
         }
-        metrics.end_session();
+        metrics.observations.end_session();
     }
 }
 
@@ -1792,7 +1807,7 @@ async fn run_churner_client(
                 tracing::warn!("{}: Churn iteration {} failed: {}", client_id, iteration, e);
             }
         }
-        metrics.end_session();
+        metrics.observations.end_session();
 
         // Cooldown before reconnecting
         let remaining = config.deadline.saturating_duration_since(Instant::now());
@@ -1819,7 +1834,7 @@ async fn run_client_inner(
     // Freeze expectations before any signaling/consumer response can suppress a
     // missing attempt. Churn clones retain the same stable publisher cohort.
     let stable_peers = stable_peer_count(&config.stable_publishers, &client_id);
-    let attempt = metrics.begin_planned_attempt(AttemptPlan {
+    let attempt = metrics.observations.begin_planned_attempt(AttemptPlan {
         deadline: config.deadline,
         expected_audio: if config.media_config.audio_enabled {
             stable_peers.min(config.max_audio_consumers)
@@ -1889,80 +1904,81 @@ async fn run_client_inner(
     send_message(&mut write, join_msg).await?;
 
     // Wait for room joined response
-    let _participant_id = match receive_response(&mut read, &mut buffered_events, config.deadline)
-        .await?
-    {
-        ServerMessage::RoomJoined {
-            participant_id,
-            participants,
-            ..
-        } => {
-            if let Some(chat) = &config.chat {
-                chat.register(&participant_id)?;
-            }
-            if let Some(plan) = &config.planned_subscriptions {
-                // Register before any Produce request: another client's live
-                // notification can arrive before this client's producer ack.
-                plan.owners
-                    .register(&participant_id.to_string(), &client_id)?;
-            }
-            metrics.record_signaling_latency("join_room", t.elapsed().as_millis() as u64);
-            tracing::info!(
-                "{}: Joined room as {}, {} other participants",
-                client_id,
+    let _participant_id =
+        match receive_response(&mut read, &mut buffered_events, config.deadline).await? {
+            ServerMessage::RoomJoined {
                 participant_id,
-                participants.len()
-            );
-            metrics.mark_connection_successful();
-
-            // In webinar/panel mode (publish_ratio < 1.0), viewers need to discover
-            // producers that were created before they joined. In conference mode,
-            // NewProducer events handle this naturally (everyone publishes, so late
-            // joiners discover producers via broadcast events).
-            if config.consume_existing_producers {
-                let existing_producer_count: usize =
-                    participants.iter().map(|p| p.producers.len()).sum();
-                if existing_producer_count > 0 {
-                    tracing::info!(
-                        "{}: Room has {} existing producers from {} participants (consuming deferred)",
-                        client_id,
-                        existing_producer_count,
-                        participants.len()
-                    );
+                participants,
+                ..
+            } => {
+                if let Some(chat) = &config.chat {
+                    chat.register(&participant_id)?;
                 }
+                if let Some(plan) = &config.planned_subscriptions {
+                    // Register before any Produce request: another client's live
+                    // notification can arrive before this client's producer ack.
+                    plan.owners
+                        .register(&participant_id.to_string(), &client_id)?;
+                }
+                metrics.record_signaling_latency("join_room", t.elapsed().as_millis() as u64);
+                tracing::info!(
+                    "{}: Joined room as {}, {} other participants",
+                    client_id,
+                    participant_id,
+                    participants.len()
+                );
+                metrics.mark_connection_successful();
 
-                for p in &participants {
-                    for producer in &p.producers {
-                        existing_producer_events.push(ServerMessage::NewProducer {
-                            participant_id: p.id,
-                            producer_id: producer.id,
-                            kind: producer.kind,
-                            source: producer.source.clone(),
-                        });
+                // In webinar/panel mode (publish_ratio < 1.0), viewers need to discover
+                // producers that were created before they joined. In conference mode,
+                // NewProducer events handle this naturally (everyone publishes, so late
+                // joiners discover producers via broadcast events).
+                if config.consume_existing_producers {
+                    let existing_producer_count: usize =
+                        participants.iter().map(|p| p.producers.len()).sum();
+                    if existing_producer_count > 0 {
+                        tracing::info!(
+                            "{}: Room has {} existing producers from {} participants (consuming \
+                            deferred)",
+                            client_id,
+                            existing_producer_count,
+                            participants.len()
+                        );
+                    }
+
+                    for p in &participants {
+                        for producer in &p.producers {
+                            existing_producer_events.push(ServerMessage::NewProducer {
+                                participant_id: p.id,
+                                producer_id: producer.id,
+                                kind: producer.kind,
+                                source: producer.source.clone(),
+                            });
+                        }
+                    }
+                } else {
+                    let existing_producer_count: usize =
+                        participants.iter().map(|p| p.producers.len()).sum();
+                    if existing_producer_count > 0 {
+                        tracing::debug!(
+                            "{}: Skipping {} existing producers (conference mode — NewProducer \
+                            events will handle)",
+                            client_id,
+                            existing_producer_count
+                        );
                     }
                 }
-            } else {
-                let existing_producer_count: usize =
-                    participants.iter().map(|p| p.producers.len()).sum();
-                if existing_producer_count > 0 {
-                    tracing::debug!(
-                        "{}: Skipping {} existing producers (conference mode — NewProducer events will handle)",
-                        client_id,
-                        existing_producer_count
-                    );
-                }
-            }
 
-            participant_id
-        }
-        ServerMessage::Error { message, .. } => {
-            metrics.record_error(format!("Failed to join room: {}", message));
-            return Err(anyhow::anyhow!("Failed to join room: {}", message));
-        }
-        msg => {
-            return Err(anyhow::anyhow!("Unexpected message: {:?}", msg));
-        }
-    };
+                participant_id
+            }
+            ServerMessage::Error { message, .. } => {
+                metrics.record_error(format!("Failed to join room: {}", message));
+                return Err(anyhow::anyhow!("Failed to join room: {}", message));
+            }
+            msg => {
+                return Err(anyhow::anyhow!("Unexpected message: {:?}", msg));
+            }
+        };
 
     if let Some(session) = &account {
         anyhow::ensure!(
@@ -2008,7 +2024,7 @@ async fn run_client_inner(
             }
         };
 
-    // Pre-compute RtpCapabilities from RtpCapabilitiesFinalized once (avoids serde round-trip per consumer)
+    // Convert finalized RTP capabilities once to avoid a Serde round-trip for each consumer.
     let rtp_capabilities: RtpCapabilities = serde_json::from_value(
         serde_json::to_value(&router_caps).expect("Failed to serialize router caps"),
     )
@@ -2216,7 +2232,9 @@ async fn run_client_inner(
                         .record_signaling_latency("produce_audio", t.elapsed().as_millis() as u64);
                     tracing::info!("{}: Audio producer created: {}", client_id, producer_id);
                     metrics.record_producer_created();
-                    metrics.record_publisher(&producer_id.to_string(), true);
+                    metrics
+                        .observations
+                        .record_publisher(&producer_id.to_string(), true);
                 }
                 ServerMessage::Error { message, .. } => {
                     metrics.record_error(format!("Audio producer failed: {}", message));
@@ -2251,7 +2269,9 @@ async fn run_client_inner(
                         .record_signaling_latency("produce_video", t.elapsed().as_millis() as u64);
                     tracing::info!("{}: Video producer created: {}", client_id, producer_id);
                     metrics.record_producer_created();
-                    metrics.record_publisher(&producer_id.to_string(), false);
+                    metrics
+                        .observations
+                        .record_publisher(&producer_id.to_string(), false);
                 }
                 ServerMessage::Error { message, .. } => {
                     metrics.record_error(format!("Video producer failed: {}", message));
@@ -2279,7 +2299,11 @@ async fn run_client_inner(
         .await?;
     }
     if !config.is_churner && Instant::now() > config.measurement_start {
-        metrics.record_error("Setup exceeded shared ramp-up/warmup window; increase warmup before comparing performance".into());
+        metrics.record_error(
+            "Setup exceeded shared ramp-up/warmup window; increase warmup before comparing \
+                performance"
+                .into(),
+        );
     }
 
     tracing::info!(
@@ -2392,7 +2416,7 @@ async fn run_client_inner(
 
     // Publish the intentional lifetime boundary before dropping signaling or
     // closing peers. Other clients may observe ProducerClosed immediately.
-    metrics.end_session();
+    metrics.observations.end_session();
     if metrics.diagnostics_enabled() {
         match bounded_diagnostic_snapshot(Duration::from_secs(2), async {
             webrtc_session.lock().await.diagnostic_snapshot().await
@@ -2506,7 +2530,7 @@ mod readiness_diagnostic_tests {
 
     fn collector() -> MetricsCollector {
         let metrics = MetricsCollector::new("readiness-test".into());
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         metrics
     }
 
@@ -2790,12 +2814,16 @@ async fn send_real_media_loop(
                     }
                     if send_error { break; }
                     if frame.is_keyframe && metrics.diagnostics_enabled() {
-                        metrics.diagnostic_event_for_attempt(attempt, "video-keyframe-queued", serde_json::json!({
+                        metrics.diagnostic_event_for_attempt(
+                            attempt,
+                            "video-keyframe-queued",
+                            serde_json::json!({
                             "ssrc": video_ssrc,
                             "frameIndex": frame.frame_index,
                             "rtpTimestamp": frame.rtp_timestamp,
                             "requested": frame.requested,
-                        }));
+                            }),
+                        );
                     }
                 }
             }
@@ -3581,7 +3609,7 @@ struct PendingConsumer {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "The owned receiver task takes its session resources, limits and pending producer events explicitly."
+    reason = "The receiver owns its session resources, limits and pending producer events."
 )]
 async fn receive_messages_loop(
     mut read: futures_util::stream::SplitStream<
@@ -3722,7 +3750,9 @@ async fn receive_messages_loop(
                             Ok(server_msg) => {
                                 if let Some(session) = &mut account
                                     && session.observe(&server_msg).is_err() {
-                                    metrics.record_error("Account socket renewal was not confirmed".into());
+                                    metrics.record_error(
+                                        "Account socket renewal was not confirmed".into(),
+                                    );
                                     account_active = false;
                                 }
                                 observe_chat(chat.as_ref(), &server_msg, &metrics);
@@ -3743,7 +3773,10 @@ async fn receive_messages_loop(
                         true
                     }
                     Some(Ok(Message::Binary(data))) => {
-                        metrics.record_error(format!("Unexpected signaling binary frame ({} bytes), not RTP", data.len()));
+                        metrics.record_error(format!(
+                            "Unexpected signaling binary frame ({} bytes), not RTP",
+                            data.len()
+                        ));
                         true
                     }
                     Some(Err(e)) => {
@@ -3757,7 +3790,9 @@ async fn receive_messages_loop(
                         break;
                     }
                     Some(Ok(Message::Close(_))) => {
-                        metrics.record_error("Server closed WebSocket before the session deadline".into());
+                        metrics.record_error(
+                            "Server closed WebSocket before the session deadline".into(),
+                        );
                         tracing::info!("{}: Server sent close frame", client_id);
                         break;
                     }
@@ -3765,20 +3800,27 @@ async fn receive_messages_loop(
                 }
             }
             _ = tokio::time::sleep_until(next_subscription_work), if subscriptions.has_work() => {
-                if !metrics.attempt_accepts_work(attempt) {
+                if !metrics.observations.attempt_accepts_work(attempt) {
                     subscriptions.stop();
                     continue;
                 }
                 for _ in 0..2 {
-                    if !metrics.attempt_accepts_work(attempt) {
+                    if !metrics.observations.attempt_accepts_work(attempt) {
                         subscriptions.stop();
                         break;
                     }
-                    let Some(request) = subscriptions.next_request(|id| metrics.producer_retired(id)) else {
+                    let Some(request) = subscriptions
+                            .next_request(|id| metrics.observations.producer_retired(id))
+                        else {
                         continue;
                     };
-                    if !metrics.subscribe(&request.producer_id, request.kind == MediaKind::Audio) {
-                        metrics.record_error("Subscription state attempted a duplicate Consume".into());
+                    if !metrics.observations.subscribe(
+                            &request.producer_id,
+                            request.kind == MediaKind::Audio,
+                        ) {
+                        metrics.record_error(
+                            "Subscription state attempted a duplicate Consume".into(),
+                        );
                         subscriptions.stop();
                         break;
                     }
@@ -3826,7 +3868,7 @@ async fn receive_messages_loop(
             .unwrap_or(false);
 
         if needs_renegotiation && (!got_message || max_timer_expired) {
-            if !metrics.attempt_accepts_work(attempt) {
+            if !metrics.observations.attempt_accepts_work(attempt) {
                 subscriptions.stop();
             }
             pending_resumes
@@ -3838,7 +3880,7 @@ async fn receive_messages_loop(
             }
             let applied = {
                 let mut session = webrtc_session.lock().await;
-                if !metrics.attempt_accepts_work(attempt) {
+                if !metrics.observations.attempt_accepts_work(attempt) {
                     subscriptions.stop();
                     continue;
                 }
@@ -3887,10 +3929,14 @@ async fn receive_messages_loop(
                     msg = read.next() => {
                         match msg {
                             Some(Ok(Message::Text(text))) => {
-                                if let Ok(server_msg) = serde_json::from_str::<ServerMessage>(&text) {
+                                if let Ok(server_msg) =
+                                    serde_json::from_str::<ServerMessage>(&text)
+                                {
                                     if let Some(session) = &mut account
                                         && session.observe(&server_msg).is_err() {
-                                        metrics.record_error("Account socket renewal was not confirmed".into());
+                                        metrics.record_error(
+                                            "Account socket renewal was not confirmed".into(),
+                                        );
                                         account_active = false;
                                     }
                                     observe_chat(chat.as_ref(), &server_msg, &metrics);
@@ -3906,16 +3952,23 @@ async fn receive_messages_loop(
                                 }
                             }
                             Some(Ok(Message::Binary(data))) => {
-                                metrics.record_error(format!("Unexpected signaling binary frame ({} bytes), not RTP", data.len()));
+                                metrics.record_error(format!(
+                                    "Unexpected signaling binary frame ({} bytes), not RTP",
+                                    data.len()
+                                ));
                             }
                             Some(Err(e)) => {
-                                tracing::error!("{}: WebSocket error during SSRC wait: {}", client_id, e);
+                                tracing::error!(
+                                    "{client_id}: WebSocket error during SSRC wait: {e}"
+                                );
                                 metrics.record_error(format!("WebSocket error: {}", e));
                                 ws_dead = true;
                                 break;
                             }
                             None => {
-                                metrics.record_error("WebSocket closed during consumer setup".into());
+                                metrics.record_error(
+                                    "WebSocket closed during consumer setup".into(),
+                                );
                                 tracing::info!("{}: WebSocket closed during SSRC wait", client_id);
                                 ws_dead = true;
                                 break;
@@ -3931,7 +3984,7 @@ async fn receive_messages_loop(
             }
 
             // Only resume consumers from the CURRENT batch
-            if !metrics.attempt_accepts_work(attempt) {
+            if !metrics.observations.attempt_accepts_work(attempt) {
                 subscriptions.stop();
             }
             let mut resume_count = 0;
@@ -3940,7 +3993,7 @@ async fn receive_messages_loop(
                 .into_iter()
                 .filter(|consumer| subscriptions.can_resume(&consumer.consumer_id.to_string()))
             {
-                if !metrics.attempt_accepts_work(attempt) {
+                if !metrics.observations.attempt_accepts_work(attempt) {
                     break;
                 }
                 let consumer_id = consumer.consumer_id;
@@ -3952,7 +4005,9 @@ async fn receive_messages_loop(
                 }
                 let resume_msg = ClientMessage::ResumeConsumer { consumer_id };
                 let json = serde_json::to_string(&resume_msg).unwrap();
-                metrics.record_resume_requested(&consumer_id.to_string());
+                metrics
+                    .observations
+                    .record_resume_requested(&consumer_id.to_string());
                 if let Err(e) = write.feed(Message::Text(json.into())).await {
                     metrics.record_error(format!("Consumer resume write failed: {e}"));
                     tracing::error!(
@@ -4221,7 +4276,7 @@ async fn handle_server_message(
             if let Some(grid) = grid {
                 grid.announce(&producer_id, &participant_id.to_string());
             }
-            let retired = metrics.producer_retired(&producer_id);
+            let retired = metrics.observations.producer_retired(&producer_id);
             if let Err(error) =
                 subscriptions.discover_from(&participant_id.to_string(), producer_id, kind, retired)
             {
@@ -4234,7 +4289,10 @@ async fn handle_server_message(
             kind,
             rtp_parameters,
         } => {
-            if !metrics.attempt_accepts_work(metrics.diagnostic_attempt()) {
+            if !metrics
+                .observations
+                .attempt_accepts_work(metrics.diagnostic_attempt())
+            {
                 subscriptions.stop();
                 return;
             }
@@ -4253,11 +4311,21 @@ async fn handle_server_message(
                 .first()
                 .and_then(|encoding| encoding.ssrc);
             if let Some(ssrc) = ssrc {
-                metrics.record_consumer(&consumer_id.to_string(), &producer_id.to_string(), ssrc);
+                metrics.observations.record_consumer(
+                    &consumer_id.to_string(),
+                    &producer_id.to_string(),
+                    ssrc,
+                );
                 if metrics.diagnostics_enabled() {
-                    metrics.diagnostic_event("consumer-created", serde_json::json!({
-                        "consumerId": consumer_id, "producerId": producer_id, "kind": kind, "ssrc": ssrc,
-                    }));
+                    metrics.diagnostic_event(
+                        "consumer-created",
+                        serde_json::json!({
+                            "consumerId": consumer_id,
+                            "producerId": producer_id,
+                            "kind": kind,
+                            "ssrc": ssrc,
+                        }),
+                    );
                 }
             } else {
                 metrics.record_error(format!("Consumer {consumer_id} has no SSRC"));
@@ -4296,9 +4364,12 @@ async fn handle_server_message(
             }
             pending_resumes
                 .retain(|consumer| subscriptions.can_resume(&consumer.consumer_id.to_string()));
-            let (_, unexpected) = metrics.close_producer(&producer_id);
+            let (_, unexpected) = metrics.observations.close_producer(&producer_id);
             if unexpected {
-                metrics.record_error(format!("Server closed active generated producer {producer_id} before its planned lifetime ended"));
+                metrics.record_error(format!(
+                    "Server closed active generated producer {producer_id} before its planned \
+                        lifetime ended"
+                ));
             }
             tracing::debug!("{}: Producer closed: {}", client_id, producer_id);
         }
@@ -4679,11 +4750,13 @@ fn print_usage() {
         "  --warmup <SECS>            Warmup after ramp, before shared counters (default: 10)"
     );
     println!(
-        "  --deadline-grace <SECS>    Watchdog grace after measurement (default: 30; expiry exits 124)"
+        "  --deadline-grace <SECS>    Watchdog grace after measurement (default: 30; expiry \
+            exits 124)"
     );
     println!("  --output-dir <PATH>        Directory for both JSON reports (default: .)");
     println!(
-        "  --diagnostics              Bounded setup-failure/pre-close/stalled RTC stats and lifecycle events"
+        "  --diagnostics              Bounded setup-failure/pre-close/stalled RTC stats and \
+            lifecycle events"
     );
     println!(
         "  --departure <MODE>         abrupt (default) or explicit-leave (requires --diagnostics)"
@@ -4704,7 +4777,8 @@ fn print_usage() {
     println!("  --mode <MODE>              Preset publish ratios: webinar (1%), panel (10%),");
     println!("                             classroom (20%), conference (100%)");
     println!(
-        "  --churn-rate <N>           Clients churning (disconnect/reconnect) per second (default: 0)"
+        "  --churn-rate <N>           Clients churning (disconnect/reconnect) per second \
+            (default: 0)"
     );
     println!("  --profile <NAME>           synthetic (default: one fixed stream, the historical");
     println!("                             baseline) or browser (modeled simulcast, Opus DTX,");
@@ -4724,7 +4798,8 @@ fn print_usage() {
     println!("  --layout <classic|modern>  Browser room layout (default classic)");
     println!("  --audio-only               Send only audio (no video)");
     println!(
-        "  --chat-interval-ms <MS>     Opt-in paced text per client (1000–600000ms), owned loopback only"
+        "  --chat-interval-ms <MS>     Opt-in paced text per client (1000–600000ms), owned \
+            loopback only"
     );
     println!("  --video-only               Send only video (no audio)");
     println!("  -q, --quality <PRESET>     Video quality: 480p (default), 720p, 1080p");
@@ -4738,17 +4813,20 @@ fn print_usage() {
     println!();
     println!("  # Multi-room: 1000 clients across 16 rooms (one per worker)");
     println!(
-        "  cargo run --features load-test --bin load_test -- --clients 1000 --rooms 16 --duration 30"
+        "  cargo run --features load-test --bin load_test -- --clients 1000 --rooms 16 \
+            --duration 30"
     );
     println!();
     println!("  # Webinar: 10 presenters, 990 viewers");
     println!(
-        "  cargo run --features load-test --bin load_test -- --clients 1000 --mode webinar --duration 60"
+        "  cargo run --features load-test --bin load_test -- --clients 1000 --mode webinar \
+            --duration 60"
     );
     println!();
     println!("  # Churn test: 5 clients reconnecting per second");
     println!(
-        "  cargo run --features load-test --bin load_test -- --clients 100 --churn-rate 5 --duration 60"
+        "  cargo run --features load-test --bin load_test -- --clients 100 --churn-rate 5 \
+            --duration 60"
     );
     println!();
     println!("  # Panel discussions: 10% publish, 16 rooms");
@@ -5072,7 +5150,7 @@ mod incremental_receive_tests {
     async fn exercise_incremental_batch(closed_peer: bool) {
         let metrics = Arc::new(MetricsCollector::new("incremental-receiver".into()));
         metrics.enable_diagnostics();
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         let session = Arc::new(Mutex::new(WebRtcSession::new(
             "incremental-receiver".into(),
             metrics.clone(),
@@ -5331,7 +5409,7 @@ mod subscription_loop_tests {
             max_video: usize,
         ) -> Result<Self> {
             let metrics = Arc::new(MetricsCollector::new("queue-receiver".into()));
-            metrics.begin_connection_attempt();
+            metrics.observations.begin_connection_attempt();
             metrics.enable_diagnostics();
             let session = Arc::new(Mutex::new(WebRtcSession::new(
                 "queue-receiver".into(),
@@ -5596,7 +5674,7 @@ mod subscription_loop_tests {
             )
             .await?;
             fixture.consume("first").await?;
-            fixture.metrics.end_session();
+            fixture.metrics.observations.end_session();
             fixture
                 .send(ServerMessage::ProducerClosed {
                     producer_id: media_id("first"),

@@ -23,9 +23,11 @@ pub(super) type Issues = BTreeSet<&'static str>;
 type Fields = BTreeMap<String, Box<RawValue>>;
 
 static INSTANT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-    r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(?:Z|\+00:00)$",
-).expect("fixed UTC instant grammar")
+    Regex::new(concat!(
+        r"^([0-9]{4})-([0-9]{2})-([0-9]{2})",
+        r"T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(?:Z|\+00:00)$",
+    ))
+    .expect("fixed UTC instant grammar")
 });
 
 #[derive(Clone, Debug)]

@@ -6,41 +6,63 @@ use super::{
     watch::{Marks, apply_marks},
 };
 use crate::capacity::json::{self, Json};
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use std::path::Path;
 
 fn count(value: &Json, name: &str) -> Result<i64> {
-    value.get(name).map_or(Ok(0), |value| value.integer(name))
+    let Json::Number(raw) = &value[name] else {
+        bail!("{name} must be a nonnegative integer");
+    };
+    let count = raw
+        .parse::<i64>()
+        .with_context(|| format!("{name} must be an integer"))?;
+    ensure!(count >= 0, "{name} must be nonnegative");
+    Ok(count)
 }
+
 fn number(value: &Json, name: &str) -> Result<f64> {
-    value.get(name).map_or(Ok(0.0), |value| value.number(name))
+    let number = value[name].number(name)?;
+    ensure!(
+        number.is_finite() && number >= 0.0,
+        "{name} must be finite and nonnegative"
+    );
+    Ok(number)
 }
 
 pub(super) fn read_summary(result: &mut StepResult, summary: &Json) -> Result<()> {
     summary.object("summary")?;
+    if summary.get("totalDatagramsSent").is_none() {
+        bail!("the generator does not count its datagrams; rebuild the load-test image");
+    }
     let run = &summary["run"];
     run.object("run")?;
-    result.generator_passed = run["passed"].is_true();
-    let failures = run
-        .get("failureReasons")
-        .map_or(Ok(&[][..]), |value| value.array("failureReasons"))?;
+    let Json::Bool(passed) = run["passed"] else {
+        bail!("run.passed must be a boolean");
+    };
+    result.generator_passed = passed;
+    let failures = run["failureReasons"].array("failureReasons")?;
+    ensure!(
+        failures.iter().all(|reason| reason.string().is_some()),
+        "failureReasons must contain strings"
+    );
     result.generator_failures = failures.iter().take(5).map(Json::display).collect();
     result.generator_failure_count = failures.len() as i64;
     result.generator_errors = count(summary, "totalErrors")?;
     result.failed_connections = count(summary, "failedConnections")?;
     result.failed_consumers = count(summary, "failedConsumers")?;
     result.validated_consumers = count(summary, "validatedConsumers")?;
-    let Some(measurement) = summary.get("measurement") else {
-        return Ok(());
-    };
-    if summary.get("totalDatagramsSent").is_none() {
-        bail!("the generator does not count its datagrams; rebuild the load-test image");
-    }
     result.sent_datagrams = count(summary, "totalDatagramsSent")?;
+    ensure!(
+        result.sent_datagrams > 0,
+        "totalDatagramsSent must be positive to measure drops"
+    );
+    let measurement = &summary["measurement"];
     measurement.object("measurement")?;
     result.received_packets = count(measurement, "packetsReceived")?;
     result.received_payload_bytes = count(measurement, "bytesReceived")?;
-    result.measurement_seconds = number(measurement, "durationMs")? / 1000.0;
+    let duration = count(measurement, "durationMs")?;
+    ensure!(duration > 0, "measurement durationMs must be positive");
+    result.measurement_seconds = duration as f64 / 1000.0;
     if let Some(value @ Json::Object(_)) = summary.get("receiveMediaReady") {
         result.receive_ready_p99_ms = number(value, "p99Ms")?;
     }

@@ -20,7 +20,7 @@ mod restart_browser;
 pub mod sampling;
 mod smoke;
 pub mod subscription;
-pub mod summary;
+mod summary;
 pub mod verdict;
 
 pub(super) mod podman;

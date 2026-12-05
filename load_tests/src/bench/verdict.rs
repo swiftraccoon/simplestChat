@@ -49,24 +49,39 @@ pub struct Diagnostic {
     pub passed: bool,
 }
 
-/// Legacy rows without a stall field remain compatible. New requested reports
-/// must be saved and available; unsupported detector coverage stays distinct.
+/// Requested stall evidence must be written and available.
 pub fn diagnostic(rows: &[Value]) -> Diagnostic {
     let performance = performance(rows);
     let coverage = |key| {
         !rows.is_empty()
-            && rows
-                .iter()
-                .all(|row| row[key]["requested"] == false || row[key]["complete"] == true)
+            && rows.iter().all(|row| {
+                let evidence = &row[key];
+                match row["diagnosticDetail"].as_str() {
+                    Some("full") => evidence["requested"] == true && evidence["complete"] == true,
+                    Some("capture-only") => {
+                        evidence["requested"] == false
+                            && evidence.get("complete") == Some(&Value::Null)
+                    }
+                    _ => false,
+                }
+            })
     };
     let diagnostic_coverage_complete = coverage("diagnosticCoverage");
     let media_diagnostic_coverage_complete = coverage("mediaDiagnosticCoverage");
     let lifecycle_diagnostic_coverage_complete = coverage("lifecycleDiagnosticCoverage");
     let stall_reports_written = rows.iter().all(|row| {
-        row.get("receiverStallReport").is_none()
-            || row["receiverStallReport"]["requested"] == false
-            || row["receiverStallReport"]["written"] == true
-                && row["receiverStallReport"]["available"] == true
+        let stall = &row["receiverStallReport"];
+        match row["diagnosticDetail"].as_str() {
+            Some("full") => {
+                stall["requested"] == true && stall["written"] == true && stall["available"] == true
+            }
+            Some("capture-only") => {
+                stall["requested"] == false
+                    && stall.get("written") == Some(&Value::Null)
+                    && stall.get("available") == Some(&Value::Null)
+            }
+            _ => false,
+        }
     });
     Diagnostic {
         workload_passed: performance.workload_passed,

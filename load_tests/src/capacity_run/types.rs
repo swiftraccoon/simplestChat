@@ -30,31 +30,7 @@ impl std::fmt::Display for Workload {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Browser {
-    pub(super) capture: String,
-    pub(super) speakers: i64,
-    pub(super) viewport_width: i64,
-    pub(super) pixel_ratio: f64,
-    pub(super) layout: String,
-    pub(super) audio_only: bool,
-    pub(super) chat_interval_ms: i64,
-}
-
-impl Default for Browser {
-    fn default() -> Self {
-        Self {
-            capture: "720p".into(),
-            speakers: 1,
-            viewport_width: 1440,
-            pixel_ratio: 2.0,
-            layout: "classic".into(),
-            audio_only: false,
-            chat_interval_ms: 0,
-        }
-    }
-}
+pub(super) use crate::capacity::model::Browser;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -245,7 +245,7 @@ async fn full_fake_calibration_preserves_profiles_bounds_reports_and_journal() {
     .unwrap();
     let bytes = std::fs::read(output.join("calibration.json")).unwrap();
     let report = crate::capacity::json::parse(&bytes).unwrap();
-    assert_eq!(report["schemaVersion"].integer("schema").unwrap(), 1);
+    assert_eq!(report["schemaVersion"].integer("schema").unwrap(), 2);
     assert_eq!(report["steps"].array("steps").unwrap().len(), 3);
     assert_eq!(
         report["measurement"]["browser"]["capture"].string(),
@@ -256,12 +256,10 @@ async fn full_fake_calibration_preserves_profiles_bounds_reports_and_journal() {
         Some("step-limited")
     );
     assert!(report["projection"]["lowerBound"].is_true());
-    assert_eq!(
-        report["cost"]["participantsPerMonthlyDollar"]
-            .number("cost")
-            .unwrap(),
-        f64::INFINITY
-    );
+    assert!(matches!(
+        report["cost"]["participantsPerMonthlyDollar"],
+        crate::capacity::json::Json::Null
+    ));
     assert!(!bytes.ends_with(b"\n"));
     assert!(output.join("ownership.json").is_file());
     assert!(!output.join("failure.json").exists());
@@ -500,4 +498,21 @@ async fn a_failed_host_probe_leaves_private_failure_receipt_and_exact_creation_i
             .iter()
             .all(|(args, _)| args[0] != "rm")
     );
+}
+
+#[tokio::test]
+async fn a_trial_requires_final_refusals_and_a_memory_sample_for_a_limited_server() {
+    for observation in ["refused joins", "memory"] {
+        let directory = Directory::new();
+        let engine = FakeEngine::new(Arc::new(FakeClock::default()));
+        {
+            let mut state = engine.state.lock().unwrap();
+            state.missing_refusals = observation == "refused joins";
+            state.missing_memory = observation == "memory";
+        }
+        let result = measured_step(&engine, &directory, &Cancellation::default()).await;
+        assert!(result.error.contains(observation), "{}", result.error);
+        let verdict = super::judge::judge(&result, Limits::default());
+        assert!(!verdict.valid && !verdict.passed);
+    }
 }

@@ -1,6 +1,4 @@
-//! Pure private-VPS request and evidence policy. No function starts a runtime,
-//! process, SSH connection, engine, service or workload. Python remains the
-//! operational reference until host-binary distribution and Tier 2 ownership are ported.
+//! Shared request, measurement and container identity checks for the capacity host and controller.
 
 use super::json::{self, Json};
 use anyhow::{Result, ensure};
@@ -40,7 +38,7 @@ fn hex(value: &str, length: usize) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 fn integer_token(value: &str) -> bool {
-    !value.contains(['.', 'e', 'E']) && !matches!(value, "NaN" | "Infinity" | "-Infinity")
+    !value.contains(['.', 'e', 'E'])
 }
 fn number(value: &Json, minimum: f64, maximum: f64) -> Result<f64> {
     let Json::Number(_) = value else {
@@ -161,7 +159,7 @@ impl Request {
     }
 }
 
-/// Bounded private worker evidence, retaining the original extended JSON bytes.
+/// Bounded private worker evidence, retaining the original JSON bytes.
 /// This data is neither executable provenance nor container cleanup authority.
 #[derive(Clone)]
 pub struct Outcome {
@@ -432,43 +430,6 @@ pub fn capacity_arguments(request: &Request, images: &[u8]) -> Result<Vec<String
     Ok(args)
 }
 
-fn numeric_equal(a: &str, b: &str) -> bool {
-    if integer_token(a) && integer_token(b) {
-        return if a == "-0" { "0" } else { a } == if b == "-0" { "0" } else { b };
-    }
-    if integer_token(a) || integer_token(b) {
-        let (integer, float) = if integer_token(a) { (a, b) } else { (b, a) };
-        let value = float.parse::<f64>().unwrap_or(f64::NAN);
-        return value.is_finite()
-            && value.fract() == 0.0
-            && (if value == 0.0 {
-                "0".into()
-            } else {
-                format!("{value:.0}")
-            }) == if integer == "-0" { "0" } else { integer };
-    }
-    a.parse::<f64>().unwrap_or(f64::NAN) == b.parse::<f64>().unwrap_or(f64::NAN)
-}
-fn equal(a: &Json, b: &Json) -> bool {
-    match (a, b) {
-        (Json::Null, Json::Null) => true,
-        (Json::String(a), Json::String(b)) => a == b,
-        (Json::Number(a), Json::Number(b)) => numeric_equal(a, b),
-        (Json::Bool(a), Json::Bool(b)) => a == b,
-        (Json::Bool(a), Json::Number(b)) => numeric_equal(if *a { "1" } else { "0" }, b),
-        (Json::Number(a), Json::Bool(b)) => numeric_equal(a, if *b { "1" } else { "0" }),
-        (Json::Array(a), Json::Array(b)) => {
-            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equal(a, b))
-        }
-        (Json::Object(a), Json::Object(b)) => {
-            a.len() == b.len()
-                && a.iter()
-                    .all(|(key, value)| b.get(key).is_some_and(|b| equal(value, b)))
-        }
-        _ => false,
-    }
-}
-
 /// A workload lower bound remains distinct from failed and invalid observations.
 #[derive(Debug)]
 pub struct Assessment {
@@ -500,22 +461,16 @@ impl Assessment {
 pub fn assess(bytes: &[u8], request: &Request) -> Result<Assessment> {
     let report = decode(bytes, MAX_JSON)?;
     object(&report)?;
+    let (profile, _) = super::model::calibration(&report)?;
+    let expected_browser = super::model::Browser {
+        audio_only: request.value["audioOnly"].is_true(),
+        speakers: integer(&request.value["speakers"], 1, 64)? as i64,
+        chat_interval_ms: integer(&request.value["chatIntervalMs"], 0, 600_000)? as i64,
+        ..Default::default()
+    };
     ensure!(
-        equal(&report["schemaVersion"], &Json::Number("1".into())),
-        "invalid_calibration_schema"
-    );
-    let measurement = &report["measurement"];
-    object(measurement)?;
-    let browser = &measurement["browser"];
-    object(browser)?;
-    ensure!(
-        equal(&measurement["meetingSize"], &request.value["meetingSize"]),
-        "measurement_shape_mismatch"
-    );
-    ensure!(
-        ["audioOnly", "speakers", "chatIntervalMs"]
-            .iter()
-            .all(|name| equal(&browser[name], &request.value[name])),
+        profile.meeting_size == integer(&request.value["meetingSize"], 2, 64)? as i64
+            && profile.browser == expected_browser,
         "measurement_shape_mismatch"
     );
     for role in ["server", "generator"] {
@@ -623,9 +578,7 @@ impl Residuals {
 }
 
 /// Projects observations without granting cleanup authority. Ownership parity
-/// covers the engine's string-valued image identities. Malformed nested NaN image
-/// values remain unconfirmed rather than inheriting CPython container-identity
-/// equality for its shared NaN decoder constant.
+/// covers the engine's string-valued image identities.
 pub fn residuals(snapshot: &Snapshot) -> Result<Residuals> {
     ensure!(
         snapshot.after.iter().all(|id| hex(id, 64)),
@@ -676,8 +629,10 @@ pub fn residuals(snapshot: &Snapshot) -> Result<Residuals> {
         object(config)?;
         let confirmed = owned.contains(id)
             && expected.get(name).is_some_and(|entry| {
-                equal(&config["Image"], &entry["image"])
-                    && (matches!(entry["id"], Json::Null) || equal(&entry["id"], &value["Id"]))
+                config["Image"]
+                    .string()
+                    .is_some_and(|image| entry["image"].string() == Some(image))
+                    && (matches!(entry["id"], Json::Null) || entry["id"].string() == Some(id))
             });
         let state = &value["State"];
         object(state)?;

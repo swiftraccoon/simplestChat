@@ -621,11 +621,12 @@ survive later cleanup failures; an earlier failure retains precedence.
 Completed generator exits 0 and 1 retain the original eight delivery counters as
 evidence; delivery failure alone does not fail this impairment measurement.
 Admission also requires schema 2, `run.completed`, matching workload/executable
-metadata, all eight explicitly present unsigned counters, bounded nofollow
-summary input and a clean server exit. The old shell accepted any generator
-status whenever a summary existed. Refusing abnormal
-statuses, cancellation, incomplete summaries and unproven cleanup is a deliberate
-correction. Delivery verdicts do not establish decoded browser quality or capacity.
+metadata, bounded nofollow summary input and a clean server exit. Local, Podman
+and impaired benchmarks read the same required unsigned generator counters.
+The impaired report publishes eight of those counters, including explicit zeros.
+The old shell accepted any generator status whenever a summary existed. Refusing
+abnormal statuses, cancellation, incomplete summaries and unproven cleanup is a
+deliberate correction. Delivery verdicts do not establish decoded browser quality or capacity.
 
 Measured execution is silent, a console-output compatibility change. The fixed
 eight counters move to `impaired-summary.json`; `impaired-exit.json` records
@@ -905,8 +906,11 @@ CPU quota ran out in under 10 % of its periods and it never reported itself
 saturated, and memory stayed under 85 % of its limit. A generator throttled in
 more than 5 % of its CPU periods while clients joined or during the window, a
 step without CPU readings for its window or without two readings of every
-worker's load, or one that could not run is invalid instead: it measured the
-generator or the tooling, not the server. Each search projects from a passing
+worker's load, or one that could not run is invalid. The generator summary must
+record its verdict, reasons, error and delivery counts, a positive datagram
+count and a positive measurement duration. A final refused-join counter and,
+for a memory-limited server, at least one memory reading are required. Missing
+or malformed required evidence yields an invalid trial with a reason. Each search projects from a passing
 step's load toward the guard, bisects between a pass and a failure, and stops
 when they are within 10 %; a ceiling is *measured* only with a failure above
 it, otherwise the report says "at least" and why (the generator ran out of CPU,
@@ -940,18 +944,12 @@ host's actual plan. Add `--calibration /path/to/calibration.json` to `suggest`
 to use a compatible measured report instead of the reference figures.
 Use `--env` to print only environment settings. Both offline commands retain
 the original CPU, memory, port-headroom and workload-shape policy. Calibration
-reads preserve the reference's 128 MiB regular-file bound and refuse final
-symlinks; numeric tokens retain Python rounding and its legacy nonfinite JSON
-values. Multi-report `compare` conservatively refuses NaN-valued workload
-profiles. Python 3.13+ also refuses them; Python 3.12 and earlier can merge those
-profiles through dataclass tuple identity checks on the decoder's shared NaN
-object. The [dataclass equality change](https://docs.python.org/3/library/dataclasses.html)
-is tested explicitly without changing Rust's refusal. Single-report legacy NaN
-output retains full reference parity on these versions.
-The Python runner and Ansible filter remain the reference, including
-for the managed remote controller. The Rust run policy is checked against the
-Python parser, judging, search, report, projection and pricing fixtures; its
-process and container ownership tests use fake engines rather than a live load.
+inputs are regular files of at most 128 MiB. Both commands require schema
+version 2, the complete browser workload profile, and the current camelCase
+ceiling fields. Reports use standard JSON. An undefined cost ratio is `null`.
+Regenerate an obsolete calibration with `capacity run` before sizing a host.
+The Rust measurement engine runs locally or through the managed Rust controller.
+Recorded Python outputs test the sizing and pricing calculations.
 
 Measured runs create fresh private directories, journal creation intent and
 immutable IDs, and inspect the exact name, image and run label before stopping

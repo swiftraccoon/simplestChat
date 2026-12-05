@@ -98,6 +98,10 @@ fn suggest(options: Options) -> Result<String> {
         memory_gib.is_finite() && memory_gib * 1024.0 < -(i64::MIN as f64),
         "host memory is outside the integer range"
     );
+    ensure!(
+        options.port_mbps.is_finite() && options.included_egress_tb.is_finite(),
+        "network capacity and transfer allowance must be finite"
+    );
     let port_mbps = if options.port_mbps == 0.0 {
         1000.0
     } else {
@@ -107,8 +111,7 @@ fn suggest(options: Options) -> Result<String> {
         .calibration
         .filter(|path| !path.as_os_str().is_empty())
     {
-        let report = json::read(&path)?;
-        let profile = model::Profile::read(&report)?;
+        let (profile, ceilings) = model::calibration(&json::read(&path)?)?;
         ensure!(
             profile == model::Profile::default(),
             concat!(
@@ -118,10 +121,7 @@ fn suggest(options: Options) -> Result<String> {
             ),
             profile.describe()
         );
-        (
-            model::ceilings(&report)?,
-            format!("ceilings from {}", path.display()),
-        )
+        (ceilings, format!("ceilings from {}", path.display()))
     } else {
         (
             model::reference(),

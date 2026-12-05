@@ -1,5 +1,4 @@
-//! Durable handoff intent and the existing private report shape. Retained
-//! extended-number payloads are projected through the established capacity codec.
+//! Durable handoff intent and private measurements with exact JSON numeric tokens.
 
 use super::{Result, failure};
 use serde_json::{Value, json};

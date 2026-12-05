@@ -562,105 +562,151 @@ impl Measurements {
         let owners = self.window.publisher_owners.lock().unwrap();
         let attempts = self.attempts.lock().unwrap();
         let measurement = self.measurement.lock().unwrap();
-        attempts.iter().enumerate().map(|(index, state)| {
-            let mut report = state.report.clone();
-            if let Some(plan) = &state.plan {
-                let start = (state.started + std::time::Duration::from_secs(3)).max(self.window.start);
-                let end = plan.deadline.min(self.window.end);
-                let begin_bucket = start.saturating_duration_since(self.window.start)
-                    .as_millis().div_ceil(1000) as usize;
-                let end_bucket = end.saturating_duration_since(self.window.start).as_secs() as usize;
-                let planned_eligible_seconds = if plan.planned_targets.is_some() {
-                    self.window.end.duration_since(self.window.start).as_secs() as usize
-                } else {
-                    end_bucket.saturating_sub(begin_bucket)
-                };
-                let validated = |is_audio| delivery.iter()
-                    .filter(|consumer| consumer.attempt == Some(index + 1) && consumer.passed
-                        && consumer.is_audio == Some(is_audio))
-                    .filter_map(|consumer| owners.get(&consumer.producer_id))
-                    .filter(|(owner, kind)| *kind == is_audio && *owner != self.client_id && plan.stable_publishers.contains(owner))
-                    .map(|(owner, _)| owner)
-                    .collect::<std::collections::HashSet<_>>().len();
-                let planned = plan.planned_targets.as_ref().map(|targets| {
-                    planned_subscription_coverage(
-                        &self.client_id,
-                        index + 1,
-                        targets,
-                        delivery,
-                        &owners,
-                        planned_eligible_seconds,
-                    )
-                });
-                let validated_audio = planned.as_ref().map_or_else(|| validated(true), |coverage| coverage.validated_audio);
-                let validated_video = planned.as_ref().map_or_else(|| validated(false), |coverage| coverage.validated_video);
-                let packets_queued = measurement.queued_by_attempt.get(&(index + 1))
-                    .map_or(0, |queued| queued.packets);
-                let mut failure_reasons = Vec::new();
-                if report.room_join_ms.is_none() {
-                    failure_reasons.push("Room admission did not complete".into());
-                }
-                if state.failed {
-                    failure_reasons.push("A client, signaling or media error was recorded for this attempt".into());
-                }
-                let planned_subscriptions = planned.map(|mut evaluation| {
-                    if planned_eligible_seconds == 0 {
-                        evaluation.failure_reasons.push("The planned graph has no complete measurement seconds".into());
+        attempts
+            .iter()
+            .enumerate()
+            .map(|(index, state)| {
+                let mut report = state.report.clone();
+                if let Some(plan) = &state.plan {
+                    let start =
+                        (state.started + std::time::Duration::from_secs(3)).max(self.window.start);
+                    let end = plan.deadline.min(self.window.end);
+                    let begin_bucket = start
+                        .saturating_duration_since(self.window.start)
+                        .as_millis()
+                        .div_ceil(1000) as usize;
+                    let end_bucket =
+                        end.saturating_duration_since(self.window.start).as_secs() as usize;
+                    let planned_eligible_seconds = if plan.planned_targets.is_some() {
+                        self.window.end.duration_since(self.window.start).as_secs() as usize
+                    } else {
+                        end_bucket.saturating_sub(begin_bucket)
+                    };
+                    let validated = |is_audio| {
+                        delivery
+                            .iter()
+                            .filter(|consumer| {
+                                consumer.attempt == Some(index + 1)
+                                    && consumer.passed
+                                    && consumer.is_audio == Some(is_audio)
+                            })
+                            .filter_map(|consumer| owners.get(&consumer.producer_id))
+                            .filter(|(owner, kind)| {
+                                *kind == is_audio
+                                    && *owner != self.client_id
+                                    && plan.stable_publishers.contains(owner)
+                            })
+                            .map(|(owner, _)| owner)
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                    };
+                    let planned = plan.planned_targets.as_ref().map(|targets| {
+                        planned_subscription_coverage(
+                            &self.client_id,
+                            index + 1,
+                            targets,
+                            delivery,
+                            &owners,
+                            planned_eligible_seconds,
+                        )
+                    });
+                    let validated_audio = planned
+                        .as_ref()
+                        .map_or_else(|| validated(true), |coverage| coverage.validated_audio);
+                    let validated_video = planned
+                        .as_ref()
+                        .map_or_else(|| validated(false), |coverage| coverage.validated_video);
+                    let packets_queued = measurement
+                        .queued_by_attempt
+                        .get(&(index + 1))
+                        .map_or(0, |queued| queued.packets);
+                    let mut failure_reasons = Vec::new();
+                    if report.room_join_ms.is_none() {
+                        failure_reasons.push("Room admission did not complete".into());
                     }
-                    if state.started > self.window.start
-                        || report.room_join_ms.is_some_and(|elapsed| {
-                            state.started + std::time::Duration::from_millis(elapsed) > self.window.start
-                        })
-                    {
-                        evaluation.failure_reasons.push("Planned room admission completed after the shared measurement window began".into());
+                    if state.failed {
+                        failure_reasons.push(
+                            "A client, signaling or media error was recorded for this attempt"
+                                .into(),
+                        );
                     }
-                    if plan.deadline < self.window.end {
-                        evaluation.failure_reasons.push("Planned attempt lifetime does not cover the full shared measurement window".into());
-                    }
-                    if evaluation.report.targets.audio.len() != plan.expected_audio
-                        || evaluation.report.targets.video.len() != plan.expected_video
-                    {
-                        evaluation.failure_reasons.push("Planned subscription counts disagree with attempt expectations".into());
-                    }
-                    // The exact-graph verdict is scoped to the attempt: an
-                    // attempt that failed cannot carry a passing graph.
-                    evaluation.report.passed =
-                        failure_reasons.is_empty() && evaluation.failure_reasons.is_empty();
-                    failure_reasons.extend(evaluation.failure_reasons);
-                    evaluation.report
-                });
-                if planned_eligible_seconds > 0 {
-                    for (kind, expected, observed) in [
-                        ("audio", plan.expected_audio, validated_audio),
-                        ("video", plan.expected_video, validated_video),
-                    ] {
-                        if observed < expected {
-                            failure_reasons.push(format!(
-                                "Expected {expected} distinct stable {kind} publishers with validated delivery, observed {observed}"
-                            ));
+                    let planned_subscriptions =
+                        planned.map(|mut evaluation| {
+                            if planned_eligible_seconds == 0 {
+                                evaluation.failure_reasons.push(
+                                    "The planned graph has no complete measurement seconds".into(),
+                                );
+                            }
+                            if state.started > self.window.start
+                                || report.room_join_ms.is_some_and(|elapsed| {
+                                    state.started + std::time::Duration::from_millis(elapsed)
+                                        > self.window.start
+                                })
+                            {
+                                evaluation.failure_reasons.push(
+                            "Planned room admission completed after the shared measurement \
+                                window began".into(),
+                        );
+                            }
+                            if plan.deadline < self.window.end {
+                                evaluation.failure_reasons.push(
+                            "Planned attempt lifetime does not cover the full shared measurement \
+                                window".into(),
+                        );
+                            }
+                            if evaluation.report.targets.audio.len() != plan.expected_audio
+                                || evaluation.report.targets.video.len() != plan.expected_video
+                            {
+                                evaluation.failure_reasons.push(
+                            "Planned subscription counts disagree with attempt expectations".into(),
+                        );
+                            }
+                            // The exact-graph verdict is scoped to the attempt: an
+                            // attempt that failed cannot carry a passing graph.
+                            evaluation.report.passed =
+                                failure_reasons.is_empty() && evaluation.failure_reasons.is_empty();
+                            failure_reasons.extend(evaluation.failure_reasons);
+                            evaluation.report
+                        });
+                    if planned_eligible_seconds > 0 {
+                        for (kind, expected, observed) in [
+                            ("audio", plan.expected_audio, validated_audio),
+                            ("video", plan.expected_video, validated_video),
+                        ] {
+                            if observed < expected {
+                                failure_reasons.push(format!(
+                                    "Expected {expected} distinct stable {kind} publishers with \
+                                    validated delivery, observed {observed}"
+                                ));
+                            }
+                        }
+                        if plan.is_publisher && packets_queued == 0 {
+                            failure_reasons.push(
+                                "Publisher queued no media in this attempt's measurement \
+                                interval"
+                                    .into(),
+                            );
                         }
                     }
-                    if plan.is_publisher && packets_queued == 0 {
-                        failure_reasons.push("Publisher queued no media in this attempt's measurement interval".into());
-                    }
+                    let skipped_short_tail = plan.planned_targets.is_none()
+                        && planned_eligible_seconds == 0
+                        && failure_reasons.is_empty();
+                    report.coverage = Some(AttemptCoverage {
+                        planned_eligible_seconds,
+                        expected_audio: plan.expected_audio,
+                        expected_video: plan.expected_video,
+                        validated_audio,
+                        validated_video,
+                        packets_queued,
+                        passed: planned_eligible_seconds > 0 && failure_reasons.is_empty(),
+                        skipped_short_tail,
+                        failure_reasons,
+                        planned_subscriptions,
+                    });
                 }
-                let skipped_short_tail = plan.planned_targets.is_none()
-                    && planned_eligible_seconds == 0 && failure_reasons.is_empty();
-                report.coverage = Some(AttemptCoverage {
-                    planned_eligible_seconds,
-                    expected_audio: plan.expected_audio,
-                    expected_video: plan.expected_video,
-                    validated_audio,
-                    validated_video,
-                    packets_queued,
-                    passed: planned_eligible_seconds > 0 && failure_reasons.is_empty(),
-                    skipped_short_tail,
-                    failure_reasons,
-                    planned_subscriptions,
-                });
-            }
-            report
-        }).collect()
+                report
+            })
+            .collect()
     }
 }
 
@@ -752,7 +798,8 @@ pub(super) fn planned_subscription_coverage(
             || consumer.packets_by_second.contains(&0)
         {
             failure_reasons.push(format!(
-                "Planned {} edge from {publisher} did not deliver in every shared measurement second with a full-window owned lifetime",
+                "Planned {} edge from {publisher} did not deliver in every shared measurement \
+                    second with a full-window owned lifetime",
                 media_kind(*is_audio),
             ));
             continue;

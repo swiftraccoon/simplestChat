@@ -301,7 +301,9 @@ impl PeerConnectionEventHandler for TransportEvents {
                 );
             }
             if state == RTCPeerConnectionState::Connected {
-                metrics.mark_media_ready_for_attempt(self.diagnostic_attempt, self.is_send);
+                metrics
+                    .observations
+                    .mark_media_ready_for_attempt(self.diagnostic_attempt, self.is_send);
             }
             if state == RTCPeerConnectionState::Failed && !*self.cancellation.borrow() {
                 metrics.record_error_for_attempt(
@@ -1711,7 +1713,8 @@ fn generate_remote_sdp(
             let ssrc = consumer.ssrc;
             sdp.push_str(&format!(
                 "a=msid:mediasoup-{ssrc} consumer-{ssrc}\r\n\
-                 a=ssrc:{ssrc} cname:mediasoup\r\na=ssrc:{ssrc} msid:mediasoup-{ssrc} consumer-{ssrc}\r\n"
+                 a=ssrc:{ssrc} cname:mediasoup\r\n\
+                 a=ssrc:{ssrc} msid:mediasoup-{ssrc} consumer-{ssrc}\r\n"
             ));
         }
     }
@@ -1746,7 +1749,7 @@ mod migration_tests {
             let metrics = Arc::new(super::super::metrics::MetricsCollector::new(
                 "feedback-test".into(),
             ));
-            metrics.begin_connection_attempt();
+            metrics.observations.begin_connection_attempt();
             metrics.enable_diagnostics();
             Self {
                 observer: VideoFeedbackObserver {
@@ -1839,6 +1842,7 @@ mod migration_tests {
             .metrics
             .as_ref()
             .unwrap()
+            .observations
             .begin_connection_attempt();
         fixture.receive(vec![pli(7), pli(7), pli(7)]);
         assert!(fixture.observer.requests.take());
@@ -2151,7 +2155,7 @@ mod migration_tests {
         let metrics = Arc::new(super::super::metrics::MetricsCollector::new(
             "live-receiver".into(),
         ));
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         let mut source: Option<Arc<dyn PeerConnection>> = None;
         let mut receiver: Option<WebRtcTransport> = None;
         let mut writer: Option<tokio::task::JoinHandle<Result<()>>> = None;
@@ -2313,7 +2317,7 @@ mod migration_tests {
                         tracks.push(add_loopback_track(&peer, tracks.len()).await?);
                     }
                     for track in &tracks[previous..] {
-                        metrics.record_consumer(
+                        metrics.observations.record_consumer(
                             &format!("consumer-{}", track.ssrc),
                             &format!("producer-{}", track.ssrc),
                             track.ssrc,

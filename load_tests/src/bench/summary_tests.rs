@@ -29,7 +29,7 @@ fn evidence_admission_matches_reference_for_completed_failures_and_foreign_input
         "completed":true,"passed":false,"startedAt":"2026-10-21T00:00:00.000Z",
         "finishedAt":"2026-10-21T00:01:15.000Z","configuration":{
         "diagnostics":true,"departure":"abrupt","rampUpSecs":5,
-        "warmupSecs":10,"durationSecs":60,"subscriptionPlan":null,"subscriptionSeed":null},
+        "warmupSecs":10,"durationSecs":60,"subscriptionPlan":"fifo","subscriptionSeed":null},
         "provenance":{"generatorBinarySha256":hash}}});
     let mut cases = Vec::new();
     let mut variants = vec![summary.clone()];
@@ -58,7 +58,12 @@ fn evidence_admission_matches_reference_for_completed_failures_and_foreign_input
         ),
         (
             "/run/configuration/subscriptionPlan",
-            vec![json!("fifo"), json!("ring-v1"), json!(1)],
+            vec![
+                Value::Null,
+                json!("ring-v1"),
+                json!({"fifo":null}),
+                json!(1),
+            ],
         ),
         (
             "/run/configuration/subscriptionSeed",

@@ -251,8 +251,7 @@ Each stream also includes its native score (0–10) and a nullable `encodingInde
 The index is a producer's encoding position, matched by SSRC from cached producer
 metadata; consumer rows and unavailable matches use null. A zero score is a
 worker observation, not proof of a receiver freeze. The counter request and
-cached metadata are separate observations. The local reader still accepts exact
-version 1 snapshots, whose encoding and score context is unavailable.
+cached metadata are separate observations. The reader requires version 2 and validates both fields on every stream.
 
 ### Correlate native media warnings
 
@@ -312,7 +311,11 @@ retroactively.
 Full local diagnostic runs also write `receiver-stall-report.json` after the
 owned processes stop, including when the workload fails. It connects recorded
 receiver-stall triggers to the existing scheduled SFU observations for both
-publisher ingress and consumer forwarding. It makes no additional native requests.
+publisher ingress and consumer forwarding without additional native requests.
+A full run passes only when the report
+is written and available and all three diagnostic coverage checks are complete.
+Capture-only rows explicitly mark these reports unrequested. A missing outcome
+fails the verdict.
 
 Entries identify the client, connection attempt and consumer by one-based
 ordinals, retain the failing delivery interval, and link the receiver capture by

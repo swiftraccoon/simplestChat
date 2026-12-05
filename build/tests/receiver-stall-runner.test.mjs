@@ -20,7 +20,7 @@ function summary() {
   return { schemaVersion: 2, passed: false, diagnosticFailures: 1,
     run: { completed: true, startedAt: '2026-09-12T10:00:00Z', finishedAt: '2026-09-12T10:00:28Z',
       provenance: { generatorBinarySha256: generatorSha256 },
-      configuration: { diagnostics: true, departure: 'abrupt', rampUpSecs: 3, warmupSecs: 10, durationSecs: 15 } } };
+      configuration: { diagnostics: true, subscriptionPlan: 'fifo', departure: 'abrupt', rampUpSecs: 3, warmupSecs: 10, durationSecs: 15 } } };
 }
 
 async function directoryFixture(t) {

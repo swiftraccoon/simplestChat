@@ -259,8 +259,7 @@ async fn workload(
 fn admit(plan: &Plan, output: &Output, exit: Option<&Exit>) -> Result<Value> {
     plan.server.verify()?;
     plan.generator.verify()?;
-    let value = output.read_summary()?;
-    let summary = summary::parse(&value)?;
+    let summary = summary::parse(&output.read_summary()?)?;
     anyhow::ensure!(
         summary.schema_version == 2 && summary.run.completed,
         "Incomplete impaired generator summary"
@@ -310,7 +309,7 @@ fn admit(plan: &Plan, output: &Output, exit: Option<&Exit>) -> Result<Value> {
             "Foreign impaired summary"
         );
     }
-    summary.impaired_projection(&value)
+    Ok(serde_json::to_value(summary.delivery)?)
 }
 
 /// No resource-dependent reader runs until both owned groups and their sinks

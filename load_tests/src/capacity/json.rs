@@ -1,8 +1,4 @@
-//! Bounded calibration JSON with Python's original numeric-token semantics.
-//!
-//! Serde owns structural JSON parsing. A lexical adapter retains number tokens
-//! for correctly rounded f64 conversion and the reference's NaN/Infinity values;
-//! it neither accepts comments/JSON5 nor reinterprets strings or object keys.
+//! Bounded standard JSON with exact numeric tokens for workload evidence.
 //! Inputs are limited to 128 MiB and one million combined numeric tokens and
 //! distinct strings. The internal adapted JSON is limited to 256 MiB and 16 times
 //! the input size (with a 64 KiB floor). These bounds are checked before adapting;
@@ -57,24 +53,21 @@ impl Json {
 
     pub(crate) fn number(&self, what: &str) -> Result<f64> {
         if let Self::Number(value) = self {
-            Ok(match value.as_str() {
-                "NaN" => f64::NAN,
-                "Infinity" => f64::INFINITY,
-                "-Infinity" => f64::NEG_INFINITY,
-                _ => value.parse()?,
-            })
+            let number: f64 = value.parse()?;
+            ensure!(number.is_finite(), "{what} must be finite");
+            Ok(number)
         } else {
             anyhow::bail!("{what} must be a number")
         }
     }
 
     pub(crate) fn integer(&self, what: &str) -> Result<i64> {
-        let number = self.number(what)?;
-        ensure!(
-            number.is_finite() && number >= i64::MIN as f64 && number < -(i64::MIN as f64),
-            "{what} is outside the integer range"
-        );
-        Ok(number as i64)
+        match self {
+            Self::Number(value) => value
+                .parse()
+                .map_err(|_| anyhow::anyhow!("{what} must be an integer")),
+            _ => anyhow::bail!("{what} must be an integer"),
+        }
     }
 
     pub(crate) fn string(&self) -> Option<&str> {
@@ -102,11 +95,7 @@ impl Json {
             Self::Null => "None".into(),
             Self::Bool(value) => if *value { "True" } else { "False" }.into(),
             Self::String(value) => value.clone(),
-            Self::Number(value)
-                if !value.contains(['.', 'e', 'E'])
-                    && !value.contains("Infinity")
-                    && value != "NaN" =>
-            {
+            Self::Number(value) if !value.contains(['.', 'e', 'E']) => {
                 if value == "-0" {
                     "0".into()
                 } else {
@@ -168,9 +157,6 @@ struct Token {
 }
 
 fn numeric(token: &str) -> bool {
-    if matches!(token, "NaN" | "Infinity" | "-Infinity") {
-        return true;
-    }
     let bytes = token.as_bytes();
     let mut position = usize::from(bytes.first() == Some(&b'-'));
     if bytes.get(position) == Some(&b'0') {
@@ -213,7 +199,7 @@ fn numeric(token: &str) -> bool {
             return false;
         }
     }
-    position == bytes.len()
+    position == bytes.len() && token.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Json> {
@@ -246,7 +232,7 @@ fn parse_bounded(bytes: &[u8], maximum: usize, items: usize) -> Result<Json> {
                 ensure!(strings.len() + tokens.len() < items, "too many JSON items");
                 strings.insert(value);
             }
-        } else if matches!(bytes[position], b'-' | b'0'..=b'9' | b'N' | b'I') {
+        } else if matches!(bytes[position], b'-' | b'0'..=b'9') {
             while position < bytes.len() && !b" \t\r\n,]}:".contains(&bytes[position]) {
                 position += 1;
             }
@@ -364,22 +350,17 @@ mod tests {
     #[test]
     fn decoded_keys_and_values_cannot_collide_with_retained_numeric_tokens() {
         let source = br#"{"\u0040capacity:0:key":["\u0040capacity:1:NaN","@capacity:2:",
-            -0,1.00,1e+03,9007199254740993,NaN,Infinity,-Infinity]}"#;
+            -0,1.00,1e+03,9007199254740993]}"#;
         let value = parse(source).unwrap();
         let Json::Array(values) = &value["@capacity:0:key"] else {
             panic!("expected array")
         };
         assert!(matches!(&values[0], Json::String(v) if v == "@capacity:1:NaN"));
         assert!(matches!(&values[1], Json::String(v) if v == "@capacity:2:"));
-        for (value, expected) in values[2..].iter().zip([
-            "-0",
-            "1.00",
-            "1e+03",
-            "9007199254740993",
-            "NaN",
-            "Infinity",
-            "-Infinity",
-        ]) {
+        for (value, expected) in values[2..]
+            .iter()
+            .zip(["-0", "1.00", "1e+03", "9007199254740993"])
+        {
             assert!(matches!(value, Json::Number(token) if token == expected));
         }
     }

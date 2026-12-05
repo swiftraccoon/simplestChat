@@ -72,8 +72,8 @@ pub(super) fn row(data: &Data, evidence: Evidence<'_>) -> Result<Value> {
         "receivedPacketsPerSecond":summary.measurement.packets_received as f64
             / (summary.measurement.duration_ms as f64 / 1000.0),
         "keyframesGenerated":summary.keyframes_generated,
-        "keyframesRequested":summary.keyframes_requested,
-        "bandwidthEstimates":summary.bandwidth_estimates,
+        "keyframesRequested":summary.delivery.keyframes_requested,
+        "bandwidthEstimates":summary.delivery.bandwidth_estimates,
         "clientsWithBandwidthEstimate":summary.clients_with_bandwidth_estimate,
         "serverCpuPercent":server.cpu_percent_of_one_core,
         "serverPeakRssMiB":server.peak_rss_mi_b,
@@ -85,8 +85,8 @@ pub(super) fn row(data: &Data, evidence: Evidence<'_>) -> Result<Value> {
         "generatorPeakRssMiB":generator.peak_rss_mi_b,
         "cleanupMs":cleanup_ms, "serverResources":server, "generatorResources":generator,
         "serverAttribution":attribution,
-        "media":{"validatedConsumers":summary.validated_consumers,
-            "failedConsumers":summary.failed_consumers,
+        "media":{"validatedConsumers":summary.delivery.validated_consumers,
+            "failedConsumers":summary.delivery.failed_consumers,
             "skippedShortLivedConsumers":summary.skipped_short_lived_consumers},
         "serverUdp":udp, "serverMetricsAtFinish":metrics,
     });

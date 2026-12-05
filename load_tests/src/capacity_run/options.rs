@@ -52,7 +52,7 @@ impl Default for Options {
             output: None,
             label: String::new(),
             workloads: Workload::ALL.to_vec(),
-            meeting_size: 5,
+            meeting_size: crate::capacity::model::DEFAULT_MEETING_SIZE,
             server_cpus: None,
             generator_cpus: None,
             app_cpus: None,
@@ -166,18 +166,12 @@ pub(super) fn parse(arguments: &[OsString]) -> Result<Options> {
             "--first-size" => options.first_size = Some(value.parse()?),
             "--steps" => options.steps = Some(value.parse()?),
             "--server-env" => options.server_env.push(server_env(value)?),
-            "--capture" => {
-                ensure!(["720p", "1080p"].contains(&value), "unknown capture");
-                options.browser.capture = value.into();
-            }
+            "--capture" => options.browser.capture = value.into(),
             "--speakers" => options.browser.speakers = value.parse()?,
             "--chat-interval-ms" => options.browser.chat_interval_ms = value.parse()?,
             "--viewport-width" => options.browser.viewport_width = value.parse()?,
             "--pixel-ratio" => options.browser.pixel_ratio = value.parse()?,
-            "--layout" => {
-                ensure!(["classic", "modern"].contains(&value), "unknown layout");
-                options.browser.layout = value.into();
-            }
+            "--layout" => options.browser.layout = value.into(),
             "--monthly-price" => options.monthly_price = Some(value.parse()?),
             "--egress-price-per-gb" => options.egress_price_per_gb = value.parse()?,
             "--included-egress-tb" => options.included_egress_tb = value.parse()?,
@@ -195,10 +189,7 @@ pub(super) fn parse(arguments: &[OsString]) -> Result<Options> {
             "image reference must be one non-option argument"
         );
     }
-    ensure!(
-        options.meeting_size >= 2 && options.meeting_size <= 10_000,
-        "meeting size must be 2..10000"
-    );
+    options.browser.validate(options.meeting_size)?;
     for value in [
         options.server_cpus,
         options.generator_cpus,
@@ -227,18 +218,6 @@ pub(super) fn parse(arguments: &[OsString]) -> Result<Options> {
             .first_size
             .is_none_or(|value| (0..=10_000_000).contains(&value)),
         "first size is outside the supported range"
-    );
-    ensure!(
-        options.browser.speakers >= 1
-            && options.browser.viewport_width > 0
-            && options.browser.pixel_ratio.is_finite()
-            && options.browser.pixel_ratio > 0.0,
-        "browser dimensions, ratio and speakers must be positive"
-    );
-    ensure!(
-        options.browser.chat_interval_ms == 0
-            || (1000..=600000).contains(&options.browser.chat_interval_ms),
-        "chat interval must be disabled (0) or 1000..600000 ms"
     );
     for value in [
         options.monthly_price,

@@ -86,6 +86,7 @@ fn actual_planner_and_delivery_proofs_match_js_across_both_graphs_and_hostile_ev
                 "packet-zero",
                 "packet-unsafe",
                 "wrong-plan-hash",
+                "object-mode",
                 "wrong-seed",
                 "wrong-duration",
                 "wrong-room",
@@ -149,6 +150,9 @@ fn actual_planner_and_delivery_proofs_match_js_across_both_graphs_and_hostile_ev
                     }
                     "wrong-plan-hash" => {
                         summary["subscriptionPlan"]["sha256"] = json!("f".repeat(64))
+                    }
+                    "object-mode" => {
+                        summary["run"]["configuration"]["subscriptionPlan"] = json!({(mode):null})
                     }
                     "wrong-seed" => summary["run"]["configuration"]["subscriptionSeed"] = json!(18),
                     "wrong-duration" => summary["run"]["configuration"]["durationSecs"] = json!(9),

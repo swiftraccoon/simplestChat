@@ -4,6 +4,7 @@
 //! basenames through a fresh private directory descriptor; never unpack archive
 //! paths, modes, ownership or links. A collection manifest is published last.
 
+use crate::file_identity;
 use anyhow::{Result, ensure};
 use nix::fcntl::{AtFlags, OFlag, open, openat};
 use nix::sys::stat::{Mode, SFlag, fstat, fstatat, mkdirat};
@@ -249,7 +250,7 @@ fn visible_directory(path: &Path, directory: &File) -> Result<()> {
     let visible = fs::symlink_metadata(path)?;
     let owned = directory.metadata()?;
     ensure!(
-        visible.is_dir() && visible.dev() == owned.dev() && visible.ino() == owned.ino(),
+        visible.is_dir() && file_identity::same_inode(&visible, &owned),
         "result_directory_changed"
     );
     Ok(())

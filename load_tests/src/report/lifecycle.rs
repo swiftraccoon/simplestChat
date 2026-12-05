@@ -34,7 +34,13 @@ pub const LINE_BYTES: usize = 16 * 1024;
 /// Timeline JSON crosses stdin rather than argv or an extra retained artifact.
 pub const TIMELINE_BYTES: usize = timeline::MAX_TIMELINE_BYTES;
 
-const INTERPRETATION: &str = "Coverage means expected instrumented lifecycle markers, not comprehensive native capture or successful server exit. Measurement boundaries are nominal wall-clock anchors, not individual media activity. Rows retain log observation order; asynchronous callbacks and formatter ordering can differ from underlying state order. Clamps contain only previously observed aggregate state, never a transport identity or causal attribution. Small timestamp reordering (up to 250ms) is tolerated; larger regressions make coverage incomplete. Explicit leave completion alone does not establish media cleanup.";
+const INTERPRETATION: &str = "Coverage means expected instrumented lifecycle markers, not \
+    comprehensive native capture or successful server exit. Measurement boundaries are nominal \
+    wall-clock anchors, not individual media activity. Rows retain log observation order; \
+    asynchronous callbacks and formatter ordering can differ from underlying state order. Clamps \
+    contain only previously observed aggregate state, never a transport identity or causal \
+    attribution. Small timestamp reordering (up to 250ms) is tolerated; larger regressions make \
+    coverage incomplete. Explicit leave completion alone does not establish media cleanup.";
 
 /// Availability and expected marker coverage are separate from server success.
 #[derive(Debug, Serialize)]

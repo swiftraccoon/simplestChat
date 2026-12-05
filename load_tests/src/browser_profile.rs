@@ -476,7 +476,8 @@ pub fn validate_consumer_budget(
         audio <= MAX_CONSUMERS_PER_PARTICIPANT
             && video <= MAX_CONSUMERS_PER_PARTICIPANT
             && audio <= MAX_CONSUMERS_PER_PARTICIPANT - video,
-        "browser receive workload needs {audio} audio and {video} video consumers, exceeding the shared {MAX_CONSUMERS_PER_PARTICIPANT}-consumer limit"
+        "browser receive workload needs {audio} audio and {video} video consumers, exceeding the \
+            shared {MAX_CONSUMERS_PER_PARTICIPANT}-consumer limit"
     );
     Ok(audio + video)
 }

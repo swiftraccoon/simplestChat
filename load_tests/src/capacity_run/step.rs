@@ -10,7 +10,7 @@ use super::{
     watch,
 };
 use crate::capacity::format::general;
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use std::path::Path;
 use std::time::Duration;
 
@@ -172,12 +172,10 @@ pub(super) async fn run(context: &Context<'_>, plan: Plan, index: usize) -> Resu
             .read(&server_id, "/sys/fs/cgroup/memory.max")
             .await?;
         let limit = limit.trim();
-        result.memory_limit_bytes =
-            if !limit.is_empty() && limit.bytes().all(|byte| byte.is_ascii_digit()) {
-                limit.parse()?
-            } else {
-                0
-            };
+        if limit != "max" {
+            result.memory_limit_bytes = limit.parse().context("invalid server memory limit")?;
+            ensure!(result.memory_limit_bytes > 0, "invalid server memory limit");
+        }
         context
             .ownership
             .remember(&generator, context.generator_image, "")?;
@@ -211,13 +209,15 @@ pub(super) async fn run(context: &Context<'_>, plan: Plan, index: usize) -> Resu
             result.namespace_datagrams = after.in_datagrams - before.in_datagrams;
             result.socket_drops = after.socket_drops - before.socket_drops;
             result.rcvbuf_errors = after.rcvbuf_errors - before.rcvbuf_errors;
-            let metrics = watch::scrape(context.engine, &server_id, &token).await;
+            let metrics = watch::scrape(context.engine, &server_id, &token)
+                .await
+                .context("final refused joins scrape failed")?;
             let refused = metrics
                 .get("simplestchat_joins_refused_saturated_total")
                 .copied()
-                .unwrap_or(0.0);
+                .context("final refused joins counter is missing")?;
             ensure!(
-                refused.is_finite() && refused >= i64::MIN as f64 && refused < -(i64::MIN as f64),
+                refused >= 0.0 && refused < -(i64::MIN as f64) && refused.fract() == 0.0,
                 "refused joins counter is outside the integer range"
             );
             result.refused_joins = refused as i64;

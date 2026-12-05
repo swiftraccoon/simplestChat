@@ -5,14 +5,10 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
 fn identity(row: &Value) -> Result<String> {
-    let mode = if row["subscriptionPlan"].is_null() {
-        "fifo"
-    } else {
-        row["subscriptionPlan"]
-            .as_str()
-            .ok_or_else(|| anyhow::anyhow!("Missing or malformed subscription graph identity"))?
-    };
-    if mode == "fifo"
+    use super::options::Plan;
+    let mode = Plan::from_report(row)
+        .ok_or_else(|| anyhow::anyhow!("Missing or malformed subscription graph identity"))?;
+    if mode == Plan::Fifo
         && row["subscriptionSeed"].is_null()
         && row["subscriptionPlanSha256"].is_null()
     {
@@ -31,10 +27,15 @@ fn identity(row: &Value) -> Result<String> {
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     });
     ensure!(
-        ["ring-v1", "hotspot-v1"].contains(&mode) && seed.is_some() && hash.is_some(),
+        mode != Plan::Fifo && seed.is_some() && hash.is_some(),
         "Missing or malformed subscription graph identity"
     );
-    Ok(format!("{mode}:{}:{}", seed.unwrap(), hash.unwrap()))
+    Ok(format!(
+        "{}:{}:{}",
+        mode.name(),
+        seed.unwrap(),
+        hash.unwrap()
+    ))
 }
 
 /// Each scenario requires equal nonempty baseline/candidate sets, finite fields

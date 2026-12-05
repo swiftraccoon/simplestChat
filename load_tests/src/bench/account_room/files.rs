@@ -1,6 +1,8 @@
 //! Fresh descriptor-anchored directories and bounded private files. Checks are
 //! optimistic namespace observations, not a lock against later same-UID writes.
 
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use anyhow::{Result, ensure};
 use nix::{
     fcntl::{OFlag, open, openat},
@@ -22,20 +24,6 @@ const READ: OFlag = OFlag::O_RDONLY
     .union(OFlag::O_CLOEXEC);
 const DIR: OFlag = READ.union(OFlag::O_DIRECTORY);
 
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file)?;
     Ok(())

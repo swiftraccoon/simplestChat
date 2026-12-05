@@ -332,7 +332,7 @@ impl Remote {
         format!(
             "{{\"schemaVersion\":1,\"revision\":\"{revision}\",\"passed\":{passed},\
              \"finalized\":{finalized},\"exitStatus\":{status},\"passingSteps\":{passing},\
-             \"failedSteps\":[],\"cleanup\":{cleanup},\"opaque\":NaN,\
+             \"failedSteps\":[],\"cleanup\":{cleanup},\"opaque\":1.250e-7,\
              \"large\":9007199254740993,\"signedZero\":-0,\"decimal\":1.00}}"
         )
         .into_bytes()
@@ -772,7 +772,7 @@ async fn whole_success_keeps_original_private_numbers_and_validates_archive_befo
     );
     assert_eq!(remote.installs.len(), 1);
     let report = fixture.report();
-    for token in ["NaN", "9007199254740993", "-0", "1.00", "collected"] {
+    for token in ["1.250e-7", "9007199254740993", "-0", "1.00", "collected"] {
         assert!(report.contains(token));
     }
     let snapshot: serde_json::Value =

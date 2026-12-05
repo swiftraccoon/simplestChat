@@ -1,6 +1,9 @@
 //! Retain the newly created private leaf until every fixed output has closed.
 
 use crate::bench::artifacts;
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use anyhow::{Result, ensure};
 use nix::{
     fcntl::{OFlag, open, openat},
@@ -18,22 +21,6 @@ const READ: OFlag = OFlag::O_RDONLY
     .union(OFlag::O_NONBLOCK)
     .union(OFlag::O_CLOEXEC);
 const SUMMARY_LIMIT: u64 = 8 * 1024 * 1024;
-
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.mode() == b.mode()
-}
-
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
 
 pub(super) struct Output {
     path: PathBuf,
@@ -100,8 +87,7 @@ impl Output {
         for metadata in [&retained, &visible] {
             ensure!(
                 metadata.is_dir()
-                    && metadata.dev() == self.identity.dev()
-                    && metadata.ino() == self.identity.ino()
+                    && file_identity::same_inode(metadata, &self.identity)
                     && metadata.uid() == self.identity.uid()
                     && metadata.gid() == self.identity.gid()
                     && metadata.mode() & 0o7777 == 0o700,

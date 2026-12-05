@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-load-test"
-description = "Synthetic WebRTC load generator for the simplestChat server"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "Synthetic WebRTC load generator for the simplestChat server"
 
 [lints]
 workspace = true
@@ -14,9 +14,14 @@ name = "load_test"
 path = "src/main.rs"
 required-features = ["full"]
 
+[[test]]
+name = "capacity_cli"
+path = "tests/capacity_cli.rs"
+required-features = ["full"]
+
 [features]
-default = ["full"]
 capacity-runtime = []
+default = ["full"]
 full = [
     "capacity-runtime",
     "dep:simplestchat",
@@ -38,31 +43,39 @@ full = [
 ]
 
 [dependencies]
-simplestchat = { path = "..", optional = true }
 anyhow = "1.0.104"
 async-trait = "0.1.92"
-base64 = { version = "0.23.1", optional = true }
-bytes = { version = "1.12.1", optional = true }
-chrono = { version = "0.4.45", features = ["serde"] }
-futures-util = { version = "0.3.34", optional = true }
+base64 = { optional = true, version = "0.23.1" }
+bytes = { optional = true, version = "1.12.1" }
+chrono = { features = ["serde"], version = "0.4.45" }
+futures-util = { optional = true, version = "0.3.34" }
 hex = "0.4.3"
-mediasoup = { version = "0.29.0", optional = true }
-mediasoup-types = { version = "0.6.0", optional = true }
-nix = { version = "0.31.3", default-features = false, features = ["fs", "process", "signal"] }
+mediasoup = { optional = true, version = "0.29.0" }
+mediasoup-types = { optional = true, version = "0.6.0" }
+nix = { default-features = false, features = ["fs", "process", "signal"], version = "0.31.3" }
 rand = "0.10.3"
-regex = { version = "1.13.1", optional = true }
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"], optional = true }
-rtc = { version = "0.21.0", optional = true }
-rustix = { version = "1.1.5", default-features = false, features = ["std", "process", "fs"] }
+regex = { optional = true, version = "1.13.1" }
+rtc = { optional = true, version = "0.21.0" }
+rustix = { default-features = false, features = ["std", "process", "fs"], version = "1.1.5" }
 ryu-js = "=1.0.3"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["float_roundtrip", "raw_value"] }
+serde = { features = ["derive"], version = "1.0.229" }
+serde_json = { features = ["float_roundtrip", "raw_value"], version = "1.0.151" }
 sha2 = "0.11.0"
-tar = { version = "=0.4.46", default-features = false }
-tokio = { version = "1.53.2", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-tungstenite = { version = "0.30.0", optional = true }
-tracing = { version = "0.1.44", optional = true }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"], optional = true }
-url = { version = "2.5.8", optional = true }
-uuid = { version = "1.27.0", features = ["v4"] }
-webrtc = { version = "0.21.0", optional = true }
+simplestchat = { optional = true, path = "..", version = "0.1.0" }
+tar = { default-features = false, version = "=0.4.46" }
+tokio-tungstenite = { optional = true, version = "0.30.0" }
+tracing = { optional = true, version = "0.1.44" }
+tracing-subscriber = { features = ["env-filter", "json"], optional = true, version = "0.3.23" }
+url = { optional = true, version = "2.5.8" }
+uuid = { features = ["v4"], version = "1.27.0" }
+webrtc = { optional = true, version = "0.21.0" }
+
+[dependencies.reqwest]
+default-features = false
+features = ["native-tls"]
+optional = true
+version = "0.13.5"
+
+[dependencies.tokio]
+features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time"]
+version = "1.53.2"

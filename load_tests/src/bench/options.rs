@@ -27,17 +27,37 @@ pub enum Departure {
     ExplicitLeave,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Plan {
-    #[serde(rename = "fifo")]
     Fifo,
-    #[serde(rename = "ring-v1")]
     Ring,
-    #[serde(rename = "hotspot-v1")]
     Hotspot,
 }
 
+impl Serialize for Plan {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for Plan {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::from_name(&name).ok_or_else(|| serde::de::Error::custom("unknown subscription plan"))
+    }
+}
+
 impl Plan {
+    pub(super) fn from_name(name: &str) -> Option<Self> {
+        [Self::Fifo, Self::Ring, Self::Hotspot]
+            .into_iter()
+            .find(|plan| plan.name() == name)
+    }
+
+    pub(super) fn from_report(record: &serde_json::Value) -> Option<Self> {
+        Self::from_name(record.get("subscriptionPlan")?.as_str()?)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Fifo => "fifo",
@@ -199,12 +219,10 @@ pub fn parse(args: &[OsString], cwd: &Path) -> Result<Options> {
     };
     let path = |key| required(key).map(|value| absolute(cwd, value));
     let candidate_root = path("candidate-root")?;
-    let subscription_plan = match raw.get("subscription-plan").copied().unwrap_or("fifo") {
-        "fifo" => Plan::Fifo,
-        "ring-v1" => Plan::Ring,
-        "hotspot-v1" => Plan::Hotspot,
-        _ => bail!("--subscription-plan must be fifo, ring-v1 or hotspot-v1"),
-    };
+    let subscription_plan = Plan::from_name(
+        raw.get("subscription-plan").copied().unwrap_or("fifo"),
+    )
+    .ok_or_else(|| anyhow::anyhow!("--subscription-plan must be fifo, ring-v1 or hotspot-v1"))?;
     let subscription_seed = if subscription_plan == Plan::Fifo {
         ensure!(
             !raw.contains_key("subscription-seed"),

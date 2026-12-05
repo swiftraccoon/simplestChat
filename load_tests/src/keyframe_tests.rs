@@ -49,8 +49,8 @@ impl Fixture {
         let receiver_metrics = Arc::new(MetricsCollector::with_window(RECEIVER.into(), window));
         publisher_metrics.enable_diagnostics();
         receiver_metrics.enable_diagnostics();
-        publisher_metrics.begin_connection_attempt();
-        receiver_metrics.begin_connection_attempt();
+        publisher_metrics.observations.begin_connection_attempt();
+        receiver_metrics.observations.begin_connection_attempt();
         Self {
             manager: TransportManager::new(),
             publisher: Arc::new(Mutex::new(WebRtcSession::new(
@@ -208,9 +208,13 @@ impl Fixture {
             .first()
             .and_then(|encoding| encoding.ssrc)
             .context("Owned video consumer has no SSRC")?;
-        self.publisher_metrics.record_publisher(&producer_id, false);
-        self.receiver_metrics.subscribe(&producer_id, false);
-        self.receiver_metrics.record_consumer(
+        self.publisher_metrics
+            .observations
+            .record_publisher(&producer_id, false);
+        self.receiver_metrics
+            .observations
+            .subscribe(&producer_id, false);
+        self.receiver_metrics.observations.record_consumer(
             &consumer_id.to_string(),
             &producer_id,
             consumer_ssrc,
@@ -558,7 +562,7 @@ impl Fixture {
             previous_packets = packets;
         }
         self.stall_monitors.shutdown().await;
-        self.receiver_metrics.end_session();
+        self.receiver_metrics.observations.end_session();
         let snapshot = self.receiver.lock().await.diagnostic_snapshot().await?;
         self.receiver_metrics.diagnostic_snapshot(snapshot);
         let report = self.receiver_metrics.generate_report();
@@ -628,8 +632,8 @@ impl Fixture {
     async fn cleanup(&mut self) -> Result<()> {
         self.stall_monitors.shutdown().await;
         self.tasks.shutdown().await;
-        self.publisher_metrics.end_session();
-        self.receiver_metrics.end_session();
+        self.publisher_metrics.observations.end_session();
+        self.receiver_metrics.observations.end_session();
         let publisher = self.publisher.lock().await.close().await;
         let receiver = self.receiver.lock().await.close().await;
         let remove_publisher = self.manager.remove_participant(PUBLISHER).await;

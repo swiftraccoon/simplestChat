@@ -167,7 +167,8 @@ fn read_bounded_stdin(maximum: usize) -> Option<String> {
     result
 }
 
-const MEDIA_USAGE: &str = "Usage: load_test report media|receiver-stall RESULTS_PATH [--results-unavailable] < SAMPLES.json";
+const MEDIA_USAGE: &str = "Usage: load_test report media|receiver-stall RESULTS_PATH \
+    [--results-unavailable] < SAMPLES.json";
 
 fn run_media(args: &[OsString]) -> ExitCode {
     if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") {

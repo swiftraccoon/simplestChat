@@ -139,7 +139,7 @@ printf 'owned fixture state\n'
             selected[key] = value.clone();
         }
         let parsed = crate::bench::summary::parse(&selected).unwrap();
-        assert_eq!(parsed.impaired_projection(&selected).unwrap(), legacy);
+        assert_eq!(serde_json::to_value(parsed.delivery).unwrap(), legacy);
         let exported = saved_environment(&fixture.root.join("generator-environment"));
         for key in [
             "IMPAIR_UDP_PORT",

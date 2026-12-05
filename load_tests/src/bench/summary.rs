@@ -4,76 +4,50 @@
 use super::options::{Departure, Options, Plan};
 use crate::{LatencyStats, MeasurementMetrics, RunMetadata};
 use anyhow::Result;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
+
+/// The impaired benchmark publishes these delivery counters from the generator summary.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryCounters {
+    pub successful_connections: u64,
+    pub failed_connections: u64,
+    pub validated_consumers: u64,
+    pub failed_consumers: u64,
+    pub keyframes_requested: u64,
+    pub bandwidth_estimates: u64,
+    pub total_packets_received: u64,
+    pub total_errors: u64,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub schema_version: u32,
     pub run: RunMetadata<Value, Value>,
-    pub total_errors: u64,
-    #[serde(default)]
-    pub successful_connections: u64,
-    #[serde(default)]
-    pub total_packets_received: u64,
-    pub failed_connections: u64,
-    pub failed_consumers: u64,
-    pub validated_consumers: u64,
+    #[serde(flatten)]
+    pub delivery: DeliveryCounters,
     pub skipped_short_lived_consumers: u64,
     pub p99_connection_time_ms: u64,
     pub send_media_ready: LatencyStats,
     pub receive_media_ready: LatencyStats,
     pub measurement: MeasurementMetrics,
-    #[serde(default)]
-    pub diagnostic_failures: Option<u64>,
-    #[serde(default)]
+    pub diagnostic_failures: u64,
     pub keyframes_generated: u64,
-    #[serde(default)]
-    pub keyframes_requested: u64,
-    #[serde(default)]
-    pub bandwidth_estimates: u64,
-    #[serde(default)]
     pub clients_with_bandwidth_estimate: u64,
 }
 
 impl Summary {
-    /// The impairment controller retains completed delivery failures as
-    /// evidence. Its eight public counters reuse this selected summary parser;
-    /// legacy comparison summaries may omit counters through serde defaults.
-    pub fn impaired_projection(&self, original: &Value) -> Result<Value> {
-        for (name, expected) in [
-            ("successfulConnections", self.successful_connections),
-            ("failedConnections", self.failed_connections),
-            ("validatedConsumers", self.validated_consumers),
-            ("failedConsumers", self.failed_consumers),
-            ("keyframesRequested", self.keyframes_requested),
-            ("bandwidthEstimates", self.bandwidth_estimates),
-            ("totalPacketsReceived", self.total_packets_received),
-            ("totalErrors", self.total_errors),
-        ] {
-            anyhow::ensure!(
-                original.get(name).and_then(Value::as_u64) == Some(expected),
-                "Incomplete impaired generator counters"
-            );
-        }
-        Ok(json!({"successfulConnections":self.successful_connections,
-            "failedConnections":self.failed_connections,
-            "validatedConsumers":self.validated_consumers,"failedConsumers":self.failed_consumers,
-            "keyframesRequested":self.keyframes_requested,
-            "bandwidthEstimates":self.bandwidth_estimates,
-            "totalPacketsReceived":self.total_packets_received,"totalErrors":self.total_errors}))
-    }
-
     /// Coverage and owned process exits are checked separately by the caller.
     pub fn workload_passed(&self) -> bool {
         self.schema_version == 2
             && self.run.completed
             && self.run.passed
-            && self.total_errors == 0
-            && self.failed_connections == 0
-            && self.failed_consumers == 0
+            && self.delivery.total_errors == 0
+            && self.delivery.failed_connections == 0
+            && self.delivery.failed_consumers == 0
     }
 }
 
@@ -103,11 +77,7 @@ fn departure(departure: Departure) -> &'static str {
 pub fn lifecycle_workload(summary: &Value, options: &Options, hash: &str) -> Option<Value> {
     let run = &summary["run"];
     let config = &run["configuration"];
-    let mode = if config["subscriptionPlan"].is_null() {
-        Some("fifo")
-    } else {
-        config["subscriptionPlan"].as_str()
-    };
+    let mode = Plan::from_report(config);
     let seed_matches = options.subscription_seed.map_or_else(
         || config["subscriptionSeed"].is_null(),
         |seed| config["subscriptionSeed"].as_f64() == Some(seed as f64),
@@ -117,7 +87,7 @@ pub fn lifecycle_workload(summary: &Value, options: &Options, hash: &str) -> Opt
         || config["diagnostics"] != true
         || run["provenance"]["generatorBinarySha256"] != hash
         || config["departure"] != departure(options.departure)
-        || mode != Some(options.subscription_plan.name())
+        || mode != Some(options.subscription_plan)
         || !seed_matches
         || !numeric(&config["rampUpSecs"], options.ramp_up)
         || !numeric(&config["warmupSecs"], options.warmup)
@@ -150,17 +120,4 @@ pub fn admits_diagnostics(summary: &Value, options: &Options, hash: &str, timed_
         && summary["diagnosticFailures"].as_f64().is_some_and(|value| {
             value.is_finite() && value.fract() == 0.0 && (0.0..=409600.0).contains(&value)
         })
-}
-
-/// JSON null is the historical FIFO marker; a non-null seed is never silently
-/// accepted for the discovery workload.
-pub fn graph_matches(summary: &Summary, options: &Options) -> bool {
-    let config = &summary.run.configuration;
-    let mode = if config["subscriptionPlan"].is_null() {
-        Some("fifo")
-    } else {
-        config["subscriptionPlan"].as_str()
-    };
-    mode == Some(options.subscription_plan.name())
-        && (options.subscription_plan != Plan::Fifo || config["subscriptionSeed"].is_null())
 }

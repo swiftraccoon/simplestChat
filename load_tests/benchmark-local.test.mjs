@@ -107,11 +107,11 @@ test('media readers retain owner admission and refuse live processes before read
 });
 
 test('diagnostic coverage failure remains distinct from successful media workload', () => {
-  const row = { workloadPassed: true, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: false },
-    lifecycleDiagnosticCoverage: { requested: false, complete: null },
-    mediaDiagnosticCoverage: { requested: false, complete: null } };
+  const row = { workloadPassed: true, diagnosticDetail: 'full', receiverStallReport: { requested: true, written: true, available: true }, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: false },
+    lifecycleDiagnosticCoverage: { requested: true, complete: true },
+    mediaDiagnosticCoverage: { requested: true, complete: true } };
   assert.deepEqual(diagnosticRunStatus([row]), { workloadPassed: true, diagnosticCoverageComplete: false, mediaDiagnosticCoverageComplete: true, lifecycleDiagnosticCoverageComplete: true, serverShutdownPassed: true, passed: false });
-  assert.deepEqual(diagnosticRunStatus([{ ...row, diagnosticCoverage: { requested: false, complete: null } }]),
+  assert.deepEqual(diagnosticRunStatus([{ ...row, diagnosticCoverage: { requested: true, complete: true } }]),
     { workloadPassed: true, diagnosticCoverageComplete: true, mediaDiagnosticCoverageComplete: true, lifecycleDiagnosticCoverageComplete: true, serverShutdownPassed: true, passed: true });
   assert.equal(diagnosticRunStatus([{ workloadPassed: true }]).passed, false);
   assert.equal(diagnosticRunStatus([]).passed, false);
@@ -119,7 +119,7 @@ test('diagnostic coverage failure remains distinct from successful media workloa
 });
 
 test('complete diagnostic coverage and workload success cannot hide a failed owned server shutdown', () => {
-  const row = { workloadPassed: true, diagnosticCoverage: { requested: true, complete: true }, mediaDiagnosticCoverage: { requested: true, complete: true }, lifecycleDiagnosticCoverage: { requested: true, complete: true } };
+  const row = { workloadPassed: true, diagnosticDetail: 'full', receiverStallReport: { requested: true, written: true, available: true }, diagnosticCoverage: { requested: true, complete: true }, mediaDiagnosticCoverage: { requested: true, complete: true }, lifecycleDiagnosticCoverage: { requested: true, complete: true } };
   for (const serverExit of [undefined, null, { code: 1, signal: null }, { code: null, signal: 'SIGKILL' },
     { code: null, signal: 'SIGTERM' }, { code: null, error: 'ENOENT' }, { code: 0, signal: 'SIGTERM' }]) {
     assert.deepEqual(diagnosticRunStatus([{ ...row, serverExit }]),
@@ -130,18 +130,24 @@ test('complete diagnostic coverage and workload success cannot hide a failed own
     { workloadPassed: true, diagnosticCoverageComplete: true, mediaDiagnosticCoverageComplete: true, lifecycleDiagnosticCoverageComplete: true, serverShutdownPassed: true, passed: true });
 });
 
-test('requested stall reports must be persisted before diagnostic success, without reinterpreting legacy rows', () => {
-  const row = { workloadPassed: true, serverExit: { code: 0, signal: null },
+test('diagnostic success requires an explicit stall outcome', () => {
+  const row = { workloadPassed: true, diagnosticDetail: 'full', serverExit: { code: 0, signal: null },
     diagnosticCoverage: { requested: true, complete: true }, mediaDiagnosticCoverage: { requested: true, complete: true },
     lifecycleDiagnosticCoverage: { requested: true, complete: true } };
-  assert.equal(diagnosticRunStatus([row]).passed, true);
+  assert.equal(diagnosticRunStatus([row]).passed, false);
   for (const receiverStallReport of [null, {}, { requested: true }, { requested: true, written: false },
     { requested: true, written: true }, { requested: true, written: true, available: false }]) {
     assert.equal(diagnosticRunStatus([{ ...row, receiverStallReport }]).passed, false);
   }
-  for (const receiverStallReport of [{ requested: false, written: null }, { requested: true, written: true, available: true }]) {
-    assert.equal(diagnosticRunStatus([{ ...row, receiverStallReport }]).passed, true);
-  }
+  const unrequested = { requested: false, written: null, available: null };
+  assert.equal(diagnosticRunStatus([{ ...row, receiverStallReport: unrequested }]).passed, false);
+  const captureCoverage = { requested: false, complete: null };
+  const captureOnly = { ...row, diagnosticDetail: 'capture-only', diagnosticCoverage: captureCoverage,
+    mediaDiagnosticCoverage: captureCoverage, lifecycleDiagnosticCoverage: captureCoverage, receiverStallReport: unrequested };
+  assert.equal(diagnosticRunStatus([captureOnly]).passed, true);
+  assert.equal(diagnosticRunStatus([{ ...captureOnly, diagnosticDetail: 'full' }]).passed, false);
+  assert.equal(diagnosticRunStatus([{ ...captureOnly, receiverStallReport: { requested: false } }]).passed, false);
+  assert.equal(diagnosticRunStatus([{ ...row, receiverStallReport: { requested: true, written: true, available: true } }]).passed, true);
 });
 
 test('performance workload success requires a separately verified owned server exit', () => {
@@ -162,7 +168,7 @@ test('performance workload success requires a separately verified owned server e
 test('performance comparisons cannot aggregate a failed shutdown even when timings match', () => {
   const fields = Object.fromEntries(['joinP99Ms', 'sendReadyP99Ms', 'receiveReadyP99Ms', 'receivedPacketsPerSecond',
     'serverCpuPercent', 'serverPeakRssMiB', 'generatorCpuPercent', 'generatorPeakRssMiB'].map(field => [field, 1]));
-  const rows = ['baseline', 'candidate'].map(variant => ({ scenario: 'conference-10', variant, workloadPassed: true,
+  const rows = ['baseline', 'candidate'].map(variant => ({ scenario: 'conference-10', variant, subscriptionPlan: 'fifo', workloadPassed: true,
     serverExit: { code: 0, signal: null }, ...fields }));
   assert.equal(comparison(rows)['conference-10'].serverCpuPercent.delta, 0);
   for (const serverExit of [undefined, { code: 1, signal: null }, { code: null, signal: 'SIGKILL' }]) {
@@ -271,7 +277,7 @@ test('expired server shutdown grace forces SIGKILL and preserves the failing exi
     } };
   await stop(server, SERVER_SHUTDOWN_GRACE_MS, async milliseconds => { events.push(milliseconds); });
   assert.deepEqual(events, ['SIGTERM', 20000, 'SIGKILL']);
-  const status = diagnosticRunStatus([{ workloadPassed: true, serverExit: server.result,
+  const status = diagnosticRunStatus([{ workloadPassed: true, diagnosticDetail: 'full', serverExit: server.result,
     diagnosticCoverage: { requested: true, complete: true } }]);
   assert.equal(status.workloadPassed, true);
   assert.equal(status.diagnosticCoverageComplete, true);
@@ -616,16 +622,15 @@ for (const mode of ['ring-v1', 'hotspot-v1']) test(`${mode} verification support
   }
 });
 
-test('legacy FIFO reports remain compatible but cannot conceal a requested or unrequested graph', () => {
+test('FIFO reports require an explicit configuration and omit the planned graph payload', () => {
   const f = plannedSubscriptionFixture();
   const fifo = { subscriptionPlan: 'fifo' };
   const identity = { subscriptionPlan: 'fifo', subscriptionSeed: null, subscriptionPlanSha256: null };
-  for (const summary of [{}, { run: { configuration: {} } },
-    { run: { configuration: { subscriptionPlan: 'fifo', subscriptionSeed: null } }, subscriptionPlan: null }]) {
+  for (const summary of [{ run: { configuration: { subscriptionPlan: 'fifo', subscriptionSeed: null } }, subscriptionPlan: null }]) {
     assert.deepEqual(verifySubscriptionReport(summary, null, fifo, f.scenario), identity);
     assert.throws(() => verifySubscriptionReport(summary, f.results, f.options, f.scenario), /graph report/);
   }
-  for (const summary of [f.summary, { subscriptionPlan: {} }, { run: { configuration: { subscriptionPlan: 'ring-v1' } } },
+  for (const summary of [{}, { run: { configuration: {} } }, f.summary, { subscriptionPlan: {} }, { run: { configuration: { subscriptionPlan: 'ring-v1' } } },
     { run: { configuration: { subscriptionPlan: 'hotspot-v1' } } },
     { run: { configuration: { subscriptionSeed: 0 } } }]) {
     assert.throws(() => verifySubscriptionReport(summary, null, fifo, f.scenario), /FIFO workload/);
@@ -773,12 +778,12 @@ for (const mode of ['ring-v1', 'hotspot-v1']) test(`${mode} coverage cannot pass
   }
 });
 
-for (const mode of ['ring-v1', 'hotspot-v1']) test(`${mode} comparison refuses missing, malformed, mixed or unequal graph identity while accepting legacy FIFO`, () => {
+for (const mode of ['ring-v1', 'hotspot-v1']) test(`${mode} comparison refuses missing, malformed, mixed or unequal graph identity`, () => {
   const fields = Object.fromEntries(['joinP99Ms', 'sendReadyP99Ms', 'receiveReadyP99Ms', 'receivedPacketsPerSecond',
     'serverCpuPercent', 'serverPeakRssMiB', 'generatorCpuPercent', 'generatorPeakRssMiB'].map(field => [field, 1]));
   const f = plannedSubscriptionFixture('multi-room', mode);
   const identity = verifySubscriptionReport(f.summary, f.results, f.options, f.scenario);
-  const rows = ['baseline', 'candidate'].map(variant => ({ scenario: 'multi-room-6', variant, workloadPassed: true,
+  const rows = ['baseline', 'candidate'].map(variant => ({ scenario: 'multi-room-6', variant, subscriptionPlan: 'fifo', workloadPassed: true,
     serverExit: { code: 0, signal: null }, ...identity, ...fields }));
   assert.equal(comparison(rows)['multi-room-6'].serverCpuPercent.delta, 0);
   for (const override of [{ subscriptionPlan: undefined }, { subscriptionPlan: 'fifo' }, { subscriptionPlan: 'ring-v2' },
@@ -788,8 +793,8 @@ for (const mode of ['ring-v1', 'hotspot-v1']) test(`${mode} comparison refuses m
     assert.throws(() => comparison([rows[0], { ...rows[1], ...override }]), /subscription graph|Subscription graph/);
   }
   const legacy = rows.map(({ subscriptionPlan, subscriptionSeed, subscriptionPlanSha256, ...row }) => row);
-  assert.equal(comparison(legacy)['multi-room-6'].serverCpuPercent.delta, 0);
-  assert.throws(() => comparison([rows[0], legacy[1]]), /Subscription graph mismatch/);
+  assert.throws(() => comparison(legacy), /subscription graph/);
+  assert.throws(() => comparison([rows[0], legacy[1]]), /subscription graph/);
   const other = plannedSubscriptionFixture('conference', mode === 'ring-v1' ? 'hotspot-v1' : 'ring-v1');
   const otherIdentity = verifySubscriptionReport(other.summary, other.results, other.options, other.scenario);
   const otherRows = rows.map(row => ({ ...row, scenario: 'conference-6', ...otherIdentity }));
@@ -1016,14 +1021,14 @@ const transportId = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
 const mediaOptions = { rampUp: 1, warmup: 2, duration: 8 };
 const live = () => ({ server: true, generator: true });
 function mediaSnapshot(index = 1, packets = index * 10) {
-  return { schemaVersion: 1, correlationSalt: mediaSalt, sampleId: index, startedUs: index * 100000,
+  return { schemaVersion: 2, correlationSalt: mediaSalt, sampleId: index, startedUs: index * 100000,
     finishedUs: index * 100000 + 100,
     coverage: { complete: true, registryBusy: false, participantsObserved: 1, participantsVisited: 1,
       busyParticipants: 0, participantLimitReached: false, entityLimitReached: false, deadlineReached: false },
     entities: [{ entityType: 'consumer', reference: mediaReference(mediaSalt, 'consumer', consumerId),
       transportReference: mediaReference(mediaSalt, 'transport', transportId), producerReference: mediaReference(mediaSalt, 'producer', producerId),
       kind: 'audio', status: 'ok', paused: false, producerPaused: false, observedUs: index * 100000 + 50,
-      streams: [{ ssrc: 42, packetCount: packets, rtpBytes: packets * 100, workerTimestampMs: index * 1000 }] }] };
+      streams: [{ ssrc: 42, score: 10, encodingIndex: null, packetCount: packets, rtpBytes: packets * 100, workerTimestampMs: index * 1000 }] }] };
 }
 function mediaSamples() {
   return mediaSampleSchedule(mediaOptions).map((time, index) => ({ schemaVersion: 1, ordinal: index + 1,
@@ -1079,16 +1084,14 @@ test('native media decoder enforces exact private-safe schema and bounded counte
   assert.equal(validateMediaSnapshot(closed).entities[0].status, 'closed');
 });
 
-test('native media v2 retains exact legacy decoding and validates score and encoding context', () => {
+test('native media requires v2 and validates score and encoding context', () => {
   function current(producer = false) {
     const value = mediaSnapshot();
-    value.schemaVersion = 2;
-    Object.assign(value.entities[0].streams[0], { score: 10, encodingIndex: null });
     if (producer) Object.assign(value.entities[0], { entityType: 'producer',
       reference: mediaReference(mediaSalt, 'producer', producerId), producerReference: null });
     return value;
   }
-  assert.equal(validateMediaSnapshot(mediaSnapshot()).schemaVersion, 1);
+  assert.equal(validateMediaSnapshot(mediaSnapshot()).schemaVersion, 2);
   assert.equal(validateMediaSnapshot(current()).entities[0].streams[0].encodingIndex, null);
   for (const score of [0, 10]) {
     for (const encodingIndex of [null, 0, 255]) {
@@ -1295,7 +1298,7 @@ test('generator result reader accepts ordinary completed files but rejects absen
 });
 
 test('media correlation coverage is an independent gate, not a replacement for workload, recorder or shutdown status', () => {
-  const row = { workloadPassed: true, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: true },
+  const row = { workloadPassed: true, diagnosticDetail: 'full', receiverStallReport: { requested: true, written: true, available: true }, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: true },
     lifecycleDiagnosticCoverage: { requested: true, complete: true },
     mediaDiagnosticCoverage: { requested: true, complete: false } };
   assert.deepEqual(diagnosticRunStatus([row]), { workloadPassed: true, diagnosticCoverageComplete: true,
@@ -1305,7 +1308,7 @@ test('media correlation coverage is an independent gate, not a replacement for w
 });
 
 test('lifecycle evidence is independently required when requested', () => {
-  const row = { workloadPassed: true, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: true },
+  const row = { workloadPassed: true, diagnosticDetail: 'full', receiverStallReport: { requested: true, written: true, available: true }, serverExit: { code: 0, signal: null }, diagnosticCoverage: { requested: true, complete: true },
     mediaDiagnosticCoverage: { requested: true, complete: true } };
   for (const lifecycleDiagnosticCoverage of [undefined, { requested: true, complete: false }, { requested: true }]) {
     const result = diagnosticRunStatus([{ ...row, lifecycleDiagnosticCoverage }]);
@@ -1313,7 +1316,7 @@ test('lifecycle evidence is independently required when requested', () => {
     assert.equal(result.lifecycleDiagnosticCoverageComplete, false);
     assert.equal(result.passed, false);
   }
-  assert.equal(diagnosticRunStatus([{ ...row, lifecycleDiagnosticCoverage: { requested: false, complete: null } }]).passed, true);
+  assert.equal(diagnosticRunStatus([{ ...row, lifecycleDiagnosticCoverage: { requested: false, complete: null } }]).passed, false);
   assert.equal(diagnosticRunStatus([{ ...row, lifecycleDiagnosticCoverage: { requested: true, complete: true } }]).passed, true);
 });
 
@@ -1347,7 +1350,7 @@ test('lifecycle timeline retains independent wall and monotonic clocks without i
 test('completed failing workloads retain lifecycle boundaries but mismatched provenance or configuration cannot supply them', () => {
   const options = { departure: 'abrupt', rampUp: 3, warmup: 10, duration: 8 };
   const run = { completed: true, passed: false, startedAt: '2026-09-12T00:00:00.000Z', finishedAt: '2026-09-12T00:00:21.020Z',
-    configuration: { diagnostics: true, departure: 'abrupt', rampUpSecs: 3, warmupSecs: 10, durationSecs: 8 },
+    configuration: { diagnostics: true, subscriptionPlan: 'fifo', departure: 'abrupt', rampUpSecs: 3, warmupSecs: 10, durationSecs: 8 },
     provenance: { generatorBinarySha256: 'frozen' } };
   const summary = { schemaVersion: 2, run };
   assert.deepEqual(lifecycleWorkload(summary, options, 'frozen'), { startedAt: run.startedAt, finishedAt: run.finishedAt,

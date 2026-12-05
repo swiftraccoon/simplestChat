@@ -22,14 +22,14 @@ function fixture({ kind = 'audio', attempt = 1 } = {}) {
     return { schemaVersion: 1, ordinal, windowStartElapsedMs: 3000, windowEndElapsedMs: 6000,
       scheduledElapsedMs, startedElapsedMs: scheduledElapsedMs + 10, finishedElapsedMs: scheduledElapsedMs + 110,
       aliveAtStart: { server: true, generator: true }, aliveAtEnd: { server: true, generator: true }, status: 'ok',
-      snapshot: { schemaVersion: 1, correlationSalt: salt, sampleId: ordinal, startedUs: ordinal * 100000,
+      snapshot: { schemaVersion: 2, correlationSalt: salt, sampleId: ordinal, startedUs: ordinal * 100000,
         finishedUs: ordinal * 100000 + 100,
         coverage: { complete: true, registryBusy: false, participantsObserved: 1, participantsVisited: 1,
           busyParticipants: 0, participantLimitReached: false, entityLimitReached: false, deadlineReached: false },
         entities: [{ entityType: 'consumer', reference: mediaReference(salt, 'consumer', consumerId),
           transportReference: mediaReference(salt, 'transport', transportId), producerReference: mediaReference(salt, 'producer', producerId),
           kind, status: 'ok', paused: false, producerPaused: false, observedUs: ordinal * 100000 + 50,
-          streams: [{ ssrc: 42, packetCount: ordinal * 10, rtpBytes: ordinal * 1000, workerTimestampMs: ordinal * 1000 }] }] } };
+          streams: [{ ssrc: 42, score: 10, encodingIndex: null, packetCount: ordinal * 10, rtpBytes: ordinal * 1000, workerTimestampMs: ordinal * 1000 }] }] } };
   });
   return { generator, delivery, samples, report: () => correlateMediaDiagnostics(samples, generator) };
 }

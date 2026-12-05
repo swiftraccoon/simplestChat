@@ -189,40 +189,27 @@ fn suggest_stdout_matches_the_recorded_python_examples_and_quota_edges() {
 }
 
 #[test]
-fn lexical_numeric_adapter_preserves_numbers_legacy_nonfinite_and_string_identity() {
-    let value = json::parse(
-        br#"{"a": 1.0000000000000002, "b": 1e999, "c":NaN,
-        "d":-Infinity, "e":"@capacity:NaN", "f":"NaN", "g":123456789012345678901234567890}"#,
-    )
-    .unwrap();
+fn calibration_numbers_preserve_precision_and_refuse_nonfinite_values() {
+    let value = json::parse(br#"{"a":1.0000000000000002,"b":"NaN","c":9007199254740993}"#).unwrap();
     assert_eq!(value["a"].number("a").unwrap(), 1.0000000000000002);
-    assert_eq!(value["b"].number("b").unwrap(), f64::INFINITY);
-    assert!(value["c"].number("c").unwrap().is_nan());
-    assert_eq!(value["d"].number("d").unwrap(), f64::NEG_INFINITY);
-    assert_eq!(value["e"].string(), Some("@capacity:NaN"));
-    assert_eq!(value["f"].string(), Some("NaN"));
-    assert_eq!(value["g"].display(), "123456789012345678901234567890");
-    for source in [
-        "{1:2}",
-        "{NaN:0}",
-        "[01]",
-        "[1.]",
-        "[.1]",
-        "[-]",
-        "[1e]",
-        "[+1]",
-        "[1 2]",
-        "//comment\n{}",
-        "[InfinityX]",
-        "{\"a\":1,}",
+    assert_eq!(value["b"].string(), Some("NaN"));
+    assert_eq!(value["c"].integer("c").unwrap(), 9007199254740993);
+    for token in [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1e999",
+        "01",
+        ".1",
+        "1.",
+        "1e",
+        "+1",
     ] {
-        assert!(json::parse(source.as_bytes()).is_err(), "accepted {source}");
+        assert!(
+            json::parse(format!("[{token}]").as_bytes()).is_err(),
+            "{token}"
+        );
     }
-    assert!(
-        json::parse(b"{\"a\":true}").unwrap()["a"]
-            .number("a")
-            .is_err()
-    );
 }
 
 /// Python answered with `format(x, 'g')`, `repr(x)` and `format(x, ',.0f')`.
@@ -277,9 +264,9 @@ impl Drop for Fixture {
 }
 
 fn calibration(label: &str, price: Option<f64>) -> serde_json::Value {
-    json!({"label":label, "host":{"logicalCpus":4,"cpuModel":"EPYC test machine"},
+    let mut report = json!({"schemaVersion":2,"label":label, "host":{"logicalCpus":4,"cpuModel":"EPYC test machine"},
         "measurement":{"meetingSize":5,"browser":{"capture":"720p","speakers":1,
-            "viewportWidth":1440,"pixelRatio":2.0,"layout":"classic"}},
+            "viewportWidth":1440,"pixelRatio":2.0,"layout":"classic","audioOnly":false,"chatIntervalMs":0}},
         "ceilings":{"meetings":{"ceiling":85,"workers":1,"egressMbps":203.15,
             "memoryPeakBytes":178257920,"bound":"measured"},
             "large-meeting":{"ceiling":28,"workers":2,"egressMbps":84.0,
@@ -288,19 +275,21 @@ fn calibration(label: &str, price: Option<f64>) -> serde_json::Value {
                 "memoryPeakBytes":234881024,"bound":"measured"}},
         "projection":{"meetingParticipants":255,"lowerBound":false,"egressMbpsPerParticipant":2.39},
         "cost":price.map(|price|json!({"dollarsPer1000ParticipantHours":price/255.0/730.0*1000.0,
-            "prices":{"monthly":price}}))})
+            "prices":{"monthly":price}}))});
+    for name in model::WORKLOADS {
+        let entry = &mut report["ceilings"][name];
+        entry["workload"] = json!(name);
+        entry["busiestWorker"] = json!(0.5);
+        entry["limit"] = json!("");
+    }
+    report
 }
 
 #[test]
-fn calibration_legacy_defaults_camel_case_and_missing_workloads_match_the_record() {
+fn current_calibrations_require_version_profile_and_unambiguous_ceiling_fields() {
     let fixture = Fixture::new();
-    let mut value = calibration("legacy", None);
-    value["ceilings"]
-        .as_object_mut()
-        .unwrap()
-        .remove("large-meeting");
-    value["ceilings"]["webinar"] = json!({"ceiling":300,"egressMbps":300.0,"workers":2});
-    let path = fixture.write("legacy.json", &value);
+    let current = calibration("current", None);
+    let path = fixture.write("current.json", &current);
     let args = [
         "suggest",
         "--vcpus",
@@ -310,27 +299,41 @@ fn calibration_legacy_defaults_camel_case_and_missing_workloads_match_the_record
         "--calibration",
         path.to_str().unwrap(),
     ];
-    // Both tools name the calibration file they were given in their heading.
-    let recorded = recorded();
-    let placed = |text: &serde_json::Value| {
-        let directory = fixture.0.to_str().unwrap();
-        text.as_str().unwrap().replace("{fixture}", directory)
-    };
-    let output = native(&args).unwrap();
-    assert_eq!(output, placed(&recorded["legacyCalibration"]["stdout"]));
-    assert!(output.contains("about 450 viewers"));
-    assert!(output.contains("All-publishing rooms: 0 people"));
-    // Python's writer emits Infinity for a zero-price report; unused cost fields
-    // must not make a previously usable calibration unreadable.
-    let source = value
-        .to_string()
-        .replace("\"cost\":null", "\"cost\":{\"unused\":Infinity}");
-    fs::write(&path, source).unwrap();
-    assert_eq!(native(&args).unwrap(), output);
-    assert_eq!(
-        output,
-        placed(&recorded["legacyCalibration"]["unusedInfinityCostStdout"])
-    );
+    assert!(native(&args).unwrap().contains("about 255 participants"));
+    for pointer in [
+        "/schemaVersion",
+        "/measurement/browser/audioOnly",
+        "/measurement/browser/chatIntervalMs",
+        "/ceilings/meetings/egressMbps",
+        "/ceilings/large-meeting",
+    ] {
+        let (parent, key) = pointer.rsplit_once('/').unwrap();
+        let mut changed = current.clone();
+        changed
+            .pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(key);
+        fixture.write("current.json", &changed);
+        assert!(native(&args).is_err(), "{pointer}");
+    }
+    for (pointer, value) in [
+        ("/schemaVersion", json!(999)),
+        ("/schemaVersion", json!(1)),
+        ("/measurement/browser/speakers", json!(1.5)),
+        ("/measurement/browser/capture", json!(true)),
+    ] {
+        let mut changed = current.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        fixture.write("current.json", &changed);
+        assert!(native(&args).is_err(), "{pointer}");
+    }
+    let mut ambiguous = current;
+    ambiguous["ceilings"]["meetings"]["egress_mbps"] = json!(20315);
+    fixture.write("current.json", &ambiguous);
+    assert!(native(&args).is_err());
+    assert!(native(&["compare", path.to_str().unwrap()]).is_err());
 }
 
 #[test]
@@ -425,40 +428,33 @@ fn comparison_rejects_mixed_profiles_before_emitting_any_rankings() {
 }
 
 #[test]
-fn legacy_nonfinite_comparisons_keep_the_refusal_recorded_from_python_3_14() {
+fn comparison_refuses_invalid_quantities_and_browser_profiles() {
     let fixture = Fixture::new();
-    let mut paths = Vec::new();
-    for name in ["first", "second"] {
-        let mut report = calibration(name, None);
-        report["measurement"]["browser"]["pixelRatio"] = serde_json::Value::Null;
-        let path = fixture.write(&format!("{name}.json"), &report);
-        let source = fs::read_to_string(&path)
-            .unwrap()
-            .replace("\"pixelRatio\":null", "\"pixelRatio\":NaN");
-        fs::write(&path, source).unwrap();
-        paths.push(path);
+    for (pointer, bad) in [
+        ("/projection/egressMbpsPerParticipant", json!("Infinity")),
+        ("/projection/meetingParticipants", serde_json::Value::Null),
+        ("/projection/lowerBound", json!("true")),
+        ("/measurement/browser/viewportWidth", json!(-5)),
+        ("/measurement/browser/capture", json!("unused")),
+    ] {
+        let mut report = calibration("current", None);
+        *report.pointer_mut(pointer).unwrap() = bad;
+        let path = fixture.write("report.json", &report);
+        assert!(
+            native(&["compare", path.to_str().unwrap()]).is_err(),
+            "{pointer}"
+        );
     }
-    let args = [
-        "compare",
-        paths[0].to_str().unwrap(),
-        paths[1].to_str().unwrap(),
-    ];
-    let refusal = concat!(
-        "cannot compare costs across different workload shapes; use reports with ",
-        "the same meeting size, media, speakers, browser settings and chat interval"
-    );
-    assert_eq!(native(&args).unwrap_err().to_string(), refusal);
-    // Python 3.13 and later refuse the same way. Before 3.13, dataclass tuple
-    // equality treated the decoder's shared NaN object as equal by identity
-    // and the Python tool printed the comparison; Rust keeps the refusal.
-    let recorded = recorded();
-    let entry = &recorded["nonfinite"];
-    assert_eq!(
-        entry["pair"],
-        json!({"status":1,"stdout":"","stderr":format!("capacity: {refusal}\n")})
-    );
-    let single = ["compare", paths[0].to_str().unwrap()];
-    assert_eq!(json!(native(&single).unwrap()), entry["single"]["stdout"]);
+}
+
+#[test]
+fn undefined_cost_displays_without_a_numeric_ranking() {
+    let fixture = Fixture::new();
+    let mut report = calibration("unpriced ratio", Some(1.0));
+    report["cost"]["dollarsPer1000ParticipantHours"] = serde_json::Value::Null;
+    let path = fixture.write("report.json", &report);
+    let output = native(&["compare", path.to_str().unwrap()]).unwrap();
+    assert!(output.lines().nth(1).unwrap().ends_with("        -"));
 }
 
 #[test]
@@ -564,9 +560,24 @@ fn generated_calibrated_suggestions_preserve_cpu_memory_network_and_fallback_pol
         serde_json::from_value(entry["answers"].clone()).unwrap();
     assert_eq!(expected.len(), cases.len());
     for (case, expected) in cases.into_iter().zip(expected) {
-        let report =
-            json::parse(&serde_json::to_vec(&json!({"ceilings":case["ceilings"]})).unwrap())
-                .unwrap();
+        let mut current = calibration("recorded-policy", None);
+        for workload in model::WORKLOADS {
+            let old = &case["ceilings"][workload];
+            let entry = &mut current["ceilings"][workload];
+            entry["ceiling"] = old["ceiling"].clone();
+            entry["egressMbps"] = old
+                .get("egressMbps")
+                .or_else(|| old.get("egress_mbps"))
+                .cloned()
+                .unwrap_or(json!(0));
+            entry["memoryPeakBytes"] = old
+                .get("memoryPeakBytes")
+                .or_else(|| old.get("memory_peak_bytes"))
+                .cloned()
+                .unwrap_or(json!(0));
+            entry["workers"] = old.get("workers").cloned().unwrap_or(json!(1));
+        }
+        let report = json::parse(&serde_json::to_vec(&current).unwrap()).unwrap();
         let host = model::Host {
             vcpus: case["host"][0].as_i64().unwrap(),
             memory_mib: case["host"][1].as_i64().unwrap(),

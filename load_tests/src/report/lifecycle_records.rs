@@ -13,7 +13,12 @@ static MARKER: LazyLock<Regex> = LazyLock::new(|| {
         .expect("fixed lifecycle grammar")
 });
 static CLAMP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(\S+) +ERROR +(?:.* )?mediasoup::worker: (?:\[id:([0-9a-f-]+)\] )?webrtc::GoogCcNetworkController::ClampConstraints\(\) \| start bitrate smaller than min bitrate \[starting_rate_:30000, min_data_rate_:100000\]$").expect("fixed native clamp grammar")
+    Regex::new(concat!(
+        r"^(\S+) +ERROR +(?:.* )?mediasoup::worker: (?:\[id:([0-9a-f-]+)\] )?",
+        r"webrtc::GoogCcNetworkController::ClampConstraints\(\) \| ",
+        r"start bitrate smaller than min bitrate \[starting_rate_:30000, min_data_rate_:100000\]$",
+    ))
+    .expect("fixed native clamp grammar")
 });
 static FIELD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^([a-z_]+)=(?:"([^"\\]*)"|([^\s"=]+))(?: +|$)"#)
@@ -77,7 +82,13 @@ pub(super) fn relevant(line: &str) -> Option<bool> {
 }
 
 pub(super) fn has_control(line: &str) -> bool {
-    line.chars().any(|value| matches!(value, '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+    line.chars().any(|value| {
+        matches!(
+            value,
+            '\u{0}'..='\u{1f}' | '\u{7f}'..='\u{9f}'
+                | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    })
 }
 
 pub(super) fn parse(line: &str, lifecycle: bool) -> Option<(Instant, Event)> {

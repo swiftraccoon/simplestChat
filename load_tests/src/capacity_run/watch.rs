@@ -59,12 +59,11 @@ pub(super) async fn scrape(
     engine: &dyn Engine,
     server: &str,
     token: &str,
-) -> BTreeMap<String, f64> {
+) -> Result<BTreeMap<String, f64>> {
     engine
         .control(server, "/metrics", token)
         .await
         .map(|value| parsers::prometheus(&value))
-        .unwrap_or_default()
 }
 
 pub(super) async fn wait_ready(context: &Context<'_>, server: &str) -> Result<()> {
@@ -90,6 +89,7 @@ pub(super) struct Watch {
     next_scrape: f64,
     next_liveness: f64,
     next_memory: f64,
+    server_memory_observed: bool,
 }
 impl Watch {
     pub(super) fn new(window: (f64, f64), workers: i64) -> Self {
@@ -105,6 +105,7 @@ impl Watch {
             next_scrape: 0.0,
             next_liveness: 0.0,
             next_memory: 0.0,
+            server_memory_observed: false,
         }
     }
     pub(super) fn record(&mut self, metrics: &BTreeMap<String, f64>, result: &mut StepResult) {
@@ -178,6 +179,7 @@ impl Watch {
                         && let Ok(value) = value.parse::<i64>()
                     {
                         *peak = (*peak).max(value);
+                        self.server_memory_observed |= name == server;
                     }
                 }
             }
@@ -204,7 +206,9 @@ impl Watch {
         }
         if self.start.is_some() && self.end.is_none() && now >= self.next_scrape {
             self.next_scrape = now + 10.0;
-            self.record(&scrape(context.engine, server, token).await, result);
+            if let Ok(metrics) = scrape(context.engine, server, token).await {
+                self.record(&metrics, result);
+            }
         }
         Ok(true)
     }
@@ -229,5 +233,13 @@ pub(super) async fn monitor(
     // A failed read retains every complete prior scrape; it cannot become a pass.
     watch.finish(result);
     *marks = (watch.setup, watch.start, watch.end);
-    observed
+    observed?;
+    if result.memory_limit_bytes > 0
+        && !watch.server_memory_observed
+        && result.server_exit.is_empty()
+        && result.error.is_empty()
+    {
+        bail!("server memory samples are missing for the configured limit");
+    }
+    Ok(())
 }

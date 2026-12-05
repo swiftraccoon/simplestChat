@@ -97,7 +97,7 @@ pub struct MetricsCollector {
     client_id: String,
     room_id: std::sync::Mutex<String>,
     start_time: Instant,
-    observations: Measurements,
+    pub(crate) observations: Measurements,
     connection_successful: AtomicBool,
     connection_time_ms: AtomicU64,
     first_media_sent: AtomicU64,     // 0 = not set
@@ -175,7 +175,7 @@ impl MetricsCollector {
     }
 
     pub fn diagnostic_attempt(&self) -> usize {
-        self.attempts.lock().unwrap().len()
+        self.observations.attempts.lock().unwrap().len()
     }
 
     /// Collector-relative monotonic time, shared by events and capture boundaries.
@@ -321,11 +321,11 @@ impl MetricsCollector {
     }
 
     pub fn mark_connection_successful(&self) {
-        let elapsed = self.attempt_elapsed_ms();
+        let elapsed = self.observations.attempt_elapsed_ms();
         if !self.connection_successful.swap(true, Ordering::SeqCst) {
             self.connection_time_ms.store(elapsed, Ordering::SeqCst);
         }
-        if let Some(attempt) = self.attempts.lock().unwrap().last_mut() {
+        if let Some(attempt) = self.observations.attempts.lock().unwrap().last_mut() {
             attempt.report.room_join_ms = Some(elapsed);
         }
     }
@@ -333,7 +333,7 @@ impl MetricsCollector {
     pub fn mark_first_media_sent(&self) {
         let current = self.first_media_sent.load(Ordering::SeqCst);
         if current == 0 {
-            let elapsed = self.attempt_elapsed_ms().max(1);
+            let elapsed = self.observations.attempt_elapsed_ms().max(1);
             self.first_media_sent.store(elapsed, Ordering::SeqCst);
         }
     }
@@ -341,7 +341,7 @@ impl MetricsCollector {
     pub fn mark_first_media_received(&self) {
         let current = self.first_media_received.load(Ordering::SeqCst);
         if current == 0 {
-            let elapsed = self.attempt_elapsed_ms().max(1);
+            let elapsed = self.observations.attempt_elapsed_ms().max(1);
             self.first_media_received.store(elapsed, Ordering::SeqCst);
         }
     }
@@ -376,7 +376,7 @@ impl MetricsCollector {
     pub fn record_packet_sent_for_attempt(&self, attempt: usize, size: usize) {
         self.packets_sent.fetch_add(1, Ordering::Relaxed);
         self.bytes_sent.fetch_add(size as u64, Ordering::Relaxed);
-        self.record_queued(attempt, size);
+        self.observations.record_queued(attempt, size);
     }
 
     #[cfg(test)]
@@ -393,12 +393,12 @@ impl MetricsCollector {
         self.packets_received.fetch_add(1, Ordering::Relaxed);
         self.bytes_received
             .fetch_add(size as u64, Ordering::Relaxed);
-        self.record_received(size);
+        self.observations.record_received(size);
     }
 
     pub fn record_rtp_received_for_attempt(&self, attempt: usize, ssrc: u32, size: usize) {
         self.record_packet_received(size);
-        self.record_ssrc(attempt, ssrc);
+        self.observations.record_ssrc(attempt, ssrc);
     }
 
     #[cfg(test)]
@@ -419,7 +419,7 @@ impl MetricsCollector {
     }
 
     pub fn record_error_for_attempt(&self, ordinal: usize, error: String) {
-        if let Ok(mut attempts) = self.attempts.lock()
+        if let Ok(mut attempts) = self.observations.attempts.lock()
             && let Some(attempt) = ordinal
                 .checked_sub(1)
                 .and_then(|index| attempts.get_mut(index))
@@ -460,8 +460,8 @@ impl MetricsCollector {
         let first_received = self.first_media_received.load(Ordering::SeqCst);
 
         let signaling_latencies = self.compute_latency_report();
-        let consumer_delivery = self.delivery_report();
-        let connection_attempts = self.attempt_report(&consumer_delivery);
+        let consumer_delivery = self.observations.delivery_report();
+        let connection_attempts = self.observations.attempt_report(&consumer_delivery);
 
         ClientMetrics {
             client_id: self.client_id.clone(),
@@ -503,7 +503,7 @@ impl MetricsCollector {
             reconnections: self.reconnections.load(Ordering::Relaxed) as u32,
             reconnection_failures: self.reconnection_failures.load(Ordering::Relaxed) as u32,
             connection_attempts,
-            measurement: self.measurement.lock().unwrap().total.clone(),
+            measurement: self.observations.measurement.lock().unwrap().total.clone(),
             consumer_delivery,
             diagnostics: self
                 .diagnostics_enabled()
@@ -524,13 +524,6 @@ impl MetricsCollector {
         }
 
         SignalingLatencyReport { operations }
-    }
-}
-
-impl std::ops::Deref for MetricsCollector {
-    type Target = Measurements;
-    fn deref(&self) -> &Self::Target {
-        &self.observations
     }
 }
 
@@ -988,7 +981,7 @@ mod measurement_tests {
     #[test]
     fn stall_snapshots_have_independent_capacity_and_legacy_compatibility() {
         let metrics = MetricsCollector::new("stall-storage".into());
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         let trigger = ReceiverStallTrigger {
             consumer_ordinal: 1,
             ssrc: 42,
@@ -1006,7 +999,7 @@ mod measurement_tests {
         for _ in 0..MAX_DIAGNOSTIC_SNAPSHOTS {
             metrics.diagnostic_snapshot(serde_json::json!({"ordinary": true}));
         }
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         for _ in 0..MAX_RECEIVER_STALL_SNAPSHOTS {
             assert!(metrics.receiver_stall_snapshot_for_attempt(
                 1,
@@ -1026,8 +1019,8 @@ mod measurement_tests {
                 .iter()
                 .all(|entry| entry.attempt == 1)
         );
-        assert!(metrics.attempts.lock().unwrap()[0].failed);
-        assert!(!metrics.attempts.lock().unwrap()[1].failed);
+        assert!(metrics.observations.attempts.lock().unwrap()[0].failed);
+        assert!(!metrics.observations.attempts.lock().unwrap()[1].failed);
         let legacy: DiagnosticReport = serde_json::from_value(
             serde_json::json!({"events": [], "snapshots": [], "failures": []}),
         )
@@ -1044,7 +1037,7 @@ mod measurement_tests {
     #[test]
     fn diagnostics_are_opt_in_and_preserve_attempt_and_resume_evidence() {
         let metrics = MetricsCollector::new("diagnostic".into());
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         metrics.diagnostic_event("ignored", serde_json::json!({}));
         assert!(
             serde_json::to_value(metrics.generate_report())
@@ -1056,7 +1049,7 @@ mod measurement_tests {
         metrics.diagnostic_event("resume-requested", serde_json::json!({"consumerId": "c1"}));
         metrics.diagnostic_event("resume-ack", serde_json::json!({"consumerId": "c1"}));
         metrics.diagnostic_snapshot(serde_json::json!({"transports": []}));
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         metrics.diagnostic_event_for_attempt(
             1,
             "peer-state",
@@ -1085,7 +1078,7 @@ mod measurement_tests {
     #[test]
     fn diagnostic_capture_limit_fails_instead_of_silently_truncating() {
         let metrics = MetricsCollector::new("bounded".into());
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         metrics.enable_diagnostics();
         for _ in 0..MAX_DIAGNOSTIC_EVENTS + 2 {
             metrics.diagnostic_event("event", serde_json::json!({}));
@@ -1117,14 +1110,16 @@ mod measurement_tests {
     #[test]
     fn reconnection_timing_excludes_idle_and_preserves_initial_admission() {
         let metrics = MetricsCollector::new("client".into());
-        metrics.begin_connection_attempt();
-        *metrics.connection_start.lock().unwrap() = Instant::now() - Duration::from_millis(30);
+        metrics.observations.begin_connection_attempt();
+        *metrics.observations.connection_start.lock().unwrap() =
+            Instant::now() - Duration::from_millis(30);
         metrics.mark_connection_successful();
         let initial = metrics.generate_report().connection_time_ms;
-        *metrics.connection_start.lock().unwrap() = Instant::now() - Duration::from_secs(60);
-        metrics.begin_connection_attempt();
+        *metrics.observations.connection_start.lock().unwrap() =
+            Instant::now() - Duration::from_secs(60);
+        metrics.observations.begin_connection_attempt();
         metrics.mark_connection_successful();
-        metrics.mark_media_ready_for_attempt(2, true);
+        metrics.observations.mark_media_ready_for_attempt(2, true);
         let report = metrics.generate_report();
         assert_eq!(report.connection_time_ms, initial);
         assert_eq!(report.connection_attempts.len(), 2);
@@ -1166,9 +1161,11 @@ mod measurement_tests {
         let start = Instant::now() - Duration::from_secs(10);
         let window = Arc::new(MeasurementWindow::new(start, Duration::from_secs(10)));
         let metrics = MetricsCollector::with_window("viewer".into(), window.clone());
-        metrics.record_consumer("consumer", "producer", 123);
+        metrics
+            .observations
+            .record_consumer("consumer", "producer", 123);
         {
-            let mut consumers = metrics.consumers.lock().unwrap();
+            let mut consumers = metrics.observations.consumers.lock().unwrap();
             consumers[0].created = start - Duration::from_secs(3);
             consumers[0].packets_by_second = vec![10, 10, 10, 10, 0, 0, 0, 0, 0, 0];
         }
@@ -1194,15 +1191,19 @@ mod measurement_tests {
             Duration::from_secs(5),
         ));
         let metrics = MetricsCollector::with_window("viewer".into(), window);
-        metrics.subscribe("camera", false);
-        metrics.subscribe("microphone", true);
-        metrics.record_consumer("video", "camera", 7);
-        metrics.record_consumer("audio", "microphone", 8);
-        metrics.record_consumer("unresumed", "camera", 9);
-        metrics.record_resume_requested("video");
-        metrics.record_resume_requested("audio");
+        metrics.observations.subscribe("camera", false);
+        metrics.observations.subscribe("microphone", true);
+        metrics.observations.record_consumer("video", "camera", 7);
+        metrics
+            .observations
+            .record_consumer("audio", "microphone", 8);
+        metrics
+            .observations
+            .record_consumer("unresumed", "camera", 9);
+        metrics.observations.record_resume_requested("video");
+        metrics.observations.record_resume_requested("audio");
         {
-            let mut consumers = metrics.consumers.lock().unwrap();
+            let mut consumers = metrics.observations.consumers.lock().unwrap();
             let resumed = consumers[0].resumed.unwrap();
             consumers[0].resumed = Some(resumed - Duration::from_millis(250));
         }
@@ -1210,7 +1211,7 @@ mod measurement_tests {
         metrics.record_rtp_received(8, 100);
         metrics.record_rtp_received(9, 100);
         {
-            let mut consumers = metrics.consumers.lock().unwrap();
+            let mut consumers = metrics.observations.consumers.lock().unwrap();
             let first = consumers[0].first_packet.unwrap();
             consumers[0].first_packet = Some(first + Duration::from_millis(1));
         }
@@ -1237,8 +1238,10 @@ mod measurement_tests {
     fn empty_and_short_lived_delivery_is_not_a_success() {
         assert_eq!(delivery_coverage(&[0, 0, 0, 0]), (0, 4));
         let metrics = MetricsCollector::new("client".into());
-        metrics.record_consumer("consumer", "producer", 1);
-        metrics.end_session();
+        metrics
+            .observations
+            .record_consumer("consumer", "producer", 1);
+        metrics.observations.end_session();
         let delivery = &metrics.generate_report().consumer_delivery[0];
         assert!(delivery.skipped_short_lived);
         assert!(!delivery.passed);
@@ -1254,14 +1257,16 @@ mod measurement_tests {
             .lock()
             .unwrap()
             .insert("producer".into(), (start - Duration::from_secs(3), None));
-        viewer.subscribe("producer", true);
-        viewer.record_consumer("consumer", "producer", 123);
+        viewer.observations.subscribe("producer", true);
+        viewer
+            .observations
+            .record_consumer("consumer", "producer", 123);
         {
-            let mut consumers = viewer.consumers.lock().unwrap();
+            let mut consumers = viewer.observations.consumers.lock().unwrap();
             consumers[0].created = start - Duration::from_secs(3);
             consumers[0].packets_by_second = vec![10, 10, 10, 10, 0, 0, 0, 0, 0, 0];
         }
-        let (kind, unexpected) = viewer.close_producer("producer");
+        let (kind, unexpected) = viewer.observations.close_producer("producer");
         assert_eq!(kind, Some(true));
         assert!(unexpected);
         let delivery = &viewer.generate_report().consumer_delivery[0];
@@ -1277,14 +1282,16 @@ mod measurement_tests {
         ));
         let publisher = MetricsCollector::with_window("publisher".into(), window.clone());
         let viewer = MetricsCollector::with_window("viewer".into(), window);
-        assert!(!viewer.producer_retired("unknown"));
-        publisher.record_publisher("producer", false);
-        assert!(!viewer.producer_retired("producer"));
-        viewer.subscribe("producer", false);
-        viewer.record_consumer("consumer", "producer", 123);
-        publisher.end_session();
-        assert!(viewer.producer_retired("producer"));
-        let (kind, unexpected) = viewer.close_producer("producer");
+        assert!(!viewer.observations.producer_retired("unknown"));
+        publisher.observations.record_publisher("producer", false);
+        assert!(!viewer.observations.producer_retired("producer"));
+        viewer.observations.subscribe("producer", false);
+        viewer
+            .observations
+            .record_consumer("consumer", "producer", 123);
+        publisher.observations.end_session();
+        assert!(viewer.observations.producer_retired("producer"));
+        let (kind, unexpected) = viewer.observations.close_producer("producer");
         assert_eq!(kind, Some(false));
         assert!(!unexpected);
     }
@@ -1292,11 +1299,11 @@ mod measurement_tests {
     #[test]
     fn server_close_does_not_turn_an_active_or_unknown_publisher_into_owned_retirement() {
         let publisher = MetricsCollector::new("publisher".into());
-        publisher.record_publisher("active", true);
-        assert!(publisher.close_producer("active").1);
-        assert!(!publisher.producer_retired("active"));
-        assert!(!publisher.close_producer("unknown").1);
-        assert!(!publisher.producer_retired("unknown"));
+        publisher.observations.record_publisher("active", true);
+        assert!(publisher.observations.close_producer("active").1);
+        assert!(!publisher.observations.producer_retired("active"));
+        assert!(!publisher.observations.close_producer("unknown").1);
+        assert!(!publisher.observations.producer_retired("unknown"));
     }
 
     fn coverage_fixture() -> (MetricsCollector, Instant) {
@@ -1307,7 +1314,7 @@ mod measurement_tests {
     }
 
     fn planned_attempt(metrics: &MetricsCollector, start: Instant, deadline: Instant) -> usize {
-        let attempt = metrics.begin_planned_attempt(AttemptPlan {
+        let attempt = metrics.observations.begin_planned_attempt(AttemptPlan {
             deadline,
             stable_publishers: Arc::new(["stable".into(), "second-stable".into()].into()),
             expected_audio: 1,
@@ -1315,7 +1322,7 @@ mod measurement_tests {
             is_publisher: false,
             planned_targets: None,
         });
-        metrics.attempts.lock().unwrap()[attempt - 1].started = start;
+        metrics.observations.attempts.lock().unwrap()[attempt - 1].started = start;
         metrics.mark_connection_successful();
         attempt
     }
@@ -1328,14 +1335,17 @@ mod measurement_tests {
         start: Instant,
     ) {
         metrics
+            .observations
             .window
             .publisher_owners
             .lock()
             .unwrap()
             .insert(producer.into(), (owner.into(), audio));
-        metrics.subscribe(producer, audio);
-        metrics.record_consumer(producer, producer, 123);
-        let mut consumers = metrics.consumers.lock().unwrap();
+        metrics.observations.subscribe(producer, audio);
+        metrics
+            .observations
+            .record_consumer(producer, producer, 123);
+        let mut consumers = metrics.observations.consumers.lock().unwrap();
         let consumer = consumers.last_mut().unwrap();
         consumer.created = start;
         consumer.packets_by_second.fill(1);
@@ -1347,7 +1357,7 @@ mod measurement_tests {
         planned_attempt(&metrics, start, start + Duration::from_secs(10));
         delivered_consumer(&metrics, "audio", "stable", true, start);
         delivered_consumer(&metrics, "video", "stable", false, start);
-        metrics.end_session();
+        metrics.observations.end_session();
         planned_attempt(
             &metrics,
             start + Duration::from_secs(10),
@@ -1404,7 +1414,7 @@ mod measurement_tests {
     fn coverage_requires_distinct_stable_peers_and_separate_media_kinds() {
         let (metrics, start) = coverage_fixture();
         planned_attempt(&metrics, start, start + Duration::from_secs(20));
-        metrics.attempts.lock().unwrap()[0]
+        metrics.observations.attempts.lock().unwrap()[0]
             .plan
             .as_mut()
             .unwrap()
@@ -1439,7 +1449,9 @@ mod measurement_tests {
         let report = metrics.generate_report();
         let coverage = report.connection_attempts[0].coverage.as_ref().unwrap();
         assert!(coverage.skipped_short_tail && !coverage.passed);
-        metrics.attempts.lock().unwrap()[0].report.room_join_ms = None;
+        metrics.observations.attempts.lock().unwrap()[0]
+            .report
+            .room_join_ms = None;
         let report = metrics.generate_report();
         let coverage = report.connection_attempts[0].coverage.as_ref().unwrap();
         assert!(!coverage.skipped_short_tail && !coverage.passed);
@@ -1520,14 +1532,20 @@ mod measurement_tests {
     #[test]
     fn stale_native_callbacks_cannot_credit_a_new_attempt_with_reused_ssrc() {
         let metrics = MetricsCollector::new("client".into());
-        metrics.begin_connection_attempt();
-        metrics.record_consumer("old", "old-producer", 123);
-        metrics.end_session();
-        metrics.begin_connection_attempt();
-        metrics.record_consumer("new", "new-producer", 123);
-        metrics.mark_media_ready_for_attempt(1, false);
-        metrics.mark_media_ready_for_attempt(0, false);
-        metrics.mark_media_ready_for_attempt(100, false);
+        metrics.observations.begin_connection_attempt();
+        metrics
+            .observations
+            .record_consumer("old", "old-producer", 123);
+        metrics.observations.end_session();
+        metrics.observations.begin_connection_attempt();
+        metrics
+            .observations
+            .record_consumer("new", "new-producer", 123);
+        metrics.observations.mark_media_ready_for_attempt(1, false);
+        metrics.observations.mark_media_ready_for_attempt(0, false);
+        metrics
+            .observations
+            .mark_media_ready_for_attempt(100, false);
         metrics.record_rtp_received_for_attempt(1, 123, 80);
         let report = metrics.generate_report();
         assert!(
@@ -1570,17 +1588,17 @@ mod measurement_tests {
             is_publisher: true,
             planned_targets: None,
         };
-        let first = metrics.begin_planned_attempt(plan.clone());
-        assert!(metrics.attempt_accepts_work(first));
+        let first = metrics.observations.begin_planned_attempt(plan.clone());
+        assert!(metrics.observations.attempt_accepts_work(first));
         metrics.mark_connection_successful();
         metrics.record_packet_sent_for_attempt(first, 100);
-        metrics.end_session();
+        metrics.observations.end_session();
         metrics.record_packet_sent_for_attempt(first, 100);
-        assert!(!metrics.attempt_accepts_work(first));
-        metrics.end_session();
-        let second = metrics.begin_planned_attempt(plan);
-        assert!(metrics.attempt_accepts_work(second));
-        assert!(!metrics.attempt_accepts_work(first));
+        assert!(!metrics.observations.attempt_accepts_work(first));
+        metrics.observations.end_session();
+        let second = metrics.observations.begin_planned_attempt(plan);
+        assert!(metrics.observations.attempt_accepts_work(second));
+        assert!(!metrics.observations.attempt_accepts_work(first));
         metrics.mark_connection_successful();
         metrics.record_packet_sent_for_attempt(first, 100);
         let report = metrics.generate_report();
@@ -1608,7 +1626,9 @@ mod measurement_tests {
         .unwrap();
         assert!(attempt.coverage.is_none());
         let metrics = MetricsCollector::new("viewer".into());
-        metrics.record_consumer("consumer", "producer", 123);
+        metrics
+            .observations
+            .record_consumer("consumer", "producer", 123);
         let report = metrics.generate_report();
         let value = serde_json::to_value(&report.consumer_delivery[0]).unwrap();
         assert!(value.get("attempt").is_none());
@@ -1635,7 +1655,7 @@ mod measurement_tests {
             false,
             start + Duration::from_secs(1),
         );
-        for consumer in metrics.consumers.lock().unwrap().iter_mut() {
+        for consumer in metrics.observations.consumers.lock().unwrap().iter_mut() {
             consumer.closed = Some(start + Duration::from_secs(8));
             consumer.packets_by_second.fill(0);
             consumer.packets_by_second[6] = 1;
@@ -1663,7 +1683,7 @@ mod measurement_tests {
                 Duration::from_secs(20),
             )),
         );
-        let attempt = metrics.begin_planned_attempt(AttemptPlan {
+        let attempt = metrics.observations.begin_planned_attempt(AttemptPlan {
             deadline: now - Duration::from_secs(1),
             stable_publishers: Arc::default(),
             expected_audio: 0,
@@ -1671,8 +1691,8 @@ mod measurement_tests {
             is_publisher: true,
             planned_targets: None,
         });
-        metrics.attempts.lock().unwrap()[0].started = now - Duration::from_secs(10);
-        assert!(!metrics.attempt_accepts_work(attempt));
+        metrics.observations.attempts.lock().unwrap()[0].started = now - Duration::from_secs(10);
+        assert!(!metrics.observations.attempt_accepts_work(attempt));
         metrics.mark_connection_successful();
         metrics.record_packet_sent_for_attempt(attempt, 100);
         let report = metrics.generate_report();

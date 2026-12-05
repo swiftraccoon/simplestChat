@@ -32,7 +32,27 @@ impl Fixture {
         let path = std::env::temp_dir().join(name);
         std::fs::create_dir(&path).unwrap();
         for (name, text) in files.as_object().unwrap() {
-            std::fs::write(path.join(name), text.as_str().unwrap()).unwrap();
+            // Use the recorded quantities in the current measurement schema.
+            let mut report: Value = serde_json::from_str(text.as_str().unwrap()).unwrap();
+            report["schemaVersion"] = 2.into();
+            let browser = report["measurement"]["browser"].as_object_mut().unwrap();
+            browser.entry("audioOnly").or_insert(false.into());
+            browser.insert("chatIntervalMs".into(), 0.into());
+            for (name, ceiling) in report["ceilings"].as_object_mut().unwrap() {
+                let fields = ceiling.as_object_mut().unwrap();
+                fields.insert("workload".into(), name.clone().into());
+                for (key, value) in [
+                    ("busiestWorker", 0.into()),
+                    ("limit", "".into()),
+                    ("workers", 1.into()),
+                    ("memoryPeakBytes", 0.into()),
+                    ("egressMbps", 0.into()),
+                    ("bound", "measured".into()),
+                ] {
+                    fields.entry(key).or_insert(value);
+                }
+            }
+            std::fs::write(path.join(name), serde_json::to_vec(&report).unwrap()).unwrap();
         }
         Self(path)
     }

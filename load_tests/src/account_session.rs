@@ -349,7 +349,8 @@ impl AccountSession {
                             + u64::from(retry_after_ms.div_ceil(1000))
                             + REQUEST_TIMEOUT.as_secs()
                             < *expires_at,
-                    "Deferred socket renewal cannot safely retry within the original credential lifetime"
+                    "Deferred socket renewal cannot safely retry within the original credential \
+                        lifetime"
                 );
                 pending.retry = true;
                 pending.next = Instant::now() + Duration::from_millis(u64::from(*retry_after_ms));

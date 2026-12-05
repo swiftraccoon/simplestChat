@@ -8,7 +8,7 @@ use serde_json::json;
 use std::{
     fs::{self, File, OpenOptions},
     io::Write,
-    os::{fd::AsRawFd, unix::fs::PermissionsExt},
+    os::unix::fs::PermissionsExt,
 };
 
 fn recorder(fixture: &Fixture, bytes: &[u8]) {
@@ -110,19 +110,24 @@ fn owned_reader_closes_on_invalid_bound_and_checkpoint_and_clips_original_length
     let fixture = Fixture::new(json!({}), true);
     fs::create_dir(&fixture.config.output).unwrap();
     let path = fixture.config.output.join("server-diagnostics.jsonl");
-    for bound in [0, crate::report::diagnostics::MAX_RECORDS + 1] {
-        recorder(&fixture, &records(&json!({})));
+    recorder(&fixture, &records(&json!({})));
+    // A recycled descriptor number may already belong to a parallel test. The
+    // exclusive lock follows this open file description until its final close.
+    let locked_file = || {
         let file = File::open(&path).unwrap();
-        let fd = file.as_raw_fd();
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
+        file
+    };
+    for bound in [0, crate::report::diagnostics::MAX_RECORDS + 1] {
+        let file = locked_file();
         assert!(crate::report::diagnostics::read_owned(file, bound, || true).is_err());
-        assert!(fs::metadata(format!("/dev/fd/{fd}")).is_err());
+        drop(locked_file());
     }
-    let file = File::open(&path).unwrap();
-    let fd = file.as_raw_fd();
+    let file = locked_file();
     let report = crate::report::diagnostics::read_owned(file, 10, || false).unwrap();
     let value = serde_json::to_value(report).unwrap();
     assert_eq!(value["coverage"]["complete"], false);
-    assert!(fs::metadata(format!("/dev/fd/{fd}")).is_err());
+    drop(locked_file());
     let file = File::open(&path).unwrap();
     let mut appended = false;
     let report = crate::report::diagnostics::read_owned(file, 10, || {

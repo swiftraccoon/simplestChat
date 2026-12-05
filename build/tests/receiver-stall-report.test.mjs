@@ -35,19 +35,19 @@ function fixture() {
     return { schemaVersion: 1, ordinal, windowStartElapsedMs: 3000, windowEndElapsedMs: 11000,
       scheduledElapsedMs, startedElapsedMs: scheduledElapsedMs + 10, finishedElapsedMs: scheduledElapsedMs + 110,
       aliveAtStart: { server: true, generator: true }, aliveAtEnd: { server: true, generator: true }, status: 'ok',
-      snapshot: { schemaVersion: 1, correlationSalt: salt, sampleId: ordinal, startedUs: ordinal * 100000,
+      snapshot: { schemaVersion: 2, correlationSalt: salt, sampleId: ordinal, startedUs: ordinal * 100000,
         finishedUs: ordinal * 100000 + 100,
         coverage: { complete: true, registryBusy: false, participantsObserved: 1, participantsVisited: 1,
           busyParticipants: 0, participantLimitReached: false, entityLimitReached: false, deadlineReached: false },
         entities: [{ entityType: 'consumer', reference: mediaReference(salt, 'consumer', consumerId),
           transportReference: mediaReference(salt, 'transport', transportId), producerReference: mediaReference(salt, 'producer', producerId),
           kind: 'video', status: 'ok', paused: false, producerPaused: false, observedUs: ordinal * 100000 + 50,
-          streams: [{ ssrc: 42, packetCount: ordinal * 10, rtpBytes: ordinal * 1000, workerTimestampMs: ordinal * 1000 }] },
+          streams: [{ ssrc: 42, score: 10, encodingIndex: null, packetCount: ordinal * 10, rtpBytes: ordinal * 1000, workerTimestampMs: ordinal * 1000 }] },
         { entityType: 'producer', reference: mediaReference(salt, 'producer', producerId),
           transportReference: mediaReference(salt, 'transport', producerTransportId), producerReference: null,
           kind: 'video', status: 'ok', paused: false, producerPaused: null, observedUs: ordinal * 100000 + 60,
-          streams: [{ ssrc: 7, packetCount: ordinal * 20, rtpBytes: ordinal * 2000, workerTimestampMs: ordinal * 1000 },
-            { ssrc: 8, packetCount: ordinal * 30, rtpBytes: ordinal * 3000, workerTimestampMs: ordinal * 1000 }] }] } };
+          streams: [{ ssrc: 7, score: 10, encodingIndex: 0, packetCount: ordinal * 20, rtpBytes: ordinal * 2000, workerTimestampMs: ordinal * 1000 },
+            { ssrc: 8, score: 10, encodingIndex: 1, packetCount: ordinal * 30, rtpBytes: ordinal * 3000, workerTimestampMs: ordinal * 1000 }] }] } };
   });
   return { generator, samples, trigger, triggerEvent, completion, receiverSnapshot, delivery,
     diagnostics: generator[0].diagnostics, report: () => correlateReceiverStalls(samples, generator) };

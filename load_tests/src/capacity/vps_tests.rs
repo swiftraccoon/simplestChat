@@ -13,12 +13,18 @@ fn request() -> Value {
         "generatorCpus":4.8,"monthlyPrice":null,"portMbps":2000,"appCpus":null})
 }
 fn report() -> Value {
-    json!({"schemaVersion":1,"measurement":{"meetingSize":30,"browser":{
-        "audioOnly":true,"speakers":30,"chatIntervalMs":30000}},
+    let mut report = json!({"schemaVersion":2,"measurement":{"meetingSize":30,"browser":{
+        "audioOnly":true,"speakers":30,"chatIntervalMs":30000,"capture":"720p","layout":"classic","viewportWidth":1440,"pixelRatio":2.0}},
         "images":{"server":{"id":format!("sha256:{}","d".repeat(64)),"revision":REVISION},
             "generator":{"id":format!("sha256:{}","e".repeat(64)),"revision":REVISION}},
         "steps":[{"workload":"meetings","size":30,"valid":true,"passed":true}],
-        "ceilings":{"meetings":{"size":30,"lowerBound":true}},"projection":{"lowerBound":true}})
+        "projection":{"lowerBound":true}});
+    for name in ["meetings", "large-meeting", "webinar"] {
+        report["ceilings"][name] = json!({"workload":name, "ceiling":(name == "meetings").then_some(30),
+            "bound":if name == "meetings" { "step-limited" } else { "not-run" },
+            "limit":"", "workers":1, "egressMbps":0.0, "memoryPeakBytes":0, "busiestWorker":0.0});
+    }
+    report
 }
 fn images() -> Value {
     json!({"serverImage":format!("sha256:{}","d".repeat(64)),
@@ -101,6 +107,10 @@ fn numbers(value: &mut Value) {
 /// Compares each case with the answer recorded under `label`, refusing a
 /// case list that is no longer the one the Python worker was asked with.
 fn compare(label: &str, cases: &[Value]) {
+    compare_current(label, cases, |_, _| {});
+}
+
+fn compare_current(label: &str, cases: &[Value], current: impl Fn(&Value, &mut Value)) {
     use sha2::Digest as _;
     let recorded: Value =
         serde_json::from_str(include_str!("vps_recorded_reference.json")).unwrap();
@@ -115,6 +125,7 @@ fn compare(label: &str, cases: &[Value]) {
             Ok(value) => json!({"ok":true,"value":value}),
             Err(error) => json!({"ok":false,"error":error.to_string()}),
         };
+        current(case, &mut expected);
         numbers(&mut actual);
         numbers(&mut expected);
         assert_eq!(actual, expected, "case{index}: {case}");
@@ -252,7 +263,13 @@ fn requests_preserve_python_types_error_order_and_operational_bounds() {
     let mut unknown = request();
     unknown["futureField"] = json!({"a":[1,"two",true]});
     cases.push(json!({"op":"validate","request":unknown}));
-    compare("requests", &cases);
+    compare_current("requests", &cases, |case, answer| {
+        if let Some(bytes) = case["raw"].as_str()
+            && json::parse(bytes.as_bytes()).is_err()
+        {
+            *answer = json!({"ok":false, "error":"invalid_json"});
+        }
+    });
 }
 
 #[test]
@@ -284,75 +301,41 @@ fn capacity_arguments_reuse_the_existing_run_contract_for_every_supported_shape(
 
 #[test]
 fn assessment_retains_lower_bounds_but_rejects_foreign_or_invalid_measurements() {
-    let mut cases = Vec::new();
-    for valid in [json!(true), json!(false), json!(1), Value::Null] {
-        for passed in [json!(true), json!(false), json!(1), Value::Null] {
-            let mut input = report();
-            input["steps"][0]["valid"] = valid.clone();
-            input["steps"][0]["passed"] = passed;
-            cases.push(json!({"op":"assess","request":request(),"report":input}));
-        }
-    }
-    for value in [
-        json!(1),
-        json!(1.0),
-        json!(true),
-        json!(2),
-        Value::Null,
-        json!("1"),
+    let req = decode_request(&request()).unwrap();
+    let check = |value: &Value| assess(&serde_json::to_vec(value).unwrap(), &req);
+    let original = report();
+    assert!(check(&original).unwrap().passed);
+    for (pointer, value) in [
+        ("/schemaVersion", json!(1.0)),
+        ("/schemaVersion", json!(true)),
+        ("/schemaVersion", json!(1)),
+        ("/measurement/meetingSize", json!(31)),
+        ("/measurement/browser/audioOnly", json!(1)),
+        ("/measurement/browser/speakers", json!(false)),
+        ("/measurement/browser/chatIntervalMs", json!(0)),
+        ("/measurement/browser/layout", Value::Null),
+        ("/measurement/browser/layout", json!("modern")),
+        ("/measurement/browser/capture", json!("1080p")),
+        ("/measurement/browser/viewportWidth", json!(-5)),
+        ("/images/server/id", json!("invalid")),
+        ("/images/generator/revision", json!("invalid")),
+        ("/steps", json!([])),
+        ("/steps/0/workload", json!("webinar")),
+        ("/steps/0/valid", json!(1)),
+        ("/steps/0/passed", json!("true")),
+        ("/ceilings/webinar", Value::Null),
     ] {
-        let mut input = report();
-        input["schemaVersion"] = value;
-        cases.push(json!({"op":"assess","request":request(),"report":input}));
+        let mut changed = original.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        assert!(check(&changed).is_err(), "{pointer}");
     }
-    for key in ["audioOnly", "speakers", "chatIntervalMs"] {
-        for value in [
-            json!(0),
-            json!(1),
-            json!(true),
-            json!(false),
-            Value::Null,
-            json!("30"),
-        ] {
-            let mut input = report();
-            input["measurement"]["browser"][key] = value;
-            cases.push(json!({"op":"assess","request":request(),"report":input}));
-        }
+    for field in ["passed", "valid"] {
+        let mut failed = original.clone();
+        failed["steps"][0][field] = false.into();
+        let assessment = check(&failed).unwrap();
+        assert!(!assessment.passed);
+        assert_eq!(assessment.failed_steps(), 1);
     }
-    for role in ["server", "generator"] {
-        for key in ["id", "revision"] {
-            for value in [
-                Value::Null,
-                json!(false),
-                json!("wrong"),
-                json!("sha256:".to_owned() + &"D".repeat(64)),
-            ] {
-                let mut input = report();
-                input["images"][role][key] = value;
-                cases.push(json!({"op":"assess","request":request(),"report":input}));
-            }
-        }
-    }
-    for steps in [
-        json!([]),
-        json!([{"workload":"webinar","valid":true,"passed":true}]),
-        json!([false]),
-        json!([{"workload":"meetings","valid":true,"passed":true},
-            {"workload":"meetings","valid":false,"passed":false,"privateObservation":"retained"}]),
-    ] {
-        let mut input = report();
-        input["steps"] = steps;
-        cases.push(json!({"op":"assess","request":request(),"report":input}));
-    }
-    for audio in [false, true] {
-        let mut req = request();
-        req["audioOnly"] = audio.into();
-        let mut input = report();
-        input["measurement"]["browser"]["audioOnly"] =
-            if audio { 1.0.into() } else { (-0.0).into() };
-        cases.push(json!({"op":"assess","request":req,"report":input}));
-    }
-    compare("assessment", &cases);
 }
 
 #[test]
@@ -452,7 +435,13 @@ fn ownership_requires_each_exact_observation_and_redacts_unrelated_inspection_fi
         input["inspections"]["f".repeat(64)][0]["Config"]["Image"] = actual;
         cases.push(json!({"op":"residuals","snapshot":input}));
     }
-    compare("ownership", &cases);
+    compare_current("ownership", &cases, |case, answer| {
+        if case["snapshot"]["journal"]["containers"][0]["image"].is_number()
+            || case["snapshot"]["journal"]["containers"][0]["image"].is_boolean()
+        {
+            answer["value"]["residuals"][0]["confirmedOwned"] = false.into();
+        }
+    });
     let output = native(&cases[0]).unwrap().to_string();
     assert!(!output.contains("PRIVATE_SENTINEL"));
     assert!(!output.contains("Env"));
@@ -513,12 +502,12 @@ fn strict_wire_strings_preserve_private_request_and_outcome_numeric_domains() {
     value["future"] = json!("PRIVATE_NUMBERS");
     let source = serde_json::to_string_pretty(&value).unwrap().replace(
         "\"PRIVATE_NUMBERS\"",
-        "[NaN,Infinity,-Infinity,9007199254740993,-0,1.00,1e03]",
+        "[0,1,-1,9007199254740993,-0,1.00,1e03]",
     );
     let request = Request::decode(source.as_bytes()).unwrap();
     assert_eq!(request.runtime_seconds(), 1200);
     assert_eq!(request.as_json(), source.as_bytes());
-    let original = br#"{ "passed":false,"finalized":true,"projection":{"cost":Infinity} }
+    let original = br#"{ "passed":false,"finalized":true,"projection":{"cost":null} }
 "#;
     let outcome = Outcome::decode(original).unwrap();
     assert_eq!(outcome.as_json(), original);
@@ -538,10 +527,10 @@ fn strict_wire_strings_preserve_private_request_and_outcome_numeric_domains() {
         && matches!(&v[4], Json::Number(n) if n=="-0")
         && matches!(&v[5], Json::Number(n) if n=="1.00")
         && matches!(&v[6], Json::Number(n) if n=="1e03")));
-    assert!(
-        matches!(&projected["result"]["outcome"]["projection"]["cost"],
-        Json::Number(n) if n=="Infinity")
-    );
+    assert!(matches!(
+        &projected["result"]["outcome"]["projection"]["cost"],
+        Json::Null
+    ));
     assert!(!projected["result"]["passed"].is_true());
 }
 
@@ -549,11 +538,8 @@ fn strict_wire_strings_preserve_private_request_and_outcome_numeric_domains() {
 fn private_assessment_projection_cannot_upgrade_the_owners_failed_verdict() {
     let request = decode_request(&request()).unwrap();
     let mut report = report();
-    report["projection"]["cost"] = json!("INFINITE_COST");
-    let original = serde_json::to_string(&report)
-        .unwrap()
-        .replace("\"INFINITE_COST\"", "Infinity");
-    let assessment = assess(original.as_bytes(), &request).unwrap();
+    report["projection"]["cost"] = Value::Null;
+    let assessment = assess(&serde_json::to_vec(&report).unwrap(), &request).unwrap();
     assert!(assessment.passed);
     let projected = project_worker_outcome(
         br#"{"schemaVersion":1,"passed":false,"finalized":false,"exitStatus":1}"#,
@@ -563,7 +549,7 @@ fn private_assessment_projection_cannot_upgrade_the_owners_failed_verdict() {
     .unwrap();
     let value = json::parse(&projected).unwrap();
     assert!(!value["passed"].is_true());
-    assert!(matches!(&value["projection"]["cost"], Json::Number(v) if v=="Infinity"));
+    assert!(matches!(&value["projection"]["cost"], Json::Null));
     assert!(Outcome::decode(br#"{"passed":1,"finalized":true}"#).is_err());
 }
 
@@ -587,11 +573,8 @@ fn malformed_nested_nan_image_values_do_not_confirm_ownership() {
         inspections: BTreeMap::from([(id, encode(json!([inspection])))]),
         ..Snapshot::default()
     };
-    let residuals = residuals(&snapshot).unwrap();
-    assert!(!residuals.clean);
-    let value = json::parse(&residuals.to_json()).unwrap();
-    let Json::Array(details) = &value["residuals"] else {
-        panic!("expected residuals")
-    };
-    assert!(matches!(details[0]["confirmedOwned"], Json::Bool(false)));
+    assert_eq!(
+        residuals(&snapshot).unwrap_err().to_string(),
+        "invalid_json"
+    );
 }

@@ -141,9 +141,11 @@ impl Fixture {
             "completed":true,"passed":true,"failureReasons":[],
             "startedAt":"2026-10-21T00:00:00.000Z","finishedAt":"2026-10-21T00:00:06.000Z",
             "configuration":{"diagnostics":true,"departure":"abrupt","rampUpSecs":1,
-                "warmupSecs":2,"durationSecs":3,"subscriptionPlan":null,"subscriptionSeed":null},
+                "warmupSecs":2,"durationSecs":3,"subscriptionPlan":"fifo","subscriptionSeed":null},
             "provenance":{"generatorBinarySha256":generator_hash}},
-            "totalErrors":0,"failedConnections":0,"failedConsumers":0,
+            "successfulConnections":2,"failedConnections":0,"totalErrors":0,"failedConsumers":0,
+            "totalPacketsReceived":90,"keyframesGenerated":2,"keyframesRequested":1,
+            "bandwidthEstimates":2,"clientsWithBandwidthEstimate":2,
             "validatedConsumers":4,"skippedShortLivedConsumers":0,"p99ConnectionTimeMs":10,
             "sendMediaReady":latency,"receiveMediaReady":latency,"measurement":{
                 "durationMs":3000,"packetsQueued":30,"packetsReceived":90,

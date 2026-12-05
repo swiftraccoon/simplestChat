@@ -92,7 +92,9 @@ const SUMMARY_KEYS: &[&str] = &[
     "unfinished",
     "writeFailed",
 ];
-const INTERPRETATION: &str = "Instrumented records over the recorder lifetime, including setup and cleanup; not the shared media measurement interval. Subsets are not random samples. Stage durations may overlap and must not be added to operation durations.";
+const INTERPRETATION: &str = "Instrumented records over the recorder lifetime, including setup \
+    and cleanup; not the shared media measurement interval. Subsets are not random samples. \
+    Stage durations may overlap and must not be added to operation durations.";
 const PERCENTILES: &str =
     "nearest-rank from individual elapsedUs values, converted to milliseconds";
 

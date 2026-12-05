@@ -93,7 +93,7 @@ export function receiverStallFixture() {
       aliveAtEnd: { server: true, generator: true },
       status: 'ok',
       snapshot: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         correlationSalt: salt,
         sampleId: ordinal,
         startedUs: ordinal * 100000,
@@ -121,6 +121,8 @@ export function receiverStallFixture() {
             observedUs: ordinal * 100000 + 50,
             streams: [
               {
+                score: 10,
+                encodingIndex: null,
                 ssrc: 42,
                 packetCount: ordinal * 10,
                 rtpBytes: ordinal * 1000,
@@ -140,12 +142,16 @@ export function receiverStallFixture() {
             observedUs: ordinal * 100000 + 60,
             streams: [
               {
+                score: 10,
+                encodingIndex: 0,
                 ssrc: 7,
                 packetCount: ordinal * 20,
                 rtpBytes: ordinal * 2000,
                 workerTimestampMs: ordinal * 1000,
               },
               {
+                score: 10,
+                encodingIndex: 1,
                 ssrc: 8,
                 packetCount: ordinal * 30,
                 rtpBytes: ordinal * 3000,

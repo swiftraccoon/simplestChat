@@ -18,8 +18,8 @@ The request parser distinguishes integers from floats, requires finite quotas
 and refuses unknown fields. Requests are bounded at 512 KiB and report/inspection
 inputs at 8 MiB, using the capacity tool's JSON numeric-token adapter and Serde's
 bounded nesting and Unicode-scalar domain. Unpaired surrogates and deeper JSON are
-refused. Malformed nested NaN image values remain unconfirmed; normal engine image
-identities are strings. Unit output is bounded at 16 MiB, matching the two captured
+refused. Calibration reports use schema version 2 and represent undefined cost
+ratios as JSON null. JSON numbers must be finite. Container image identities must be strings. Unit output is bounded at 16 MiB, matching the two captured
 streams. The operation owner must also bound aggregate snapshot count and bytes;
 per-record limits alone do not establish an aggregate collection budget.
 Argument generation returns only the `run` suffix, so an operation owner

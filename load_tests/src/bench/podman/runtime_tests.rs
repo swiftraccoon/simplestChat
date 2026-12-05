@@ -234,8 +234,11 @@ fn archive(valid: bool, capture: bool) -> Vec<u8> {
     }
     let latency = serde_json::to_value(crate::LatencyStats::default()).unwrap();
     let summary = json!({"schemaVersion":2,"run":{"completed":true,"passed":true,
-        "failureReasons":[],"startedAt":"s","finishedAt":"f","configuration":{},"provenance":{}},
-        "totalErrors":0,"failedConnections":0,"failedConsumers":0,"validatedConsumers":2,
+        "failureReasons":[],"startedAt":"s","finishedAt":"f","configuration":{"subscriptionPlan":"fifo"},"provenance":{}},
+        "totalErrors":0,"successfulConnections":2,"failedConnections":0,"failedConsumers":0,
+        "validatedConsumers":2,"totalPacketsReceived":30,"keyframesGenerated":2,
+        "keyframesRequested":1,"bandwidthEstimates":2,"clientsWithBandwidthEstimate":2,
+        "diagnosticFailures":0,
         "skippedShortLivedConsumers":0,"p99ConnectionTimeMs":5,"sendMediaReady":latency,
         "receiveMediaReady":latency,"measurement":{"durationMs":3000,"packetsQueued":30,
         "packetsReceived":30,"bytesQueued":300,"bytesReceived":300}});

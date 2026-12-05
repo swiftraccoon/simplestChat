@@ -1,24 +1,20 @@
 use super::*;
 use crate::bench::restart_browser::fixtures::Fixture;
+use rustix::fs::{FlockOperation::NonBlockingLockExclusive, flock};
 use serde_json::json;
-use std::os::fd::AsRawFd;
 
 #[test]
 fn a_changed_source_refuses_and_closes_every_acquired_file() {
     let fixture = Fixture::new(json!({}));
     let sources = Sources::open(&fixture.root).unwrap();
-    let descriptors = sources
-        .0
-        .iter()
-        .map(|v| v.file.as_ref().unwrap().as_raw_fd())
-        .collect::<Vec<_>>();
-    for descriptor in &descriptors {
-        assert!(std::fs::metadata(format!("/dev/fd/{descriptor}")).is_ok());
+    for source in &sources.0 {
+        flock(source.file.as_ref().unwrap(), NonBlockingLockExclusive).unwrap();
     }
     std::fs::write(fixture.root.join(NAMES[2]), b"// changed source bytes\n").unwrap();
     assert!(sources.finish().is_err());
-    for descriptor in descriptors {
-        assert!(std::fs::metadata(format!("/dev/fd/{descriptor}")).is_err());
+    for name in NAMES {
+        let file = std::fs::File::open(fixture.root.join(name)).unwrap();
+        flock(file, NonBlockingLockExclusive).unwrap();
     }
 }
 #[test]

@@ -71,6 +71,8 @@ pub(super) struct State {
     pub(super) failed_server_response: bool,
     pub(super) missing_marks: bool,
     pub(super) missing_loads: bool,
+    pub(super) missing_refusals: bool,
+    pub(super) missing_memory: bool,
     pub(super) generator_oom: bool,
     pub(super) identity_mismatch: bool,
     pub(super) never_finish: bool,
@@ -85,10 +87,22 @@ pub(super) struct FakeEngine {
 impl FakeEngine {
     pub(super) fn new(clock: Arc<FakeClock>) -> Self {
         let mut bundle = tar::Builder::new(Vec::new());
-        for (name,bytes) in [("load_test_summary.json",br#"{"run":{"passed":true,"failureReasons":[]},"totalErrors":0,"failedConnections":0,"failedConsumers":0,"validatedConsumers":80,"totalDatagramsSent":1000000,"measurement":{"packetsReceived":100000,"bytesReceived":20000000,"durationMs":30000}}"#.as_slice()),
-            ("load_test_results.json",b"[]".as_slice())] {
-            let mut header=tar::Header::new_gnu();header.set_size(bytes.len() as u64);
-            header.set_mode(0o600);header.set_cksum();bundle.append_data(&mut header,name,bytes).unwrap();
+        let summary = concat!(
+            r#"{"run":{"passed":true,"failureReasons":[]},"#,
+            r#""totalErrors":0,"failedConnections":0,"failedConsumers":0,"#,
+            r#""validatedConsumers":80,"totalDatagramsSent":1000000,"#,
+            r#""measurement":{"packetsReceived":100000,"#,
+            r#""bytesReceived":20000000,"durationMs":30000}}"#,
+        );
+        for (name, bytes) in [
+            ("load_test_summary.json", summary.as_bytes()),
+            ("load_test_results.json", b"[]".as_slice()),
+        ] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o600);
+            header.set_cksum();
+            bundle.append_data(&mut header, name, bytes).unwrap();
         }
         let archive = bundle.into_inner().unwrap();
         Self {
@@ -176,8 +190,20 @@ impl FakeEngine {
                                 .to_string()
                         }
                     } else {
-                        json!([{"Id":container.id,"Name":format!("/{name}"),
-                        "Config":{"Image":container.image,"Labels":{"simplestchat.capacity.run":if state.identity_mismatch {"unrelated"} else {&container.run}}}}]).to_string()
+                        let run = if state.identity_mismatch {
+                            "unrelated"
+                        } else {
+                            &container.run
+                        };
+                        json!([{
+                            "Id": container.id,
+                            "Name": format!("/{name}"),
+                            "Config": {
+                                "Image": container.image,
+                                "Labels": { "simplestchat.capacity.run": run }
+                            }
+                        }])
+                        .to_string()
                     }
                 } else {
                     status = 1;
@@ -235,7 +261,7 @@ impl FakeEngine {
                 let path = args.last().unwrap();
                 if args.get(3).is_some_and(|arg| arg == "/bin/bash") {
                     let input = String::from_utf8_lossy(&request.input);
-                    let body = if input.starts_with("GET /health ") {
+                    let mut body = if input.starts_with("GET /health ") {
                         "ok".into()
                     } else if state.missing_loads {
                         String::new()
@@ -248,6 +274,9 @@ impl FakeEngine {
                             })
                             .collect::<String>()
                     };
+                    if input.starts_with("GET /metrics ") && !state.missing_refusals {
+                        body.push_str("simplestchat_joins_refused_saturated_total 0\n");
+                    }
                     format!(
                         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
                         body.len()
@@ -282,6 +311,7 @@ impl FakeEngine {
                         ),
                         "/proc/net/udp" => String::new(),
                         "/sys/fs/cgroup/memory.max" => "1073741824".into(),
+                        "/sys/fs/cgroup/memory.current" if state.missing_memory => String::new(),
                         "/sys/fs/cgroup/memory.current" => "104857600".into(),
                         _ => panic!("unexpected fixture read {path}"),
                     }

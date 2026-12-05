@@ -289,23 +289,11 @@ fn summary_delivery_counts_and_invalid_measurement_guards_match_the_record() {
 }
 
 #[test]
-fn python_report_number_and_unicode_framing_is_preserved() {
-    #[derive(serde::Serialize)]
-    struct Example<'a> {
-        text: &'a str,
-        values: Vec<f64>,
-        map: std::collections::BTreeMap<i64, f64>,
-    }
-    let record = Example {
-        text: "é\u{7f}😀",
-        values: vec![1.0, 1e-7, 1e20, -0.0, f64::INFINITY, f64::NAN],
-        map: [(0, 0.5)].into(),
-    };
-    // Python answered with `json.dumps(value, indent=2)` of the same value.
-    let expected = answer("framing", &Value::Null);
+fn report_uses_standard_json_for_numbers_unicode_and_nulls() {
+    let input = serde_json::json!({"text":"é😀", "values":[1.0, 1e-7, -0.0, null]});
     assert_eq!(
-        String::from_utf8(json::bytes(&record).unwrap()).unwrap(),
-        expected.as_str().unwrap()
+        serde_json::from_slice::<Value>(&json::bytes(&input).unwrap()).unwrap(),
+        input
     );
     assert_eq!(host::rounded(2.675, 2), 2.67);
 }
@@ -419,4 +407,54 @@ fn strict_loopback_control_framing_rejects_partial_and_unsuccessful_outputs() {
     assert!(parse(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", 7).is_err());
     assert!(parsers::proc_stat("cpu 9223372036854775807 1 1 1").is_err());
     assert!(parsers::proc_stat("cpu 1 -1 1 1").is_err());
+}
+
+#[test]
+fn incomplete_generator_facts_cannot_establish_capacity() {
+    let base = value!({"run":{"passed":true,"failureReasons":[]}, "totalErrors":0,
+        "failedConnections":0, "failedConsumers":0,"validatedConsumers":80, "totalDatagramsSent":3000,
+        "measurement":{"packetsReceived":80,"bytesReceived":80000,"durationMs":30000}});
+    for path in [
+        "/run/passed",
+        "/run/failureReasons",
+        "/measurement",
+        "/failedConnections",
+        "/failedConsumers",
+        "/validatedConsumers",
+        "/totalErrors",
+        "/totalDatagramsSent",
+        "/measurement/packetsReceived",
+        "/measurement/bytesReceived",
+        "/measurement/durationMs",
+    ] {
+        let mut input = base.clone();
+        let (parent, field) = path.rsplit_once('/').unwrap();
+        input
+            .pointer_mut(parent)
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove(field);
+        let value = crate::capacity::json::parse(&serde_json::to_vec(&input).unwrap()).unwrap();
+        assert!(
+            conclude::read_summary(&mut step(0), &value).is_err(),
+            "missing {path}"
+        );
+    }
+    for (path, replacement) in [
+        ("/totalDatagramsSent", value!(0)),
+        ("/measurement/durationMs", value!(0)),
+        ("/measurement/durationMs", value!(-1)),
+        ("/failedConsumers", value!(0.5)),
+        ("/validatedConsumers", value!(-1)),
+        ("/run/passed", value!("true")),
+    ] {
+        let mut input = base.clone();
+        *input.pointer_mut(path).unwrap() = replacement;
+        let value = crate::capacity::json::parse(&serde_json::to_vec(&input).unwrap()).unwrap();
+        assert!(
+            conclude::read_summary(&mut step(0), &value).is_err(),
+            "invalid {path}"
+        );
+    }
 }

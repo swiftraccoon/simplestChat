@@ -337,7 +337,7 @@ measured capacity ceiling.
 ### Authenticated hosted room
 
 The manual **Performance** workflow's `only=account-room` runs
-[`build/account-room-check.mjs`](../build/account-room-check.mjs) on hosted Linux
+`./target/release/load_test bench account-room` on hosted Linux
 with a disposable PostgreSQL database. It registers thirty accounts through HTTP,
 creates one saved registered-only room, enables seven-day public chat retention,
 and measures twenty minutes after a sixty-second ramp and thirty-second warmup.
@@ -383,8 +383,9 @@ within each room and are capped by its available peers.
 
 Planned targets enter the existing paced queues in canonical per-kind order.
 A missing peer is never replaced by another publisher. Keep the seed, room
-assignment, media kinds and caps fixed for comparisons. FIFO remains the default;
-its churn behavior is unchanged.
+assignment, media kinds and caps fixed for comparisons. FIFO is the default at
+launch. Every summary must name its mode in `run.configuration.subscriptionPlan`.
+For FIFO, the graph payload and seed are null.
 The ring balances publisher fan-out and may wait for later arrivals during ramp-up.
 Use `hotspot-v1` instead to concentrate load on early publishers. Its per-room hub
 pool is the first `max(audio cap, video cap) + 1` clients in numeric launch order,
@@ -457,6 +458,10 @@ thread as well. Incomplete reports and output errors are failures.
 `load_test_results.json` holds per-client attempts, errors, counters, and consumer
 packet buckets. `load_test_summary.json` aggregates them (`schemaVersion: 2`):
 
+- Local, Podman and impaired benchmarks require the generator's lifetime
+  connection, delivery, keyframe, bandwidth estimate and diagnostic failure
+  counters. The generator writes zero for a counter with no observations.
+  A missing counter makes the summary incomplete.
 - `connectionAttempts` counts all attempts. Connection-time percentiles measure
   room admission from each successful WebSocket attempt, not ICE/DTLS readiness.
 - Per-client `connectionAttempts[].coverage` records planned eligible seconds,

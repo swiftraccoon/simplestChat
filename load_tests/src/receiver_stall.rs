@@ -98,7 +98,7 @@ impl Drop for CaptureRecord<'_> {
 fn active(metrics: &MetricsCollector, attempt: usize, deadline: Instant) -> bool {
     Instant::now() < deadline
         && metrics.diagnostic_attempt() == attempt
-        && metrics.attempt_accepts_work(attempt)
+        && metrics.observations.attempt_accepts_work(attempt)
 }
 
 async fn capture(
@@ -188,11 +188,14 @@ pub async fn monitor_until_deadline(
                 if !active(&metrics, attempt, deadline) {
                     break;
                 }
-                if let Some(trigger) = metrics.receiver_stall(attempt) {
+                if let Some(trigger) = metrics.observations.receiver_stall(attempt) {
                     capture(&metrics, &budget, attempt, deadline, trigger, async {
                         let receiver = session.lock().await;
                         // The two-second allowance includes session lock acquisition.
-                        anyhow::ensure!(active(&metrics, attempt, deadline), "Attempt ended before receiver capture");
+                        anyhow::ensure!(
+                            active(&metrics, attempt, deadline),
+                            "Attempt ended before receiver capture"
+                        );
                         receiver.receive_diagnostic_snapshot().await
                     }).await;
                     break;
@@ -210,7 +213,7 @@ mod tests {
 
     fn metrics() -> Arc<MetricsCollector> {
         let metrics = Arc::new(MetricsCollector::new("owned-stall-test".into()));
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         metrics.enable_diagnostics();
         metrics
     }
@@ -383,7 +386,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         tasks.shutdown().await;
         assert!(lock.try_lock().is_ok());
         assert_eq!(budget.concurrent.available_permits(), 2);
@@ -405,7 +408,7 @@ mod tests {
             Instant::now() + Duration::from_secs(5),
             trigger(),
             async {
-                metrics.begin_connection_attempt();
+                metrics.observations.begin_connection_attempt();
                 Ok(serde_json::json!({"stale": true}))
             },
         )
@@ -467,7 +470,7 @@ mod tests {
     #[tokio::test]
     async fn disabled_monitor_has_no_capture_side_effects_or_session_lock_wait() {
         let metrics = Arc::new(MetricsCollector::new("disabled-monitor".into()));
-        metrics.begin_connection_attempt();
+        metrics.observations.begin_connection_attempt();
         let budget = Arc::new(ReceiverStallBudget::default());
         let session = Arc::new(Mutex::new(WebRtcSession::new(
             "disabled-monitor".into(),

@@ -184,7 +184,7 @@ pub fn verify(
     let config = &summary["run"]["configuration"];
     if options.subscription_plan == Plan::Fifo {
         ensure!(
-            (config["subscriptionPlan"].is_null() || config["subscriptionPlan"] == "fifo")
+            Plan::from_report(config) == Some(Plan::Fifo)
                 && config["subscriptionSeed"].is_null()
                 && summary["subscriptionPlan"].is_null(),
             "Generator subscription plan does not match the requested FIFO workload"

@@ -133,12 +133,14 @@ pub(in crate::capacity_run) fn lines(report: &Report<'_>) -> Vec<String> {
     if let Some(cost) = &report.cost {
         lines.push(format!(
             concat!(
-                "Cost: ${:.3} per 1,000 participant-hours at full use ",
-                "({}-bound, {:.1} participants per monthly dollar)"
+                "Cost: {} per 1,000 participant-hours at full use ",
+                "({}-bound, {} participants per monthly dollar)"
             ),
-            cost.dollars_per_1000_participant_hours,
+            cost.dollars_per_1000_participant_hours
+                .map_or_else(|| "unavailable".into(), |v| format!("${v:.3}")),
             cost.limited_by,
             cost.participants_per_monthly_dollar
+                .map_or_else(|| "unavailable".into(), |v| format!("{v:.1}"))
         ));
     }
     lines

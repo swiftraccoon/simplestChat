@@ -2,6 +2,9 @@
 
 use super::config::Config;
 use crate::bench::account_room::files::Directory;
+use crate::file_identity::same_inode_mode_owner as directory_binding;
+use crate::file_identity::same_inode_mode_owner_links as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use anyhow::{Result, ensure};
 use nix::{
     fcntl::{OFlag, open},
@@ -14,27 +17,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
-fn directory_binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file)?;
     Ok(())

@@ -1,6 +1,8 @@
 //! The receipt stays bound to the output directory witnessed at creation.
 //! Namespace checks are optimistic observations, never locks or authentication.
 
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use anyhow::{Result, ensure};
 use rustix::fs::{Mode, OFlags};
 use serde::Serialize;
@@ -20,20 +22,6 @@ const NAME: &str = "comparison-owner.json";
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file)?;
     Ok(())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 
 pub(super) struct Output {

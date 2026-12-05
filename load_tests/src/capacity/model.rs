@@ -1,33 +1,31 @@
 //! Typed workload provenance and the unchanged host sizing/resource policy.
 
 #[cfg(feature = "full")]
-use super::{format::general, json::Json};
+use super::format::general;
+use super::json::Json;
 use anyhow::{Result, ensure};
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 pub(crate) const MIB: f64 = 1_048_576.0;
-#[cfg(feature = "full")]
 pub(crate) const WORKLOADS: [&str; 3] = ["meetings", "large-meeting", "webinar"];
 const MEMORY_HEADROOM: f64 = 2.0;
 
-#[cfg(feature = "full")]
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Profile {
-    pub(crate) meeting_size: i64,
-    capture: String,
-    speakers: i64,
-    viewport_width: i64,
-    pixel_ratio: f64,
-    layout: String,
-    audio_only: bool,
-    chat_interval_ms: i64,
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Browser {
+    pub(crate) capture: String,
+    pub(crate) speakers: i64,
+    pub(crate) viewport_width: i64,
+    pub(crate) pixel_ratio: f64,
+    pub(crate) layout: String,
+    pub(crate) audio_only: bool,
+    pub(crate) chat_interval_ms: i64,
 }
 
-#[cfg(feature = "full")]
-impl Default for Profile {
+impl Default for Browser {
     fn default() -> Self {
         Self {
-            meeting_size: 5,
             capture: "720p".into(),
             speakers: 1,
             viewport_width: 1440,
@@ -39,53 +37,112 @@ impl Default for Profile {
     }
 }
 
+impl Browser {
+    pub(crate) fn validate(&self, meeting_size: i64) -> Result<()> {
+        ensure!(
+            (2..=10_000).contains(&meeting_size),
+            "meeting size must be 2..10000"
+        );
+        ensure!(
+            matches!(self.capture.as_str(), "720p" | "1080p"),
+            "unknown capture"
+        );
+        ensure!(
+            matches!(self.layout.as_str(), "classic" | "modern"),
+            "unknown layout"
+        );
+        ensure!(
+            self.speakers >= 1
+                && self.viewport_width > 0
+                && self.pixel_ratio.is_finite()
+                && self.pixel_ratio > 0.0,
+            "browser dimensions, ratio and speakers must be positive"
+        );
+        ensure!(
+            self.chat_interval_ms == 0 || (1000..=600_000).contains(&self.chat_interval_ms),
+            "chat interval must be disabled (0) or 1000..600000 ms"
+        );
+        Ok(())
+    }
+}
+
+pub(crate) const CALIBRATION_SCHEMA_VERSION: u32 = 2;
+pub(crate) const DEFAULT_MEETING_SIZE: i64 = 5;
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct Profile {
+    pub(crate) meeting_size: i64,
+    pub(crate) browser: Browser,
+}
+
 #[cfg(feature = "full")]
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            meeting_size: DEFAULT_MEETING_SIZE,
+            browser: Browser::default(),
+        }
+    }
+}
+
+pub(crate) fn calibration(report: &Json) -> Result<(Profile, Ceilings)> {
+    ensure!(
+        report["schemaVersion"].integer("schemaVersion").ok()
+            == Some(i64::from(CALIBRATION_SCHEMA_VERSION)),
+        "invalid_calibration_schema"
+    );
+    Ok((Profile::read(report)?, ceilings(report)?))
+}
+
 impl Profile {
-    pub(crate) fn read(report: &Json) -> Result<Self> {
+    fn read(report: &Json) -> Result<Self> {
         let measurement = &report["measurement"];
         measurement.object("measurement")?;
         let browser = &measurement["browser"];
         browser.object("measurement.browser")?;
-        let audio_only = match browser.get("audioOnly") {
-            None => false,
-            Some(Json::Bool(value)) => *value,
-            _ => anyhow::bail!("measurement.browser.audioOnly must be a boolean"),
+        let string = |name: &str| {
+            browser[name]
+                .string()
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow::anyhow!("measurement.browser.{name} must be a string"))
         };
-        Ok(Self {
+        let Json::Bool(audio_only) = browser["audioOnly"] else {
+            anyhow::bail!("measurement.browser.audioOnly must be a boolean")
+        };
+        let profile = Self {
             meeting_size: measurement["meetingSize"].integer("meetingSize")?,
-            capture: browser
-                .get("capture")
-                .map_or_else(String::new, Json::display),
-            speakers: browser["speakers"].integer("speakers")?,
-            viewport_width: browser["viewportWidth"].integer("viewportWidth")?,
-            pixel_ratio: browser["pixelRatio"].number("pixelRatio")?,
-            layout: browser
-                .get("layout")
-                .map_or_else(String::new, Json::display),
-            audio_only,
-            chat_interval_ms: browser
-                .get("chatIntervalMs")
-                .map_or(Ok(0), |value| value.integer("chatIntervalMs"))?,
-        })
+            browser: Browser {
+                capture: string("capture")?,
+                speakers: browser["speakers"].integer("speakers")?,
+                viewport_width: browser["viewportWidth"].integer("viewportWidth")?,
+                pixel_ratio: browser["pixelRatio"].number("pixelRatio")?,
+                layout: string("layout")?,
+                audio_only,
+                chat_interval_ms: browser["chatIntervalMs"].integer("chatIntervalMs")?,
+            },
+        };
+        profile.browser.validate(profile.meeting_size)?;
+        Ok(profile)
     }
 
+    #[cfg(feature = "full")]
     pub(crate) fn describe(&self) -> String {
-        let media = if self.audio_only {
+        let media = if self.browser.audio_only {
             "audio only"
         } else {
             "audio and video"
         };
-        let chat = if self.chat_interval_ms != 0 {
+        let chat = if self.browser.chat_interval_ms != 0 {
             format!(
                 "one chat message per participant every {} s",
-                general(self.chat_interval_ms as f64 / 1000.0)
+                general(self.browser.chat_interval_ms as f64 / 1000.0)
             )
         } else {
             "chat disabled".into()
         };
         format!(
             "meetings of {}, {media}, up to {} concurrent speakers per room, {chat}",
-            self.meeting_size, self.speakers
+            self.meeting_size, self.browser.speakers
         )
     }
 }
@@ -122,34 +179,68 @@ pub(crate) fn reference() -> Ceilings {
     .collect()
 }
 
-#[cfg(feature = "full")]
 pub(crate) fn ceilings(report: &Json) -> Result<Ceilings> {
     let entries = report["ceilings"].object("ceilings")?;
     let mut result = BTreeMap::new();
+    ensure!(
+        entries.len() == WORKLOADS.len(),
+        "expected all workload ceilings"
+    );
     for name in WORKLOADS {
-        let Some(entry) = entries.get(name) else {
-            continue;
+        let entry = &report["ceilings"][name];
+        let fields = entry.object(name)?;
+        let required = [
+            "workload",
+            "ceiling",
+            "bound",
+            "busiestWorker",
+            "egressMbps",
+            "memoryPeakBytes",
+            "workers",
+            "limit",
+        ];
+        ensure!(
+            fields.len() == required.len() && required.iter().all(|key| fields.contains_key(*key)),
+            "invalid fields in {name} ceiling"
+        );
+        ensure!(
+            entry["workload"].string() == Some(name)
+                && matches!(
+                    entry["bound"].string(),
+                    Some(
+                        "measured"
+                            | "generator-limited"
+                            | "step-limited"
+                            | "interrupted"
+                            | "not-run"
+                            | "below-first-size"
+                    )
+                )
+                && entry["limit"].string().is_some(),
+            "invalid {name} ceiling identity"
+        );
+        let size = match &entry["ceiling"] {
+            Json::Null => None,
+            value => Some(value.integer("ceiling")?),
         };
-        entry.object(name)?;
-        let field = |snake: &str, camel: &str| entry.get(snake).or_else(|| entry.get(camel));
-        let number = |snake, camel, default, what| {
-            field(snake, camel).map_or(Ok(default), |value| value.number(what))
-        };
-        number("busiest_worker", "busiestWorker", 0.0, "busiest_worker")?;
-        let size = match entry.get("ceiling") {
-            None | Some(Json::Null) => None,
-            Some(value) => Some(value.integer("ceiling")?),
-        };
+        let workers = entry["workers"].integer("workers")?;
+        let memory_bytes = entry["memoryPeakBytes"].integer("memoryPeakBytes")?;
+        let egress_mbps = entry["egressMbps"].number("egressMbps")?;
+        ensure!(
+            workers > 0
+                && memory_bytes >= 0
+                && egress_mbps >= 0.0
+                && size.is_none_or(|size| size >= 0)
+                && entry["busiestWorker"].number("busiestWorker")? >= 0.0,
+            "invalid measurements in {name} ceiling"
+        );
         result.insert(
             name.into(),
             Ceiling {
                 size,
-                egress_mbps: number("egress_mbps", "egressMbps", 0.0, "egress_mbps")?,
-                memory_bytes: field("memory_peak_bytes", "memoryPeakBytes")
-                    .map_or(Ok(0), |value| value.integer("memory_peak_bytes"))?,
-                workers: entry
-                    .get("workers")
-                    .map_or(Ok(1), |value| value.integer("workers"))?,
+                egress_mbps,
+                memory_bytes,
+                workers,
             },
         );
     }

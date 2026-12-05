@@ -1,4 +1,5 @@
 //! Retained entry/dependency bytes and the existing private output owner.
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use anyhow::{Result, ensure};
 use nix::{
     fcntl::{OFlag, open},
@@ -8,7 +9,6 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Metadata},
     io::{Read, Seek, SeekFrom},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
@@ -30,17 +30,7 @@ struct Source {
 #[path = "files_tests.rs"]
 mod tests;
 pub(super) struct Sources(Vec<Source>);
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
+
 impl Sources {
     pub fn open(root: &Path) -> Result<Self> {
         let mut value = Self(vec![]);

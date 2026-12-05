@@ -64,8 +64,8 @@ struct Cost {
     participants: i64,
     limited_by: &'static str,
     egress_gb_per_participant_hour: f64,
-    dollars_per_1000_participant_hours: f64,
-    participants_per_monthly_dollar: f64,
+    dollars_per_1000_participant_hours: Option<f64>,
+    participants_per_monthly_dollar: Option<f64>,
     prices: Prices,
 }
 
@@ -129,10 +129,12 @@ pub(super) struct Report<'a> {
     steps: Vec<Step<'a>>,
 }
 
-fn cost(projection: &model::Projection, options: &Options) -> Option<Cost> {
-    let monthly = options.monthly_price?;
+fn cost(projection: &model::Projection, options: &Options) -> Result<Option<Cost>> {
+    let Some(monthly) = options.monthly_price else {
+        return Ok(None);
+    };
     if projection.participants == 0 {
-        return None;
+        return Ok(None);
     }
     let mut limited_by = projection.limited_by;
     let mut participants = projection.participants;
@@ -148,27 +150,27 @@ fn cost(projection: &model::Projection, options: &Options) -> Option<Cost> {
     let hours = participants as f64 * 730.0;
     let overage = (hours * gb - options.included_egress_tb * 1000.0).max(0.0);
     let price = monthly + overage * options.egress_price_per_gb;
-    Some(Cost {
+    let dollars_per_1000_participant_hours = (hours != 0.0).then(|| price / hours * 1000.0);
+    let participants_per_monthly_dollar = (monthly != 0.0).then(|| participants as f64 / monthly);
+    anyhow::ensure!(
+        gb.is_finite()
+            && dollars_per_1000_participant_hours.is_none_or(f64::is_finite)
+            && participants_per_monthly_dollar.is_none_or(f64::is_finite),
+        "cost projection overflow"
+    );
+    Ok(Some(Cost {
         participants,
         limited_by,
         egress_gb_per_participant_hour: gb,
-        dollars_per_1000_participant_hours: if hours != 0.0 {
-            price / hours * 1000.0
-        } else {
-            f64::INFINITY
-        },
-        participants_per_monthly_dollar: if monthly != 0.0 {
-            participants as f64 / monthly
-        } else {
-            f64::INFINITY
-        },
+        dollars_per_1000_participant_hours,
+        participants_per_monthly_dollar,
         prices: Prices {
             monthly,
             egress_per_gb: options.egress_price_per_gb,
             included_egress_tb: options.included_egress_tb,
             port_mbps: options.port_mbps,
         },
-    })
+    }))
 }
 
 fn recommendations(
@@ -260,7 +262,7 @@ pub(super) fn build<'a>(
         },
     )?;
     let recommendations = recommendations(ceilings, &projection, deployment, host.rmem_max);
-    let cost = cost(&projection, options);
+    let cost = cost(&projection, options)?;
     let lower_bound = ceilings.get(&Workload::Meetings).is_none_or(|entry| {
         entry.ceiling.is_none_or(|value| value == 0) || entry.bound != "measured"
     });
@@ -300,7 +302,7 @@ pub(super) fn build<'a>(
         meeting_size: options.meeting_size,
     };
     Ok(Report {
-        schema_version: 1,
+        schema_version: model::CALIBRATION_SCHEMA_VERSION,
         label: if options.label.is_empty() {
             if host.platform.is_empty() {
                 host.cpu_model.clone()
