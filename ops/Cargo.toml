@@ -18,18 +18,18 @@ maintain-guest = ["dep:asn1-rs", "dep:openssl", "dep:x509-parser", "rustix/mount
 [dependencies]
 asn1-rs = { default-features = false, features = ["bigint"], optional = true, version = "=0.7.2" }
 chrono = { default-features = false, features = ["std"], version = "0.4.45" }
-flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.10" }
+flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.11" }
 getrandom = "=0.4.3"
 httparse = "=1.10.1"
 nix = { default-features = false, features = ["fs", "process", "signal"], version = "0.31.3" }
 object = { default-features = false, features = ["read_core", "elf", "std"], version = "=0.40.0" }
-openssl = { optional = true, version = "=0.10.81" }
-rawzip = "=0.5.2"
+openssl = { optional = true, version = "=0.10.82" }
+rawzip = "=0.5.3"
 regex-syntax = "0.8.11"
 serde = { features = ["derive"], version = "1.0.229" }
 serde_json = { features = ["raw_value"], version = "1.0.151" }
 sha2 = "0.11.0"
-signal-hook = { default-features = false, version = "=0.4.5" }
+signal-hook = { default-features = false, version = "=0.4.6" }
 simplestchat-lobby-seed = { path = "../crates/lobby-seed", version = "0.1.0" }
 tar = { default-features = false, version = "=0.4.46" }
 x509-parser = { default-features = false, optional = true, version = "=0.18.1" }
