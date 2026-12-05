@@ -232,7 +232,8 @@ const EVIDENCE: &str = "fedora-rpm-2026-09-30-pr6.json";
 const HISTORICAL: &str = "fedora-rpm-2026-09-30.json";
 const REFRESH: &str = "fedora-rpm-2026-10-19.json";
 const DIRECT: &str = "fedora-rpm-2026-10-29.json";
-const CURRENT: &str = "fedora-rpm-2026-11-24.json";
+const CURRENT: &str = "fedora-rpm-2026-12-05.json";
+const NOVEMBER: &str = "fedora-rpm-2026-11-24.json";
 const REPLAYED: &str = "fedora-rpm-2026-11-11.json";
 const RETIRING: &str = "fedora-rpm-2026-11-08.json";
 const BASE: &str = "fedora-base-2026-09-30.json";
@@ -322,9 +323,9 @@ fn layer_observation(name: &str, replay: bool) -> (Vec<Document>, Document, Docu
     (rows, Document::Record(paths), regions(format, spans))
 }
 
-/// The fourteen current 2026-11-24 regions.
-fn current_findings() -> Vec<Document> {
-    items(&evidence(CURRENT), "findings")
+/// The complete regions inspected in the named transaction.
+fn layer_findings(name: &str) -> Vec<Document> {
+    items(&evidence(name), "findings")
 }
 
 /// The fingerprint of the region `span`.
@@ -333,18 +334,18 @@ fn fingerprinted(span: &Document) -> String {
 }
 
 #[test]
-fn each_current_region_requires_its_individual_review() {
+fn each_current_database_region_requires_its_individual_review() {
     let (rows, paths, spans) = layer_observation(CURRENT, false);
     let reviews = current();
-    assert_eq!(rows.len(), 14);
+    assert_eq!(rows.len(), 3);
     assert_eq!(
         items(&verdict(&rows, &[], &paths, &spans), "blocked").len(),
-        14
+        3
     );
     let result = verdict(&rows, &reviews, &paths, &spans);
     assert!(passed(&result));
-    assert_eq!(items(&result, "waived").len(), 14);
-    let observed: BTreeSet<String> = current_findings()
+    assert_eq!(items(&result, "waived").len(), 3);
+    let observed: BTreeSet<String> = layer_findings(CURRENT)
         .iter()
         .map(|finding| text(finding, "fingerprint").to_owned())
         .collect();
@@ -400,11 +401,17 @@ fn replay_and_canonical_bind_the_same_regions_with_different_complete_files() {
         .iter()
         .map(|(rows, paths, spans)| verdict(rows, &reviews, paths, spans))
         .collect();
-    // In both, the six regions the 2026-11-24 refresh retired block and the
-    // seven it saw again stay waived.
+    // Both November observations include nine retired database regions and
+    // four still-reviewed regions in the other three files.
+    let historical_database: BTreeSet<String> = layer_findings(REPLAYED)
+        .into_iter()
+        .filter(|finding| text(field(finding, "span"), "path") == DATABASE)
+        .map(|finding| text(&finding, "fingerprint").to_owned())
+        .collect();
+    assert_eq!(historical_database.len(), 9);
     for result in &results {
         assert!(!passed(result));
-        assert_eq!(fingerprints(result, "blocked"), dormant(CURRENT));
+        assert_eq!(fingerprints(result, "blocked"), historical_database);
         assert_eq!(fingerprints(result, "waived"), recurring(CURRENT));
     }
     let mut moved = 0;
@@ -503,7 +510,7 @@ fn superseded_fingerprints_are_historical_not_active_reviews() {
     assert_eq!(retired, expected);
     assert_eq!(retired.len(), 6);
     assert!(recurring(DIRECT).is_subset(&retired));
-    let (replayed, newly) = (dormant(REPLAYED), dormant(CURRENT));
+    let (replayed, newly) = (dormant(REPLAYED), dormant(NOVEMBER));
     let mut gone = retired;
     gone.extend(replayed.iter().chain(&newly).cloned());
     let still = gone.iter().filter(|item| active.contains(*item)).count();
@@ -515,13 +522,20 @@ fn superseded_fingerprints_are_historical_not_active_reviews() {
         .iter()
         .map(|finding| text(finding, "fingerprint").to_owned())
         .collect();
-    let seen = recurring(CURRENT);
+    let seen = recurring(NOVEMBER);
     assert!(seen.is_disjoint(&newly));
     assert_eq!(seen.union(&newly).cloned().collect::<BTreeSet<_>>(), before);
-    let now: BTreeSet<String> = current_findings()
+    let now: BTreeSet<String> = layer_findings(CURRENT)
         .iter()
         .map(|finding| text(finding, "fingerprint").to_owned())
         .collect();
+    let (rows, paths, spans) = layer_observation(NOVEMBER, false);
+    let november = verdict(&rows, &reviews, &paths, &spans);
+    let december_retirements = dormant(CURRENT);
+    assert_eq!(december_retirements.len(), 10);
+    assert_eq!(fingerprints(&november, "blocked"), december_retirements);
+    assert_eq!(fingerprints(&november, "waived"), recurring(CURRENT));
+    gone.extend(december_retirements);
     assert!(gone.is_disjoint(&now));
 }
 
@@ -620,8 +634,8 @@ fn refreshed_regions_have_bounded_structural_coverage() {
 }
 
 #[test]
-fn current_database_regions_have_bounded_structural_coverage() {
-    let evidence = evidence(CURRENT);
+fn november_database_regions_have_bounded_structural_coverage() {
+    let evidence = evidence(NOVEMBER);
     let direct = field(&evidence, "directDatabaseEvidence");
     for (name, value) in [
         ("ciphertextSha256MatchesManifest", true),
@@ -651,7 +665,7 @@ fn current_database_regions_have_bounded_structural_coverage() {
         field(&evidence, "canonicalImagePassed"),
         &Document::Bool(false)
     );
-    let found: Vec<Document> = current_findings()
+    let found: Vec<Document> = layer_findings(NOVEMBER)
         .into_iter()
         .filter(|finding| text(field(finding, "span"), "path") == DATABASE)
         .collect();
@@ -732,6 +746,71 @@ fn current_database_regions_have_bounded_structural_coverage() {
 }
 
 #[test]
+fn december_regions_bind_the_signed_package_files_and_the_reported_source_bytes() {
+    let evidence = evidence(CURRENT);
+    let original = field(&evidence, "historicalReplay");
+    let hosted = field(&evidence, "canonical");
+    let original_ids = field(original, "sortedRpmIdentitySha256");
+    assert_eq!(original_ids, field(hosted, "sortedRpmIdentitySha256"));
+    assert_eq!(field(original, "rpmIdentities").whole(), Some(148));
+    let final_replay = field(&evidence, "finalReplay");
+    assert_eq!(field(final_replay, "rpmIdentities").whole(), Some(146));
+    assert_eq!(
+        field(final_replay, "otherPackageIdentityChanges").whole(),
+        Some(0)
+    );
+    let hosted_regions: BTreeSet<_> = items(hosted, "blockedDatabaseRegions")
+        .iter()
+        .map(fingerprinted)
+        .collect();
+    let historical = items(original, "findings");
+    let historical_regions: BTreeSet<_> = historical
+        .iter()
+        .map(|finding| fingerprinted(field(finding, "span")))
+        .collect();
+    assert_eq!(hosted_regions, historical_regions);
+    assert_eq!(historical_regions.len(), 4);
+    let final_regions = layer_findings(CURRENT);
+    let active: BTreeSet<_> = current()
+        .into_iter()
+        .filter(|review| review.scanner == "gitleaks" && review.scope == DATABASE)
+        .map(|review| review.fingerprint)
+        .collect();
+    assert_eq!(active.intersection(&historical_regions).count(), 1);
+    assert_eq!(active.len(), final_regions.len());
+    for finding in historical.iter().chain(&final_regions) {
+        let span = field(finding, "span");
+        let context = field(finding, "context");
+        assert_eq!(fingerprinted(span), text(finding, "fingerprint"));
+        assert_eq!(text(context, "btree"), "Basenames_key_idx");
+        assert_eq!(field(context, "occurrencesInProjection").whole(), Some(1));
+        let parts = field(context, "byteCoverage").fields().expect("coverage");
+        let total: i128 = parts.iter().map(|(_, n)| n.whole().expect("bytes")).sum();
+        assert_eq!(Some(total), field(span, "spanBytes").whole());
+        assert_eq!(Some(total), field(context, "coveredSourceBytes").whole());
+        let records = items(context, "liveRecords");
+        assert!(!records.is_empty());
+        for record in records {
+            assert_eq!(text(&record, "package"), "fedora-gpg-keys");
+            assert_eq!(text(&record, "version"), "44-2");
+            assert_eq!(
+                field(&record, "pathExistsInSignedPackageHeader"),
+                &true.into()
+            );
+            assert!(digest(text(&record, "packagePathSha256")));
+        }
+        for block in items(context, "freeblocks") {
+            let base = items(&block, "basePackageRecords");
+            assert!(!base.is_empty());
+            for record in base {
+                assert_eq!(text(&record, "package"), "fedora-gpg-keys");
+                assert_eq!(text(&record, "version"), "44-1");
+            }
+        }
+    }
+}
+
+#[test]
 fn refreshed_layer_copies_repeat_reviewed_base_bytes_at_their_own_path() {
     let base = evidence(BASE);
     let mut reviewed = std::collections::BTreeMap::new();
@@ -744,8 +823,8 @@ fn refreshed_layer_copies_repeat_reviewed_base_bytes_at_their_own_path() {
         }
     }
     let reviews = current();
-    let (rows, paths, spans) = layer_observation(CURRENT, false);
-    let copies: Vec<Document> = current_findings()
+    let (rows, paths, spans) = layer_observation(NOVEMBER, false);
+    let copies: Vec<Document> = layer_findings(NOVEMBER)
         .into_iter()
         .filter(|finding| text(field(finding, "span"), "path") != DATABASE)
         .collect();
@@ -775,7 +854,9 @@ fn refreshed_layer_copies_repeat_reviewed_base_bytes_at_their_own_path() {
         assert!(counted, "{named}");
         let remaining = without(&reviews, named);
         let blocked = fingerprints(&verdict(&rows, &remaining, &paths, &spans), "blocked");
-        assert_eq!(blocked, BTreeSet::from([named.to_owned()]));
+        let mut expected = dormant(CURRENT);
+        expected.insert(named.to_owned());
+        assert_eq!(blocked, expected);
         let entry = reviews
             .iter()
             .find(|item| item.fingerprint == named)
@@ -804,6 +885,6 @@ fn an_additional_database_finding_is_not_covered() {
         &regions(field(&spans, "format"), all),
     );
     assert!(!passed(&result));
-    assert_eq!(items(&result, "waived").len(), 14);
+    assert_eq!(items(&result, "waived").len(), 3);
     assert_eq!(items(&result, "blocked").len(), 1);
 }

@@ -1,0 +1,897 @@
+{
+  "schemaVersion": 1,
+  "reviewedOn": "2026-12-05",
+  "matchFormat": "gitleaks-8.30.1-projection-match",
+  "artifact": {
+    "ciRunId": 47478882166,
+    "runAttempt": 1,
+    "id": 15915024266,
+    "zipBytes": 1804034,
+    "zipSha256": "a86c5249ba51890d7c715bb5b507876568682057877b48c139dd0646e51a1d77",
+    "url": "https://github.com/swiftraccoon/simplestChat/actions/runs/47478882166/artifacts/15915024266",
+    "reports": [
+      {
+        "path": "outcome.json",
+        "sha256": "dccc06dfa2f27e11082e05bbc3a04d988024d15aecf73b34f0f93e3e8901044c"
+      },
+      {
+        "path": "secret-paths.json",
+        "sha256": "6b08cb9d89a15996f992e6bfff4a26a18679cd2ff093fc84ad4e42ce543a1a7f"
+      },
+      {
+        "path": "sbom/sbom.syft.json",
+        "sha256": "0d67535c4d6677402db642115b2912d4b05de5cb3a6b8d2d7653771d3202d189"
+      },
+      {
+        "path": "runtime-license-evidence.json",
+        "sha256": "633ccbc4a88089430f698756e1a60c915b92145889918921f517194e8a15c378"
+      }
+    ]
+  },
+  "canonical": {
+    "revision": "7f4da104a9b617404a63900d6950a53cdb30ae0f",
+    "imageId": "sha256:746b7efa0ca15e671191087a5bb5b1867c16c82222ac934f6b5d489f5e88b9b6",
+    "archiveSha256": "ba6f922b0fadb4fd8027abeebd2a5eded07b6faaab91f8aa11dcfcd494219cf2",
+    "imagePassed": false,
+    "upperLayerDigest": "sha256:18ef5e6ee56f133a1b340943839940c43a05ed03093013e02c1f6dbdeb8b572a",
+    "database": {
+      "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+      "projectionBytes": 10104942,
+      "projectionFormat": "ascii-printable",
+      "projectionSha256": "01ce785538f3140e156d1c2c2beacd302f8fbc5afcf96c413e928ba37a6d62a2",
+      "sha256": "40b6cbf9c0593984c38564f601aff2cae4d8b0a41140f122f5c339739a4d4711",
+      "sourceBytes": 10072064
+    },
+    "rpmIdentities": 148,
+    "sortedRpmIdentitySha256": "3e8f971955ad3378def25e951a888a4ff656bc7d7832ee4c470f608d7b77e97e",
+    "databaseBytesRetained": false,
+    "blockedDatabaseRegions": [
+      {
+        "endColumn": 27,
+        "endLine": 2296630,
+        "fileSha256": "40b6cbf9c0593984c38564f601aff2cae4d8b0a41140f122f5c339739a4d4711",
+        "fingerprint": "image-match:9e777c38217a1a12e0984f4e7251b65b7f53bde8ceb230562f9446ca7d423596",
+        "line": 2296626,
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "projectionSha256": "01ce785538f3140e156d1c2c2beacd302f8fbc5afcf96c413e928ba37a6d62a2",
+        "rule": "generic-api-key",
+        "spanBytes": 57,
+        "spanSha256": "f27a28055d65932aba2bd25c1dd8d9d56e8db052c8bf7164fe35cef1719dd7ca",
+        "startColumn": 2,
+        "startLine": 2296626,
+        "status": "resolved"
+      },
+      {
+        "endColumn": 27,
+        "endLine": 2298049,
+        "fileSha256": "40b6cbf9c0593984c38564f601aff2cae4d8b0a41140f122f5c339739a4d4711",
+        "fingerprint": "image-match:53f6eec72bff99aa3c2d4206371658af3085ede7783f7347c06e9b559fa704e2",
+        "line": 2298046,
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "projectionSha256": "01ce785538f3140e156d1c2c2beacd302f8fbc5afcf96c413e928ba37a6d62a2",
+        "rule": "generic-api-key",
+        "spanBytes": 58,
+        "spanSha256": "60d208c77cae4ddd6038c6899daa8ef2a983f925b447f45c096554f97c3e7fe9",
+        "startColumn": 2,
+        "startLine": 2298046,
+        "status": "resolved"
+      },
+      {
+        "endColumn": 27,
+        "endLine": 2995935,
+        "fileSha256": "40b6cbf9c0593984c38564f601aff2cae4d8b0a41140f122f5c339739a4d4711",
+        "fingerprint": "image-match:f547e2f1201f195a553c88944f0255e9c9977974a677d8d385737012fc6d5855",
+        "line": 2995931,
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "projectionSha256": "01ce785538f3140e156d1c2c2beacd302f8fbc5afcf96c413e928ba37a6d62a2",
+        "rule": "generic-api-key",
+        "spanBytes": 58,
+        "spanSha256": "9b44cadfa638af35e3eae1d799fb6dfe98e3c007a79a98003b433695afe9c82d",
+        "startColumn": 2,
+        "startLine": 2995931,
+        "status": "resolved"
+      },
+      {
+        "endColumn": 32,
+        "endLine": 3269893,
+        "fileSha256": "40b6cbf9c0593984c38564f601aff2cae4d8b0a41140f122f5c339739a4d4711",
+        "fingerprint": "image-match:4c1928708b4210ca9a4419217b311efc2d520f02419926a5b382b276a28779c2",
+        "line": 3269890,
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "projectionSha256": "01ce785538f3140e156d1c2c2beacd302f8fbc5afcf96c413e928ba37a6d62a2",
+        "rule": "generic-api-key",
+        "spanBytes": 65,
+        "spanSha256": "de916aa1d7d079a201a54560b206d2b1adf8e9982397754b0b7ff18ca59ac2a5",
+        "startColumn": 2,
+        "startLine": 3269890,
+        "status": "resolved"
+      }
+    ]
+  },
+  "base": {
+    "imageIndexDigest": "sha256:43b29f65a41eb9c35e1cd5323e3bdf3b655c2357a9f4f1ff2f9c2798e5045d80",
+    "linuxAmd64ManifestDigest": "sha256:be9d65e2344d805cc11114319c685ecaa96b6d9b4350a0a6460cdb931babbd19",
+    "baseLayerDigest": "sha256:8fe4b47a217bc002f0c86b6150035f88b3931a8d54b12053ba2b9bca79d762f3",
+    "databaseSha256": "93e5a50049dd109d2a3cc0b8d973897d4c4f511f0fb8c4a607daa72c303c0db6",
+    "sqliteIntegrityCheck": "ok"
+  },
+  "packages": [
+    {
+      "url": "https://kojipkgs.fedoraproject.org/packages/fedora-repos/44/2/data/signed/6d9f90a6/noarch/fedora-gpg-keys-44-2.noarch.rpm",
+      "sha256": "9d9b65b4d52ca949a0b80bf909c7add1f327baea797febb72314019261960958",
+      "bytes": 192112,
+      "headerSignature": "OpenPGP V4 RSA/SHA256",
+      "verifiedSigner": "36f612dcf27f7d1a48a835e4dbfcf71c6d9f90a6",
+      "headerSha256Verified": true,
+      "payloadSha256Verified": true
+    },
+    {
+      "url": "https://kojipkgs.fedoraproject.org/packages/fedora-repos/44/2/data/signed/6d9f90a6/src/fedora-repos-44-2.src.rpm",
+      "sha256": "50b11a2ba1ba738953778fe4183aaa014bad326cccfa71dad1ef31662517dde4",
+      "bytes": 151417,
+      "headerSignature": "OpenPGP V4 RSA/SHA256",
+      "verifiedSigner": "36f612dcf27f7d1a48a835e4dbfcf71c6d9f90a6",
+      "headerSha256Verified": true,
+      "payloadSha256Verified": true
+    }
+  ],
+  "historicalReplay": {
+    "transactionRevision": "7f4da104a9b617404a63900d6950a53cdb30ae0f",
+    "rpmIdentities": 148,
+    "sortedRpmIdentitySha256": "3e8f971955ad3378def25e951a888a4ff656bc7d7832ee4c470f608d7b77e97e",
+    "database": {
+      "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+      "projectionFormat": "ascii-printable",
+      "projectionBytes": 10104942,
+      "projectionSha256": "e12fcc14d9a3b7913d88246dbbee7b35f13d74d9c7eebcdb1c5cc16a6c73d5b5",
+      "sha256": "f761bbe7b499ea05c59e9b6f617750530565a9ed51864e27f681e6d509138104",
+      "sourceBytes": 10072064
+    },
+    "sqliteIntegrityCheck": "ok",
+    "scannerVersion": "8.30.1",
+    "findings": [
+      {
+        "span": {
+          "rule": "generic-api-key",
+          "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+          "fileSha256": "f761bbe7b499ea05c59e9b6f617750530565a9ed51864e27f681e6d509138104",
+          "projectionSha256": "e12fcc14d9a3b7913d88246dbbee7b35f13d74d9c7eebcdb1c5cc16a6c73d5b5",
+          "startLine": 2296626,
+          "endLine": 2296630,
+          "startColumn": 2,
+          "endColumn": 27,
+          "status": "resolved",
+          "spanBytes": 57,
+          "spanSha256": "f27a28055d65932aba2bd25c1dd8d9d56e8db052c8bf7164fe35cef1719dd7ca"
+        },
+        "fingerprint": "image-match:9e777c38217a1a12e0984f4e7251b65b7f53bde8ceb230562f9446ca7d423596",
+        "classification": "public-package-filename-and-sqlite-index-metadata",
+        "context": {
+          "rawOffset": 6731404,
+          "rawSha256": "8a536d14bbd14546f92ff596055c90e7a5a158e5920a4c4ce894af62d55acd4e",
+          "page": 1644,
+          "pageSize": 4096,
+          "btree": "Basenames_key_idx",
+          "pageType": "leaf",
+          "coveredSourceBytes": 57,
+          "byteCoverage": {
+            "publicFilename": 25,
+            "rowid": 2,
+            "freeblockHeader": 4,
+            "basePublicFilenameOrRowid": 26
+          },
+          "liveRecords": [
+            {
+              "rowid": 28204,
+              "hnum": 183,
+              "packageFileIndex": 50,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "a3d3b94179d9ae21f35ed79f24ed80df1e0bc56a30f2399bf675982f04ec67dc",
+              "filenameBytes": 25,
+              "packagePathSha256": "8be579fbfe0c3a9e71683ac95ef6a4a6c59068e4f1e93d8e5a2742505c8d19a5",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 71,
+                  "hnum": 5,
+                  "packageFileIndex": 50,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "a3d3b94179d9ae21f35ed79f24ed80df1e0bc56a30f2399bf675982f04ec67dc",
+                  "filenameBytes": 25,
+                  "packagePathSha256": "8be579fbfe0c3a9e71683ac95ef6a4a6c59068e4f1e93d8e5a2742505c8d19a5",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": true
+                }
+              ],
+              "cell": 24,
+              "recordOffset": 6731400,
+              "recordBytes": 31,
+              "recordSha256": "a05596878d80654eb1374122f5803d72a56192d5297998a6c880d6e70b6d7594",
+              "keyBytes": 25,
+              "rowidBytes": 2,
+              "overlapBytes": 27,
+              "pathExistsInSignedPackageHeader": true
+            }
+          ],
+          "freeblocks": [
+            {
+              "pageOffset": 1703,
+              "freeblockBytes": 30,
+              "overlapBytes": 30,
+              "coveredContentBytes": 26,
+              "coveredContentSha256": "a202eef6c3fe1819f6edae4fa75c0b089c761c46e68fe29a227da6646f3eabe3",
+              "basePackageRecords": [
+                {
+                  "rowid": 71,
+                  "hnum": 5,
+                  "packageFileIndex": 50,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "a3d3b94179d9ae21f35ed79f24ed80df1e0bc56a30f2399bf675982f04ec67dc",
+                  "filenameBytes": 25,
+                  "packagePathSha256": "8be579fbfe0c3a9e71683ac95ef6a4a6c59068e4f1e93d8e5a2742505c8d19a5",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1"
+                }
+              ]
+            }
+          ],
+          "occurrencesInProjection": 1
+        }
+      },
+      {
+        "span": {
+          "rule": "generic-api-key",
+          "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+          "fileSha256": "f761bbe7b499ea05c59e9b6f617750530565a9ed51864e27f681e6d509138104",
+          "projectionSha256": "e12fcc14d9a3b7913d88246dbbee7b35f13d74d9c7eebcdb1c5cc16a6c73d5b5",
+          "startLine": 2298046,
+          "endLine": 2298049,
+          "startColumn": 2,
+          "endColumn": 27,
+          "status": "resolved",
+          "spanBytes": 58,
+          "spanSha256": "60d208c77cae4ddd6038c6899daa8ef2a983f925b447f45c096554f97c3e7fe9"
+        },
+        "fingerprint": "image-match:53f6eec72bff99aa3c2d4206371658af3085ede7783f7347c06e9b559fa704e2",
+        "classification": "public-package-filename-and-sqlite-index-metadata",
+        "context": {
+          "rawOffset": 6743109,
+          "rawSha256": "cc60056c8531ef332a7854bf03b89e950100c30e99f271a5ec7397cd77edf312",
+          "page": 1647,
+          "pageSize": 4096,
+          "btree": "Basenames_key_idx",
+          "pageType": "leaf",
+          "coveredSourceBytes": 58,
+          "byteCoverage": {
+            "payloadLength": 1,
+            "recordHeader": 3,
+            "publicFilename": 50,
+            "rowid": 4
+          },
+          "liveRecords": [
+            {
+              "rowid": 28744,
+              "hnum": 183,
+              "packageFileIndex": 590,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "28b49920f948b2cdb414b0633b96f16f3c1fb7af9ac16d6ef4f3c02762a88b3c",
+              "filenameBytes": 24,
+              "packagePathSha256": "83c469e0b918d164264c2cb132f2ff0602de48d060322b702496c636c06ee7ec",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 308,
+                  "hnum": 5,
+                  "packageFileIndex": 287,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "28b49920f948b2cdb414b0633b96f16f3c1fb7af9ac16d6ef4f3c02762a88b3c",
+                  "filenameBytes": 24,
+                  "packagePathSha256": "944aaa6bad410da7633c223df56d13df76f0f36526a63d025894a8e45b761a07",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": false
+                }
+              ],
+              "cell": 9,
+              "recordOffset": 6743137,
+              "recordBytes": 30,
+              "recordSha256": "846ec2c03b1f6bee52e511844aaad3a9ac0c69d1a974e5b25ae6a73e1d5e9419",
+              "keyBytes": 24,
+              "rowidBytes": 2,
+              "overlapBytes": 30,
+              "pathExistsInSignedPackageHeader": true
+            },
+            {
+              "rowid": 28745,
+              "hnum": 183,
+              "packageFileIndex": 591,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "f71585f9d93be150f267a33f0d7b8b91e90d892421899cb776587419660aefb3",
+              "filenameBytes": 26,
+              "packagePathSha256": "4f0a73c9eed3558882dc3c740fcd02f0174744f71699a01c25bd6711c1a80e38",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 309,
+                  "hnum": 5,
+                  "packageFileIndex": 288,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "f71585f9d93be150f267a33f0d7b8b91e90d892421899cb776587419660aefb3",
+                  "filenameBytes": 26,
+                  "packagePathSha256": "057395729900ce9d6d9945c6a88a76ff21861de46fb24450b3077d788f597250",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": false
+                }
+              ],
+              "cell": 11,
+              "recordOffset": 6743105,
+              "recordBytes": 32,
+              "recordSha256": "96c29880e5ab35da9a6515b956f8c3eb8b65a0bca83cb8dace76903da3afbc7b",
+              "keyBytes": 26,
+              "rowidBytes": 2,
+              "overlapBytes": 28,
+              "pathExistsInSignedPackageHeader": true
+            }
+          ],
+          "freeblocks": [],
+          "occurrencesInProjection": 1
+        }
+      },
+      {
+        "span": {
+          "rule": "generic-api-key",
+          "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+          "fileSha256": "f761bbe7b499ea05c59e9b6f617750530565a9ed51864e27f681e6d509138104",
+          "projectionSha256": "e12fcc14d9a3b7913d88246dbbee7b35f13d74d9c7eebcdb1c5cc16a6c73d5b5",
+          "startLine": 2995909,
+          "endLine": 2995913,
+          "startColumn": 2,
+          "endColumn": 27,
+          "status": "resolved",
+          "spanBytes": 58,
+          "spanSha256": "9b44cadfa638af35e3eae1d799fb6dfe98e3c007a79a98003b433695afe9c82d"
+        },
+        "fingerprint": "image-match:f547e2f1201f195a553c88944f0255e9c9977974a677d8d385737012fc6d5855",
+        "classification": "public-package-filename-and-sqlite-index-metadata",
+        "context": {
+          "rawOffset": 8780366,
+          "rawSha256": "46dad68c36fb380bb2d719dc3218c535194695c3b3803b29849d1b3a9a00dc3b",
+          "page": 2144,
+          "pageSize": 4096,
+          "btree": "Basenames_key_idx",
+          "pageType": "leaf",
+          "coveredSourceBytes": 58,
+          "byteCoverage": {
+            "payloadLength": 1,
+            "recordHeader": 3,
+            "publicFilename": 50,
+            "rowid": 4
+          },
+          "liveRecords": [
+            {
+              "rowid": 28737,
+              "hnum": 183,
+              "packageFileIndex": 583,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "137a5c39f250da86b4b371ab1801974986caa094f757f1cd7c1b9c4fedad7c5a",
+              "filenameBytes": 24,
+              "packagePathSha256": "15b4c9aae3064e6c1fcd54253416dff4e211dc6bfcebb8276f70b2da5b579d34",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 301,
+                  "hnum": 5,
+                  "packageFileIndex": 280,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "137a5c39f250da86b4b371ab1801974986caa094f757f1cd7c1b9c4fedad7c5a",
+                  "filenameBytes": 24,
+                  "packagePathSha256": "1d803ff65fb8d3e4bb3285d318826cf97b7331d567d5a99f9a2a576a565b3a93",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": false
+                }
+              ],
+              "cell": 65,
+              "recordOffset": 8780394,
+              "recordBytes": 30,
+              "recordSha256": "e6a0bef958065bea68d702494e3c948c907981f36eb59bf8592268ec5c0f1f1c",
+              "keyBytes": 24,
+              "rowidBytes": 2,
+              "overlapBytes": 30,
+              "pathExistsInSignedPackageHeader": true
+            },
+            {
+              "rowid": 28435,
+              "hnum": 183,
+              "packageFileIndex": 281,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "d390e2dfc3f68802dca601aede6870492b0f571bdd8b6546f0ea3a8115f6dba1",
+              "filenameBytes": 26,
+              "packagePathSha256": "ee7a069f0c14046c13127856fc7c86c728079831b9c60bbea340591fbf189840",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 302,
+                  "hnum": 5,
+                  "packageFileIndex": 281,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "d390e2dfc3f68802dca601aede6870492b0f571bdd8b6546f0ea3a8115f6dba1",
+                  "filenameBytes": 26,
+                  "packagePathSha256": "ee7a069f0c14046c13127856fc7c86c728079831b9c60bbea340591fbf189840",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": true
+                }
+              ],
+              "cell": 66,
+              "recordOffset": 8780362,
+              "recordBytes": 32,
+              "recordSha256": "284c1c3069de9f006604a0ea2d337a0f6f497827445f3be09c402a219a6562c7",
+              "keyBytes": 26,
+              "rowidBytes": 2,
+              "overlapBytes": 28,
+              "pathExistsInSignedPackageHeader": true
+            }
+          ],
+          "freeblocks": [],
+          "occurrencesInProjection": 1
+        }
+      },
+      {
+        "span": {
+          "rule": "generic-api-key",
+          "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+          "fileSha256": "f761bbe7b499ea05c59e9b6f617750530565a9ed51864e27f681e6d509138104",
+          "projectionSha256": "e12fcc14d9a3b7913d88246dbbee7b35f13d74d9c7eebcdb1c5cc16a6c73d5b5",
+          "startLine": 3269849,
+          "endLine": 3269852,
+          "startColumn": 2,
+          "endColumn": 32,
+          "status": "resolved",
+          "spanBytes": 65,
+          "spanSha256": "de916aa1d7d079a201a54560b206d2b1adf8e9982397754b0b7ff18ca59ac2a5"
+        },
+        "fingerprint": "image-match:4c1928708b4210ca9a4419217b311efc2d520f02419926a5b382b276a28779c2",
+        "classification": "public-package-filename-and-sqlite-index-metadata",
+        "context": {
+          "rawOffset": 9983709,
+          "rawSha256": "868f3fe0401545fdf53d02e5282486b4987d4cf488bdb87262edef0f2e966178",
+          "page": 2438,
+          "pageSize": 4096,
+          "btree": "Basenames_key_idx",
+          "pageType": "leaf",
+          "coveredSourceBytes": 65,
+          "byteCoverage": {
+            "publicFilename": 29,
+            "rowid": 2,
+            "freeblockHeader": 4,
+            "basePublicFilenameOrRowid": 30
+          },
+          "liveRecords": [
+            {
+              "rowid": 28188,
+              "hnum": 183,
+              "packageFileIndex": 34,
+              "packageHeaderSha256": "e8bc265c5c3df7112843e873033fe58288a647709989fbf253c3a26d82f3383e",
+              "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+              "filenameBytes": 29,
+              "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+              "package": "fedora-gpg-keys",
+              "version": "44-2",
+              "basePackageRecords": [
+                {
+                  "rowid": 55,
+                  "hnum": 5,
+                  "packageFileIndex": 34,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+                  "filenameBytes": 29,
+                  "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1",
+                  "sameFullPath": true
+                }
+              ],
+              "cell": 84,
+              "recordOffset": 9983705,
+              "recordBytes": 35,
+              "recordSha256": "7e4156a44c3ca4485b030edba6858c216b593f363d045c2a23a336dc6012dcd2",
+              "keyBytes": 29,
+              "rowidBytes": 2,
+              "overlapBytes": 31,
+              "pathExistsInSignedPackageHeader": true
+            }
+          ],
+          "freeblocks": [
+            {
+              "pageOffset": 1788,
+              "freeblockBytes": 34,
+              "overlapBytes": 34,
+              "coveredContentBytes": 30,
+              "coveredContentSha256": "85734d2eb509e30258ac994e311c65a8ae6df89da138a3ee9395360be6cde399",
+              "basePackageRecords": [
+                {
+                  "rowid": 55,
+                  "hnum": 5,
+                  "packageFileIndex": 34,
+                  "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                  "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+                  "filenameBytes": 29,
+                  "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+                  "package": "fedora-gpg-keys",
+                  "version": "44-1"
+                }
+              ]
+            }
+          ],
+          "occurrencesInProjection": 1
+        }
+      }
+    ]
+  },
+  "finalReplay": {
+    "transactionRevision": "588697c4",
+    "platform": "linux/amd64",
+    "refreshEpoch": "2026-11-15",
+    "cpuLimit": 2,
+    "memoryLimitBytes": 2147483648,
+    "timeoutSeconds": 900,
+    "scannerVersion": "8.30.1",
+    "sqliteIntegrityCheck": "ok",
+    "rpmIdentities": 146,
+    "sortedRpmIdentitySha256": "d4a1efa651ac991711324c736b406fb020b614fc4c122d2e0ca2aeef78ddfec4",
+    "removedPackages": [
+      "vim-data",
+      "vim-minimal"
+    ],
+    "otherPackageIdentityChanges": 0,
+    "verifiedRecurringLayerFiles": {
+      "001/etc/tpm2-tss/fapi-profiles/P_ECCP384SHA384.json": "b13a1027cd41dc4dcef1b7dc326021421cfd2789a453807e20393374aac0f428",
+      "001/etc/tpm2-tss/fapi-profiles/P_RSA3072SHA384.json": "7f0a1d5529f987faf93be4baae05bf02f2619dbda4a9499b664c9cef46318e85",
+      "001/usr/share/misc/magic.mgc": "121dc0d7cb8a282852554840ebe0e01fed3e61120a7c8599e1450bcdc8797c54"
+    }
+  },
+  "files": [
+    {
+      "neutralName": "content-003940",
+      "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+      "projectionFormat": "ascii-printable",
+      "projectionBytes": 10047598,
+      "projectionSha256": "9a3e2e125f1f6db08148946061bc0868b93d0bc20953fd0d4f8fc93f4491b3e2",
+      "sha256": "76522932bd064e45204743474a790230437c7701389a8067275b816a9e080008",
+      "sourceBytes": 10014720
+    }
+  ],
+  "findings": [
+    {
+      "span": {
+        "rule": "generic-api-key",
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "fileSha256": "76522932bd064e45204743474a790230437c7701389a8067275b816a9e080008",
+        "projectionSha256": "9a3e2e125f1f6db08148946061bc0868b93d0bc20953fd0d4f8fc93f4491b3e2",
+        "startLine": 2292214,
+        "endLine": 2292217,
+        "startColumn": 2,
+        "endColumn": 27,
+        "status": "resolved",
+        "spanBytes": 58,
+        "spanSha256": "8f5b50826d3a606a2211edd869f6749423f56d00739da35d2ca43753fc61a962"
+      },
+      "fingerprint": "image-match:a53469a620c09998e02d380686ef1b5bc31cc9d42dadfe360352b2d1b68816ce",
+      "classification": "public-package-filename-and-sqlite-index-metadata",
+      "context": {
+        "rawOffset": 6743109,
+        "rawSha256": "92aa70c5e0f5172fff724ef21d520a45941bf16b40b8b4340ca411711d279571",
+        "page": 1647,
+        "pageSize": 4096,
+        "btree": "Basenames_key_idx",
+        "pageType": "leaf",
+        "coveredSourceBytes": 58,
+        "byteCoverage": {
+          "payloadLength": 1,
+          "recordHeader": 3,
+          "publicFilename": 50,
+          "rowid": 4
+        },
+        "liveRecords": [
+          {
+            "rowid": 28737,
+            "hnum": 182,
+            "packageFileIndex": 590,
+            "packageHeaderSha256": "feb55a7148a757162ee23b706496e8641efad927e7017a440f92eae1634c30df",
+            "filenameSha256": "28b49920f948b2cdb414b0633b96f16f3c1fb7af9ac16d6ef4f3c02762a88b3c",
+            "filenameBytes": 24,
+            "packagePathSha256": "83c469e0b918d164264c2cb132f2ff0602de48d060322b702496c636c06ee7ec",
+            "package": "fedora-gpg-keys",
+            "version": "44-2",
+            "basePackageRecords": [
+              {
+                "rowid": 308,
+                "hnum": 5,
+                "packageFileIndex": 287,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "28b49920f948b2cdb414b0633b96f16f3c1fb7af9ac16d6ef4f3c02762a88b3c",
+                "filenameBytes": 24,
+                "packagePathSha256": "944aaa6bad410da7633c223df56d13df76f0f36526a63d025894a8e45b761a07",
+                "package": "fedora-gpg-keys",
+                "version": "44-1",
+                "sameFullPath": false
+              }
+            ],
+            "cell": 9,
+            "recordOffset": 6743137,
+            "recordBytes": 30,
+            "recordSha256": "6ba78a68ccca8c722b3b16d790aa2356974dec88838c26c5ab4ebbff654332fb",
+            "keyBytes": 24,
+            "rowidBytes": 2,
+            "overlapBytes": 30,
+            "pathExistsInSignedPackageHeader": true
+          },
+          {
+            "rowid": 28738,
+            "hnum": 182,
+            "packageFileIndex": 591,
+            "packageHeaderSha256": "feb55a7148a757162ee23b706496e8641efad927e7017a440f92eae1634c30df",
+            "filenameSha256": "f71585f9d93be150f267a33f0d7b8b91e90d892421899cb776587419660aefb3",
+            "filenameBytes": 26,
+            "packagePathSha256": "4f0a73c9eed3558882dc3c740fcd02f0174744f71699a01c25bd6711c1a80e38",
+            "package": "fedora-gpg-keys",
+            "version": "44-2",
+            "basePackageRecords": [
+              {
+                "rowid": 309,
+                "hnum": 5,
+                "packageFileIndex": 288,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "f71585f9d93be150f267a33f0d7b8b91e90d892421899cb776587419660aefb3",
+                "filenameBytes": 26,
+                "packagePathSha256": "057395729900ce9d6d9945c6a88a76ff21861de46fb24450b3077d788f597250",
+                "package": "fedora-gpg-keys",
+                "version": "44-1",
+                "sameFullPath": false
+              }
+            ],
+            "cell": 11,
+            "recordOffset": 6743105,
+            "recordBytes": 32,
+            "recordSha256": "703dca9fdd9d2cf022547a6bb854ee5992bdf240c841af8bf7fe3564ef4f1e16",
+            "keyBytes": 26,
+            "rowidBytes": 2,
+            "overlapBytes": 28,
+            "pathExistsInSignedPackageHeader": true
+          }
+        ],
+        "freeblocks": [],
+        "occurrencesInProjection": 1
+      }
+    },
+    {
+      "span": {
+        "rule": "generic-api-key",
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "fileSha256": "76522932bd064e45204743474a790230437c7701389a8067275b816a9e080008",
+        "projectionSha256": "9a3e2e125f1f6db08148946061bc0868b93d0bc20953fd0d4f8fc93f4491b3e2",
+        "startLine": 2986908,
+        "endLine": 2986911,
+        "startColumn": 2,
+        "endColumn": 27,
+        "status": "resolved",
+        "spanBytes": 58,
+        "spanSha256": "9d8bef3dadf54f45da960715cbf678e108aeb3a4f8abc052d5000efd20de2e62"
+      },
+      "fingerprint": "image-match:65a0a82fcba926dba802265053a847754034d6ffdfa6a0f7b1fc54670a96abcb",
+      "classification": "public-package-filename-and-sqlite-index-metadata",
+      "context": {
+        "rawOffset": 8737101,
+        "rawSha256": "2780628e4a514eb409ce136065c93183c5cb364646573c2c3da4dd775b66d31c",
+        "page": 2134,
+        "pageSize": 4096,
+        "btree": "Basenames_key_idx",
+        "pageType": "leaf",
+        "coveredSourceBytes": 58,
+        "byteCoverage": {
+          "payloadLength": 1,
+          "recordHeader": 3,
+          "publicFilename": 50,
+          "rowid": 4
+        },
+        "liveRecords": [
+          {
+            "rowid": 28725,
+            "hnum": 182,
+            "packageFileIndex": 578,
+            "packageHeaderSha256": "feb55a7148a757162ee23b706496e8641efad927e7017a440f92eae1634c30df",
+            "filenameSha256": "bffef9487e69346cb2a634891f943b506722a5c81e9f593c41b1393b9a3306b5",
+            "filenameBytes": 24,
+            "packagePathSha256": "2466a4890f7bc1bd43b92212b1fded6d239d95d06784fe9033e354735a0c7f0e",
+            "package": "fedora-gpg-keys",
+            "version": "44-2",
+            "basePackageRecords": [
+              {
+                "rowid": 296,
+                "hnum": 5,
+                "packageFileIndex": 275,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "bffef9487e69346cb2a634891f943b506722a5c81e9f593c41b1393b9a3306b5",
+                "filenameBytes": 24,
+                "packagePathSha256": "394bc242afd961e82c00702e783cefef095ae8cd5b043633c9e37b503de46996",
+                "package": "fedora-gpg-keys",
+                "version": "44-1",
+                "sameFullPath": false
+              }
+            ],
+            "cell": 55,
+            "recordOffset": 8737129,
+            "recordBytes": 30,
+            "recordSha256": "4b04bd67b7fa83bc9bd71b5c444fafda7ef890a4a2f8f40e3d814614f59d775c",
+            "keyBytes": 24,
+            "rowidBytes": 2,
+            "overlapBytes": 30,
+            "pathExistsInSignedPackageHeader": true
+          },
+          {
+            "rowid": 28726,
+            "hnum": 182,
+            "packageFileIndex": 579,
+            "packageHeaderSha256": "feb55a7148a757162ee23b706496e8641efad927e7017a440f92eae1634c30df",
+            "filenameSha256": "65ab1aa7eb10028cc321b1847ac770c4f475e7c92261e8a3396f9e6228bf8f6e",
+            "filenameBytes": 26,
+            "packagePathSha256": "6950fecd0270bc2ce6a6bff0df90c8c879a96f45867c669af44dd4af574546c5",
+            "package": "fedora-gpg-keys",
+            "version": "44-2",
+            "basePackageRecords": [
+              {
+                "rowid": 297,
+                "hnum": 5,
+                "packageFileIndex": 276,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "65ab1aa7eb10028cc321b1847ac770c4f475e7c92261e8a3396f9e6228bf8f6e",
+                "filenameBytes": 26,
+                "packagePathSha256": "17befe2a2dda3da661865c26f26175cd933ca5b97e5a0f225ffadaa8b49a3b66",
+                "package": "fedora-gpg-keys",
+                "version": "44-1",
+                "sameFullPath": false
+              }
+            ],
+            "cell": 57,
+            "recordOffset": 8737097,
+            "recordBytes": 32,
+            "recordSha256": "020b3170fef81a6137dd7319d96c83a43a5c3a069790706ab603ee9a0a930888",
+            "keyBytes": 26,
+            "rowidBytes": 2,
+            "overlapBytes": 28,
+            "pathExistsInSignedPackageHeader": true
+          }
+        ],
+        "freeblocks": [],
+        "occurrencesInProjection": 1
+      }
+    },
+    {
+      "span": {
+        "rule": "generic-api-key",
+        "path": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
+        "fileSha256": "76522932bd064e45204743474a790230437c7701389a8067275b816a9e080008",
+        "projectionSha256": "9a3e2e125f1f6db08148946061bc0868b93d0bc20953fd0d4f8fc93f4491b3e2",
+        "startLine": 3255785,
+        "endLine": 3255788,
+        "startColumn": 2,
+        "endColumn": 32,
+        "status": "resolved",
+        "spanBytes": 65,
+        "spanSha256": "de916aa1d7d079a201a54560b206d2b1adf8e9982397754b0b7ff18ca59ac2a5"
+      },
+      "fingerprint": "image-match:4c1928708b4210ca9a4419217b311efc2d520f02419926a5b382b276a28779c2",
+      "classification": "public-package-filename-and-sqlite-index-metadata",
+      "context": {
+        "rawOffset": 9926365,
+        "rawSha256": "ae964b4aa5e1424814b4f47a385c0ba2b3d8ae8b2d698785de0e7f441b31b856",
+        "page": 2424,
+        "pageSize": 4096,
+        "btree": "Basenames_key_idx",
+        "pageType": "leaf",
+        "coveredSourceBytes": 65,
+        "byteCoverage": {
+          "publicFilename": 29,
+          "rowid": 2,
+          "freeblockHeader": 4,
+          "basePublicFilenameOrRowid": 30
+        },
+        "liveRecords": [
+          {
+            "rowid": 28181,
+            "hnum": 182,
+            "packageFileIndex": 34,
+            "packageHeaderSha256": "feb55a7148a757162ee23b706496e8641efad927e7017a440f92eae1634c30df",
+            "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+            "filenameBytes": 29,
+            "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+            "package": "fedora-gpg-keys",
+            "version": "44-2",
+            "basePackageRecords": [
+              {
+                "rowid": 55,
+                "hnum": 5,
+                "packageFileIndex": 34,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+                "filenameBytes": 29,
+                "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+                "package": "fedora-gpg-keys",
+                "version": "44-1",
+                "sameFullPath": true
+              }
+            ],
+            "cell": 85,
+            "recordOffset": 9926361,
+            "recordBytes": 35,
+            "recordSha256": "6f156e95e4b79e6843c71755a6f6b5f69adbc99af671db13aafa2b470755be39",
+            "keyBytes": 29,
+            "rowidBytes": 2,
+            "overlapBytes": 31,
+            "pathExistsInSignedPackageHeader": true
+          }
+        ],
+        "freeblocks": [
+          {
+            "pageOffset": 1788,
+            "freeblockBytes": 34,
+            "overlapBytes": 34,
+            "coveredContentBytes": 30,
+            "coveredContentSha256": "85734d2eb509e30258ac994e311c65a8ae6df89da138a3ee9395360be6cde399",
+            "basePackageRecords": [
+              {
+                "rowid": 55,
+                "hnum": 5,
+                "packageFileIndex": 34,
+                "packageHeaderSha256": "aa13e778b350e2b1f5904853c739734d2a40f7778a5df4d2280b5a80247c1e28",
+                "filenameSha256": "778527e8d0efd90c4f4f89be1e054f0dd41655f07a9712615bd5f940bd9322cb",
+                "filenameBytes": 29,
+                "packagePathSha256": "fc09eeced64faddbe20a26547559acf4f2985276c8108747551260e3cfe2291c",
+                "package": "fedora-gpg-keys",
+                "version": "44-1"
+              }
+            ]
+          }
+        ],
+        "occurrencesInProjection": 1
+      }
+    }
+  ],
+  "trigger": {
+    "recurringReviewedFingerprints": [
+      "image-match:4b00e1ddf6612dc8e4a612731db7535b745c2ffb1d5a87355cacdfeb12320b68",
+      "image-match:84dd9af054b840e03b4fb0757aac266dc217d6f1dfcac5f000ab4d2bcdcbbc02",
+      "image-match:8ac0ace929525126aad293493cfdc751c8ada2dfad8eae2c56d734a242eb781d",
+      "image-match:1e419931789310648a93cd2f2f42c6df4d10c07ddbedfd47483103cd0d36de0e"
+    ],
+    "dormantFingerprintsRemovedFromActiveLedger": [
+      "image-match:5d27b06253e30c5689e637d3566f1e339d605e62c45b680e4e69fd39cadbf8b1",
+      "image-match:026de375427b7c1f08484741a325a243b16cf6029eb03da2110b8a1fc5e45265",
+      "image-match:38bb7c7f05db2e36d01c2cc8fe82b712971036bbf457efe95060757779f7bd1b",
+      "image-match:529811dcf4d426aea25d2b29aa4cd6a47c3cee23a8911a036cb9450023687bf9",
+      "image-match:7d0eca7a18c2416841c5aa267383f9902886a3e2f2ca040f8dcf0b7b46c598df",
+      "image-match:3440ea839b8e791adfe3d9779b681253d0120a95e7d1acca4b8bd2eb77f4e749",
+      "image-match:966ccea48f31fb887036206da1479363881e5dd32c806ff5b35e5fd5ca3e98b9",
+      "image-match:2b514538d881830b830d452c00793cf5372b5e10699a714597b466fcff2d874e",
+      "image-match:bc90683abfc31d7b719b1c2996db8cdb39c901142a2d0c92734b72fa1e2271e2",
+      "image-match:ad1c986e93b1bce33c49aed5af7693e3baa22c4d5d01a08ea631fbc042e1e50f"
+    ],
+    "originalRunFingerprintsAbsentFromFinalReplay": [
+      "image-match:53f6eec72bff99aa3c2d4206371658af3085ede7783f7347c06e9b559fa704e2",
+      "image-match:9e777c38217a1a12e0984f4e7251b65b7f53bde8ceb230562f9446ca7d423596",
+      "image-match:f547e2f1201f195a553c88944f0255e9c9977974a677d8d385737012fc6d5855"
+    ],
+    "originalRunFingerprintsReproducedInFinalReplay": [
+      "image-match:4c1928708b4210ca9a4419217b311efc2d520f02419926a5b382b276a28779c2"
+    ]
+  },
+  "scope": "The final observation covers the generated RPM database of the local runtime transaction. The neutral projection filename is local. Each span, including every SQLite metadata byte, is bound to its original layer path. A hosted image or a different package transaction must independently match each complete span."
+}

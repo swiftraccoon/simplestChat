@@ -1023,103 +1023,33 @@
     },
     {
       "scanner": "gitleaks",
-      "fingerprint": "image-match:ad1c986e93b1bce33c49aed5af7693e3baa22c4d5d01a08ea631fbc042e1e50f",
+      "fingerprint": "image-match:a53469a620c09998e02d380686ef1b5bc31cc9d42dadfe360352b2d1b68816ce",
       "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
       "owner": "swiftraccoon",
-      "rationale": "The complete 62-byte canonical match equals the inspected bounded package-install replay of this refresh. Its 28 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 28 surviving freed filename bytes are fully accounted for; the freed bytes equal the live filename, which is the detector's candidate. The exact filename and full path join current fedora-gpg-keys 44-2 records and an independent live record in the pinned Fedora base under version 44-1. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-08.json (CI run 42453211328).",
+      "rationale": "The signed fedora-gpg-keys 44-2 package header confirms each live filename and full path in this 58-byte region on Basenames_key_idx leaf page 1647 of the reviewed transaction. Two live filename-index records supply 50 public filename bytes, four row-identifier bytes, one payload-length byte and three record-header bytes.",
+      "reachability": "This review covers the exact original layer path, rule, scanner projection, complete match length and digest. The source and binary Fedora RPM signatures and every source byte were verified. The redacted database and region evidence are in security/secret-evidence/fedora-rpm-2026-12-05.json.",
       "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#eight-layer-001-regions-after-the-november-8-refresh--2026-11-08"
+      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#december-5-runtime-package-transaction"
     },
     {
       "scanner": "gitleaks",
-      "fingerprint": "image-match:2b514538d881830b830d452c00793cf5372b5e10699a714597b466fcff2d874e",
+      "fingerprint": "image-match:65a0a82fcba926dba802265053a847754034d6ffdfa6a0f7b1fc54670a96abcb",
       "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
       "owner": "swiftraccoon",
-      "rationale": "The complete 62-byte canonical match equals the inspected bounded package-install replay of this refresh. Its 28 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 28 surviving freed filename bytes are fully accounted for; the freed bytes equal the live filename, which is the detector's candidate. The freed record's key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, and the exact filename and full path join current fedora-gpg-keys 44-2 records. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-11.json (CI run 42952247902).",
+      "rationale": "The signed fedora-gpg-keys 44-2 package header confirms each live filename and full path in this 58-byte region on Basenames_key_idx leaf page 2134 of the reviewed transaction. Two live filename-index records supply 50 public filename bytes, four row-identifier bytes, one payload-length byte and three record-header bytes.",
+      "reachability": "This review covers the exact original layer path, rule, scanner projection, complete match length and digest. The source and binary Fedora RPM signatures and every source byte were verified. The redacted database and region evidence are in security/secret-evidence/fedora-rpm-2026-12-05.json.",
       "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#eight-database-regions-after-the-november-11-refresh--2026-11-11"
+      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#december-5-runtime-package-transaction"
     },
     {
       "scanner": "gitleaks",
-      "fingerprint": "image-match:bc90683abfc31d7b719b1c2996db8cdb39c901142a2d0c92734b72fa1e2271e2",
+      "fingerprint": "image-match:4c1928708b4210ca9a4419217b311efc2d520f02419926a5b382b276a28779c2",
       "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
       "owner": "swiftraccoon",
-      "rationale": "The complete 58-byte canonical match equals the inspected bounded package-install replay of this refresh. Its 26 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 26 surviving freed filename bytes are fully accounted for; the freed bytes equal the live filename, which is the detector's candidate. The freed record's key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, and the exact filename and full path join current fedora-gpg-keys 44-2 records. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-11.json (CI run 42952247902).",
+      "rationale": "The signed fedora-gpg-keys 44-2 package header confirms each live filename and full path in this 65-byte region on Basenames_key_idx leaf page 2424 of the reviewed transaction. The live filename supplies 29 bytes and its row identifier supplies two. Four bytes are SQLite freeblock metadata. The other 30 bytes equal the surviving filename and row identifier of a live record in the immutable base database.",
+      "reachability": "This review covers the exact original layer path, rule, scanner projection, complete match length and digest. The source and binary Fedora RPM signatures and every source byte were verified. The redacted database and region evidence are in security/secret-evidence/fedora-rpm-2026-12-05.json.",
       "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#eight-database-regions-after-the-november-11-refresh--2026-11-11"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:5d27b06253e30c5689e637d3566f1e339d605e62c45b680e4e69fd39cadbf8b1",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 59-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: 26 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 27 surviving freed bytes. The freed bytes are the 26-byte key and one-byte row identifier of a deleted index record, and they are the detector's candidate. That key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, the key equals the live filename, and the exact filename and full path join current fedora-gpg-keys 44-2 records and that base record. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:026de375427b7c1f08484741a325a243b16cf6029eb03da2110b8a1fc5e45265",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 57-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: 25 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 26 surviving freed bytes. The freed bytes are the 25-byte key and one-byte row identifier of a deleted index record, and they are the detector's candidate. That key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, the key equals the live filename, and the exact filename and full path join current fedora-gpg-keys 44-2 records and that base record. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:38bb7c7f05db2e36d01c2cc8fe82b712971036bbf457efe95060757779f7bd1b",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 58-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: two adjacent live index records, 26 filename bytes and two serialized row-identifier bytes of the first, then the one-byte payload size, three record-header bytes, the 24-byte filename and two row-identifier bytes of the second. The detector's candidate is the second record's filename and its two row-identifier bytes. Both are current fedora-gpg-keys 44-2 records under /usr/share/pki/rpm-gpg/; in the pinned Fedora base, version 44-1 ships these key files only under /etc/pki/rpm-gpg/, where both filenames are live. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:529811dcf4d426aea25d2b29aa4cd6a47c3cee23a8911a036cb9450023687bf9",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 58-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: two adjacent live index records, 26 filename bytes and two serialized row-identifier bytes of the first, then the one-byte payload size, three record-header bytes, the 24-byte filename and two row-identifier bytes of the second. The detector's candidate is the second record's filename and its two row-identifier bytes. Both are current fedora-gpg-keys 44-2 records under /usr/share/pki/rpm-gpg/; in the pinned Fedora base, version 44-1 ships these key files only under /etc/pki/rpm-gpg/, where both filenames are live. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:7d0eca7a18c2416841c5aa267383f9902886a3e2f2ca040f8dcf0b7b46c598df",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 58-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: two adjacent live index records, 26 filename bytes and two serialized row-identifier bytes of the first, then the one-byte payload size, three record-header bytes, the 24-byte filename and two row-identifier bytes of the second. The detector's candidate is the second record's filename and its two row-identifier bytes. Both are current fedora-gpg-keys 44-2 records under /usr/share/pki/rpm-gpg/; in the pinned Fedora base, version 44-1 ships these key files only under /etc/pki/rpm-gpg/, where both filenames are live. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:3440ea839b8e791adfe3d9779b681253d0120a95e7d1acca4b8bd2eb77f4e749",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 62-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: 28 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 28 surviving freed filename bytes. The freed bytes equal the live filename, which is the detector's candidate. The freed record's key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, and the exact filename and full path join current fedora-gpg-keys 44-2 records and that base record. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
-    },
-    {
-      "scanner": "gitleaks",
-      "fingerprint": "image-match:966ccea48f31fb887036206da1479363881e5dd32c806ff5b35e5fd5ca3e98b9",
-      "scope": "001/usr/lib/sysimage/rpm/rpmdb.sqlite",
-      "owner": "swiftraccoon",
-      "rationale": "The complete 62-byte canonical match, read from the run's encrypted database diagnostic, is fully accounted for: 28 live filename bytes, two serialized row-identifier bytes, four freeblock-header bytes and 28 surviving freed filename bytes. The freed bytes equal the live filename, which is the detector's candidate. The freed record's key and row identifier equal one live row of the pinned Fedora base under fedora-gpg-keys 44-1, and the exact filename and full path join current fedora-gpg-keys 44-2 records and that base record. This is public package metadata, not an issued credential or signing private key.",
-      "reachability": "Only this exact complete detected region at this original layer path, rule and pinned scanner/projection format is reviewed. All metadata bytes remain in the match digest. Other findings, changed regions or paths remain blocking; the containing database and package receive no exemption. Evidence: security/secret-evidence/fedora-rpm-2026-11-24.json (CI run 45371262558).",
-      "expires": "2027-02-20",
-      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#seven-database-regions-after-the-november-24-refresh--2026-11-24"
+      "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-rpm-secret-review.md#december-5-runtime-package-transaction"
     },
     {
       "scanner": "codeql",

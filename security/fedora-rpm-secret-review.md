@@ -1,5 +1,50 @@
 # Fedora RPM database secret findings
 
+## December 5 runtime package transaction
+
+CI run 47478882166 blocked four `generic-api-key` regions in the RPM database written by the
+runtime package installation. A local replay authenticated the public package filenames and
+accounted for every byte of all four regions. Removing the two Vim RPMs changed the database.
+The revised transaction produced three regions, one of which also appeared in the failed build.
+The ledger reviews those three exact regions. [Hosted run](https://github.com/swiftraccoon/simplestChat/actions/runs/47478882166)
+and [redacted evidence](secret-evidence/fedora-rpm-2026-12-05.json).
+
+| Complete match fingerprint | Bytes | Historical replay | Revised replay | Covered bytes |
+| --- | ---: | ---: | ---: | --- |
+| `9e777c38…` | 57 | page 1644 | absent | 25 public filename bytes, two row-identifier bytes, four freeblock-header bytes and 26 bytes from the base filename and row identifier |
+| `53f6eec7…` | 58 | page 1647 | absent | 50 filename bytes, four row-identifier bytes, one payload-length byte and three record-header bytes |
+| `f547e2f1…` | 58 | page 2144 | absent | Same byte counts from two adjacent records |
+| `4c192870…` | 65 | page 2438 | page 2424 | 29 filename bytes, two row-identifier bytes, four freeblock-header bytes and 30 bytes from the base filename and row identifier |
+| `a53469a6…` | 58 | absent | page 1647 | 50 filename bytes, four row-identifier bytes, one payload-length byte and three record-header bytes |
+| `65a0a82f…` | 58 | absent | page 2134 | Same byte counts from two adjacent records |
+
+The hosted security ZIP matched GitHub's SHA-256 and size. It retained hashes, resolved
+coordinates and inventory for layer `sha256:18ef5e6e…b572a`. Its RPM database bytes were
+unavailable. Both bounded Linux/amd64 replays used the Dockerfile's Fedora 44 image index
+at `sha256:43b29f65…45d80` and platform manifest `sha256:be9d65e2…bbd19`.
+The historical transaction reproduced all 148 hosted RPM identities and all four complete
+match lengths and digests. Two matches moved vertically in the projection. The transaction
+from revision `588697c4` removed Vim before upgrading and installed exactly the other 146 RPM
+identities. Each database passed SQLite's read-only integrity check. Gitleaks 8.30.1 scanned
+the repository's printable projection with the image policy's arguments and full redaction.
+The maintained resolver identified each complete match and its bytes occurred once.
+
+Every region is on a leaf page of the `Basenames_key_idx` index. The live row identifier
+joins the filename to its owning package and file index. Each full path matches the signed
+`fedora-gpg-keys` 44-2 binary RPM header. Both the binary RPM and its `fedora-repos` source RPM
+passed OpenPGP signature and payload digest verification against the Fedora 44 key in the
+digest-pinned base. Freeblock content inside the two affected spans matches surviving bytes
+of live `fedora-gpg-keys` 44-1 records in that immutable base database. Its SHA-256 matches
+the hosted base database. This accounts for each projected byte as a public filename or
+SQLite structure. [Fedora signed build](https://kojipkgs.fedoraproject.org/packages/fedora-repos/44/2/data/signed/6d9f90a6/).
+
+Ten reviewed November database fingerprints disappeared and were retired. The three other
+upper-layer files containing four continuing findings retained their complete file digests.
+The three active database records retain the 2027-02-20 expiry and each requires the exact
+layer path, rule, projection format, span length and span SHA-256. The revised observation
+covers the locally reproduced package transaction. The hosted production image gate still
+has to scan the assembled image for its own revision.
+
 ## Seven database regions after the November 24 refresh — 2026-11-24
 
 An installer-script change missed the image layer cache in
