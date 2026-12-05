@@ -112,7 +112,7 @@ invocation with `--message-format=json`. After building, it runs:
 target/release/simplestchat-security native --root /app \
   --vendor-report /app/vendor-evidence/report.json \
   --cargo-messages /app/cargo-build.json --cargo-home /root/.cargo \
-  --openssl-prefix /opt/openssl-4.1.0 --aws-lc-prefix /opt/aws-lc-5.11.0 \
+  --openssl-prefix /opt/openssl-4.1.1 --aws-lc-prefix /opt/aws-lc-5.11.0 \
   --output /app/native-components.build.json
 ```
 
@@ -343,14 +343,14 @@ Cargo ignores a dependency's
 nested lockfile, so removing that generated package artifact does not change
 workspace resolution. The replacement build:
 
-- requires pkg-config to find OpenSSL 4.1.0 or newer in the reviewed 4.1 series
+- requires pkg-config to find OpenSSL 4.1.1 or newer in the reviewed 4.1 series
   (versions before 4.2.0);
 - forbids Meson fallback to a bundled copy;
 - requires static `libssl` and `libcrypto`; and
 - makes libsrtp use the same resolved dependency.
 
-The pinned source is OpenSSL 4.1.0, released 23 October 2026. The official source
-archive SHA-256 is `50c17baf54cb008f6ce42d50deb4b28050a1aad711636cabd4b241c7e90cc2fd`;
+The pinned source is OpenSSL 4.1.1, released 1 December 2026. The official source
+archive SHA-256 is `cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62`;
 the installer verifies it before unpacking, and `native-components.json` binds
 both the source and installer hashes. The release PGP signature was verified
 against the official primary fingerprint
@@ -380,7 +380,7 @@ The maintained installer also configures `no-dso`, `no-module` and `no-engine`
 alongside `no-shared`. Dynamic provider and engine loading is disabled in these
 static libraries. Default and base providers remain built in; OpenSSL also builds
 the legacy provider in when modules are disabled, so this does **not** remove
-legacy algorithms. These settings follow the authenticated 4.1.0 source's
+legacy algorithms. These settings follow the authenticated 4.1.1 source's
 `Configure`, `providers/build.info` and `INSTALL.md` semantics.
 
 The installer records `shared`, `dso`, `module` and `engine` from the completed

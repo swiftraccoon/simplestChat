@@ -126,7 +126,7 @@
         {
           "path": "build.rs",
           "upstream_sha256": "8e776fe8ae227a3fa5a5df485967b19ce40d434a7249fdc70f4796395a06da9a",
-          "vendored_sha256": "46ec021f11ab6ad69c37a321f6dc247e5fe27cff4f65d9bcc5d907dc9be51294"
+          "vendored_sha256": "7938a76f3574c9c0bbeafb3dc824aa53a2a8156bd89f71519d035ec2e4723baf"
         },
         {
           "path": "deps/libwebrtc/libwebrtc/call/rtp_transport_controller_send.cc",
@@ -181,7 +181,7 @@
         {
           "path": "meson.build",
           "upstream_sha256": "c5b7604af745a2b1fa00d39eb45f96c71443abea0e9b95597f9468ff5edd9959",
-          "vendored_sha256": "eef8032b6be1efc3177897c3fb962d14217f0684c7f338232822eb3a14ff0351"
+          "vendored_sha256": "d7e2874b8c250bd8a6d77319f95873e2b836fe6be6c4c13f918f889a898fd3ce"
         },
         {
           "path": "python-invoke-requirements.txt",

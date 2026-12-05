@@ -20,7 +20,7 @@ use std::{
 };
 
 pub(super) fn config(prefix: &Path) -> Vec<u8> {
-    format!("our %config = (\n    \"libdir\" => \"lib\",\n    \"prefix\" => \"{}\",\n    \"target\" => \"linux-x86_64\",\n    \"version\" => \"4.1.0\"\n);\nour %disabled = (\n    \"asan\" => \"default\",\n    \"buildtest-c++\" => \"default\",\n    \"dso\" => \"option\",\n    \"engine\" => \"default\",\n    \"module\" => \"option\",\n    \"shared\" => \"option\",\n    \"tests\" => \"option\",\n    \"uplink\" => \"no uplink_arch\"\n);\n",prefix.display()).into_bytes()
+    format!("our %config = (\n    \"libdir\" => \"lib\",\n    \"prefix\" => \"{}\",\n    \"target\" => \"linux-x86_64\",\n    \"version\" => \"4.1.1\"\n);\nour %disabled = (\n    \"asan\" => \"default\",\n    \"buildtest-c++\" => \"default\",\n    \"dso\" => \"option\",\n    \"engine\" => \"default\",\n    \"module\" => \"option\",\n    \"shared\" => \"option\",\n    \"tests\" => \"option\",\n    \"uplink\" => \"no uplink_arch\"\n);\n",prefix.display()).into_bytes()
 }
 #[test]
 fn generated_config_requires_actual_explicit_disabled_profile_and_target_identity() {
@@ -39,7 +39,7 @@ fn generated_config_requires_actual_explicit_disabled_profile_and_target_identit
             "\"dso\" => \"option\",\n    \"dso\" => \"option\",",
         ),
         text.replace("linux-x86_64", "linux-aarch64"),
-        text.replace("4.1.0", "4.0.0"),
+        text.replace("4.1.1", "4.0.0"),
         text.replace("/owned/openssl-prefix", "/unowned/prefix"),
         text.replace("\"libdir\" => \"lib\"", "\"libdir\" => \"lib64\""),
         text.replace("\"tests\" => \"option\"", "\"tests\" => \"default\""),

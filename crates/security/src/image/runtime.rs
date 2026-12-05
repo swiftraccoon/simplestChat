@@ -53,7 +53,7 @@ const PROVEN: &str = "simplestchat-security image; explicit source review and ex
 const UNCLAIMED: &str = "simplestchat-security image; no affected reviewed RPM, no VEX claim";
 /// What a statement of the proven server says of itself.
 const IMPACT: &str = "Applies only to this exact image's shipped server under the enforced \
-    managed runtime profile. DTLS uses authenticated static OpenSSL 4.1.0 with external \
+    managed runtime profile. DTLS uses authenticated static OpenSSL 4.1.1 with external \
     DSO/module/engine loading disabled. The installed Fedora RPM remains affected; other \
     programs and operator-selected execution profiles are outside this statement.";
 /// A review, a report or a record of the image that lacks a field or has
@@ -380,7 +380,7 @@ pub fn proof(
     )?;
     let openssl = record(native.get("openssl"))?;
     let disabled = Document::List(bindings::DISABLED.map(Document::from).to_vec());
-    let built = field(openssl, "version")? == &Document::from("4.1.0")
+    let built = field(openssl, "version")? == &Document::from("4.1.1")
         && field(record(openssl.get("build"))?, "disabled_options")? == &disabled;
     require(built, "runtime_static_openssl")?;
     let components = files::bounded(

@@ -46,7 +46,7 @@ impl Context {
         let openssl = PathBuf::from(selected(
             &environment,
             "OPENSSL_DIR",
-            root.join("target/openssl-4.1.0").as_os_str(),
+            root.join("target/openssl-4.1.1").as_os_str(),
         ));
         let temporary = PathBuf::from(selected(
             &environment,

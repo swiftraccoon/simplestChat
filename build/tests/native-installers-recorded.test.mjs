@@ -381,7 +381,7 @@ function observedTree(observed, recorded, top) {
 // Each installer, its source directory and the build files beside it.
 const UNPACKERS = [
   [awsLc, 'aws-lc-5.11.0', ['aws-lc.tar.gz', 'bindgen-cli.crate', 'archive-members', 'archive-names', 'bindgen-cli-0.73.2']],
-  [openssl, 'openssl-4.1.0', ['openssl-4.1.0.tar.gz', 'archive-members', 'archive-names']],
+  [openssl, 'openssl-4.1.1', ['openssl-4.1.1.tar.gz', 'archive-members', 'archive-names']],
 ];
 
 // Run an installer copy pinned to a case archive until its tree is snapshotted.

@@ -1483,7 +1483,7 @@ complete network isolation.
 The distributed artifact explicitly enables `maintain-guest`; default Ops and
 controller bootstrap builds exclude its OpenSSL/X.509 dependencies. The builder
 compiles patched musl commit `7813e9119eb5fe681b6750b8a033a0490bca0941`
-and OpenSSL 4.1.0 out of tree using the measured compiler, make, Perl and shell
+and OpenSSL 4.1.1 out of tree using the measured compiler, make, Perl and shell
 roles. The musl revision includes the upstream CVE-2026-107891 repair. Selected
 headers, static archives and startup objects enter the immutable kit only after
 bounded readback and ELF/archive admission. Only the three OpenSSL commands receive

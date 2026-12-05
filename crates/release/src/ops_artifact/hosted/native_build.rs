@@ -599,7 +599,7 @@ pub(super) fn config(bytes: &[u8], prefix: &Path) -> Result<Value> {
     }
     for (key, value) in [
         ("target", "linux-x86_64"),
-        ("version", "4.1.0"),
+        ("version", "4.1.1"),
         ("libdir", "lib"),
         ("prefix", prefix.to_str().ok_or_else(|| failure(1))?),
     ] {
@@ -802,7 +802,7 @@ fn import_outputs(
     Ok(json!({
         "schemaVersion":1,"scope":"OpsMuslStaticNativeBuild",
         "target":"x86_64-unknown-linux-musl","muslSourceCommit":MUSL_COMMIT,
-        "opensslVersion":"4.1.0","opensslBuildRecipe":openssl_recipe(),
+        "opensslVersion":"4.1.1","opensslBuildRecipe":openssl_recipe(),
         "sourceArchivePins":pins,
         "configdataSha256":super::super::sha(&configdata),"disabled":disabled,
         "stockMuslSpecsSha256":super::super::sha(&stock_specs),

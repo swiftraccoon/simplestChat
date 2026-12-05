@@ -79,10 +79,10 @@ RUN --mount=type=bind,from=image-review-inputs,source=/image-exceptions.json,tar
 # worker and Rust OpenSSL bindings use one version and the runtime cannot load
 # an older libssl with the same SONAME.
 COPY build/install-openssl.sh /usr/local/bin/install-simplestchat-openssl
-RUN /usr/local/bin/install-simplestchat-openssl /opt/openssl-4.1.0
-ENV OPENSSL_DIR=/opt/openssl-4.1.0 \
+RUN /usr/local/bin/install-simplestchat-openssl /opt/openssl-4.1.1
+ENV OPENSSL_DIR=/opt/openssl-4.1.1 \
     OPENSSL_STATIC=1 \
-    PKG_CONFIG_PATH=/opt/openssl-4.1.0/lib/pkgconfig
+    PKG_CONFIG_PATH=/opt/openssl-4.1.1/lib/pkgconfig
 
 # Verify rustup before executing it. TARGETARCH is supplied by Docker/BuildKit;
 # the uname fallback also supports direct Podman builds.
@@ -183,14 +183,14 @@ COPY migrations/*.sql ./migrations/
 RUN target/release/simplestchat-security tools path cargo-auditable --directory /opt/security-tools \
     && /opt/security-tools/bin/cargo-auditable auditable build --locked --release --bin simplestChat \
         --message-format=json > /app/cargo-build.json \
-    && strings target/release/simplestChat | grep -Fq 'OpenSSL 4.1.0 23 Oct 2026' \
+    && strings target/release/simplestChat | grep -Fq 'OpenSSL 4.1.1 1 Dec 2026' \
     && ! strings target/release/simplestChat | grep -Fq 'OpenSSL 3.0.8' \
     && ! ldd target/release/simplestChat | grep -Eq 'lib(ssl|crypto)\.so'
 COPY build/install-openssl.sh build/install-aws-lc.sh ./build/
 RUN target/release/simplestchat-security native --root /app \
     --vendor-report /app/vendor-evidence/report.json \
     --cargo-messages /app/cargo-build.json --cargo-home /root/.cargo \
-    --openssl-prefix /opt/openssl-4.1.0 --aws-lc-prefix /opt/aws-lc-5.11.0 \
+    --openssl-prefix /opt/openssl-4.1.1 --aws-lc-prefix /opt/aws-lc-5.11.0 \
     --output /app/native-components.build.json
 # The licence comes from the receipted source archive that the native check
 # above authenticated, byte for byte.

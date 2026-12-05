@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 const SETUP_PYTHON: &str = "actions/setup-python@";
 
 /// The OpenSSL prefix every Rust and native consumer must see.
-const CANONICAL_PKG_CONFIG: &str = "${{ github.workspace }}/target/openssl-4.1.0/lib/pkgconfig";
+const CANONICAL_PKG_CONFIG: &str = "${{ github.workspace }}/target/openssl-4.1.1/lib/pkgconfig";
 
 /// The position of the first step a predicate accepts.
 fn position(steps: &[Value], accept: impl Fn(&Value) -> bool) -> usize {

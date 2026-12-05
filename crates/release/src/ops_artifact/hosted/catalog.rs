@@ -179,11 +179,11 @@ impl Catalog {
                             ),
                         ),
                         "openssl" => (
-                            "4.1.0".to_owned(),
-                            "openssl-4.1.0".to_owned(),
+                            "4.1.1".to_owned(),
+                            "openssl-4.1.1".to_owned(),
                             concat!(
                                 "https://github.com/openssl/openssl/releases/download/",
-                                "openssl-4.1.0/openssl-4.1.0.tar.gz"
+                                "openssl-4.1.1/openssl-4.1.1.tar.gz"
                             )
                             .to_owned(),
                         ),

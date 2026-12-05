@@ -213,7 +213,7 @@ fn native(value: &Value, catalog: &Catalog) -> Result<u64> {
             && value["scope"] == "OpsMuslStaticNativeBuild"
             && value["target"] == context::TARGET
             && value["muslSourceCommit"] == MUSL_COMMIT
-            && value["opensslVersion"] == "4.1.0"
+            && value["opensslVersion"] == "4.1.1"
             && value["opensslBuildRecipe"] == native_build::openssl_recipe()
             && value["disabled"] == json!({"shared":true,"dso":true,"module":true,"engine":true}),
     )?;

@@ -483,9 +483,9 @@ fn main() {
     pkg_config::Config::new()
         // Require the reviewed stable series with the worker's DTLS 1.2 ceiling.
         // Future release series need their own compatibility review.
-        .range_version("4.1.0".."4.2.0")
+        .range_version("4.1.1".."4.2.0")
         .statik(true)
         .probe("openssl")
-        .expect("static OpenSSL >= 4.1.0 and < 4.2.0 is required");
+        .expect("static OpenSSL >= 4.1.1 and < 4.2.0 is required");
     println!("cargo:rustc-link-search=native={out_dir}");
 }

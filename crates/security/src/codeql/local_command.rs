@@ -186,7 +186,7 @@ pub fn parsed(root: &Path, arguments: &[String]) -> Line<Options> {
     else {
         return Line::Refused;
     };
-    let prefix = || paths::path(root.join("target/openssl-4.1.0").as_os_str());
+    let prefix = || paths::path(root.join("target/openssl-4.1.1").as_os_str());
     Line::Asked(Options {
         codeql: spelled(&values, "--codeql"),
         revision: revision.to_owned(),

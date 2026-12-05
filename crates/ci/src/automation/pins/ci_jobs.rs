@@ -57,7 +57,7 @@ fn guest_smokes_use_the_prebuilt_owner_after_the_guarded_workspace_build() {
         assert_eq!(
             step["env"],
             json!({
-                "PKG_CONFIG_PATH": "${{ github.workspace }}/target/openssl-4.1.0/lib/pkgconfig"
+                "PKG_CONFIG_PATH": "${{ github.workspace }}/target/openssl-4.1.1/lib/pkgconfig"
             }),
             "{kind}"
         );

@@ -75,10 +75,10 @@ SH
 FROM native-base
 COPY --from=llvm-toolchain /opt/llvm /opt/llvm
 COPY build/install-openssl.sh /opt/check/build/install-openssl.sh
-RUN /opt/check/build/install-openssl.sh /opt/openssl-4.1.0
+RUN /opt/check/build/install-openssl.sh /opt/openssl-4.1.1
 ENV PATH=/opt/llvm/bin:/usr/bin:/bin \
-    OPENSSL_DIR=/opt/openssl-4.1.0 OPENSSL_STATIC=1 \
-    PKG_CONFIG_PATH=/opt/openssl-4.1.0/lib/pkgconfig \
+    OPENSSL_DIR=/opt/openssl-4.1.1 OPENSSL_STATIC=1 \
+    PKG_CONFIG_PATH=/opt/openssl-4.1.1/lib/pkgconfig \
     CC=/opt/llvm/bin/clang CXX=/opt/llvm/bin/clang++ \
     PYTHON=/usr/bin/python3 PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
     PIP_CONFIG_FILE=/dev/null PIP_INDEX_URL=https://pypi.org/simple \

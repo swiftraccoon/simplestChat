@@ -27,7 +27,7 @@ component and installs the checksum-verified mutation tool:
 
 ```sh
 cargo run --locked -q -p simplestchat-security -- deep --deep-check mutation \
-  --openssl-prefix "$PWD/target/openssl-4.1.0"
+  --openssl-prefix "$PWD/target/openssl-4.1.1"
 ```
 
 `deep` defaults to `--deep-check all` and runs application mutations without
@@ -37,7 +37,7 @@ the native component after the shared source gate. Vendor opt-in is rejected in
 CI environments. `--deep-check mutation` selects the application mutation scope
 explicitly and remains the scheduled CI command.
 The shared OpenSSL argument defaults to `OPENSSL_DIR` when set, otherwise
-`target/openssl-4.1.0` in the checkout.
+`target/openssl-4.1.1` in the checkout.
 
 The tier installs the mutation tool into its own evidence directory, apart from
 the fast and image scanners: each installed receipt binds one exact tool set

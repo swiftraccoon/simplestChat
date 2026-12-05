@@ -448,7 +448,7 @@ fn mutated(
     let named = named.or_else(|| host.ambient("OPENSSL_DIR").map(PathBuf::from));
     let prefix = context
         .root()
-        .join(named.unwrap_or_else(|| PathBuf::from("target/openssl-4.1.0")));
+        .join(named.unwrap_or_else(|| PathBuf::from("target/openssl-4.1.1")));
     let prefix = prefix.canonicalize();
     let prefix = prefix.map_err(|error| files::unusable(&error))?;
     let (status, _) = context.told("mutation-policy", |outer| {

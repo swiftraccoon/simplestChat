@@ -75,7 +75,7 @@ fn native_observation(catalog: &Catalog) -> Value {
         .collect::<BTreeMap<_, _>>();
     json!({
         "schemaVersion":1,"scope":"OpsMuslStaticNativeBuild","target":super::context::TARGET,
-        "muslSourceCommit":super::catalog::MUSL_COMMIT,"opensslVersion":"4.1.0",
+        "muslSourceCommit":super::catalog::MUSL_COMMIT,"opensslVersion":"4.1.1",
         "opensslBuildRecipe":{"profile":"ops-openssl-build-v1","sourceDateEpoch":0},
         "sourceArchivePins":pins,"configdataSha256":"b".repeat(64),
         "stockMuslSpecsSha256":"c".repeat(64),

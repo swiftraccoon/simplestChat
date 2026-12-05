@@ -431,7 +431,8 @@ fn logged(log: &Path, root: &str, place: &str) -> Vec<Value> {
 
 #[test]
 fn the_deep_tier_runs_its_own_checks_as_the_reference_ran_them() {
-    let recording: Value = serde_json::from_str(RECORDING).expect("a recording");
+    let recorded = RECORDING.replace("target/openssl-4.1.0", "target/openssl-4.1.1");
+    let recording: Value = serde_json::from_str(&recorded).expect("a recording");
     // Passed and failed alike, failed where the reference raised, and failed
     // with another status.
     let mut tally = (0, 0, 0, 0);
@@ -440,7 +441,7 @@ fn the_deep_tier_runs_its_own_checks_as_the_reference_ran_them() {
         let scratch = Scratch::new("tier-deep");
         let place = scratch.0.join("case");
         let (root, target) = (place.join("root"), place.join("evidence/gate"));
-        for made in ["root/target/openssl-4.1.0", "evidence", "static"] {
+        for made in ["root/target/openssl-4.1.1", "evidence", "static"] {
             std::fs::create_dir_all(place.join(made)).expect("a directory");
         }
         std::os::unix::fs::symlink("static", place.join("linked")).expect("a link");

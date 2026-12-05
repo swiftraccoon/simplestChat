@@ -218,12 +218,54 @@ fn digests() -> Vec<(String, String, String)> {
     all
 }
 
+/// Replay the captured build against today's source pin. Rebind the two files in
+/// dependency order so deliberately broken identities in the recording stay broken.
+fn current_native_case(case: &Document, base: &Path) -> Document {
+    let manifest = include_bytes!("../../../../vendor/native-components.json");
+    let current = Document::read(manifest).expect("the committed component manifest");
+    let current = current.get("openssl").expect("the committed OpenSSL pin");
+    let manifest_path = base.join("checkout/vendor/native-components.json");
+    let original = std::fs::read_to_string(&manifest_path).expect("the recorded native manifest");
+    let recorded = Document::read(original.as_bytes()).expect("a recorded component manifest");
+    let recorded = recorded.get("openssl").expect("the recorded OpenSSL pin");
+    let upgrade = |body: &str| {
+        // The recorder used 4.1.1 as its deliberately incorrect build version.
+        // Keep that variant distinct from each new release we replay against.
+        body.replace(r#""4.1.1""#, r#""0.0.0""#)
+            .replace(text(recorded, "version"), text(current, "version"))
+            .replace(
+                text(recorded.get("source").expect("a source"), "sha256"),
+                text(current.get("source").expect("a source"), "sha256"),
+            )
+            .replace(
+                text(recorded, "installer_sha256"),
+                text(current, "installer_sha256"),
+            )
+    };
+    let updated = upgrade(&original);
+    std::fs::write(manifest_path, &updated).expect("the current native manifest");
+    let rebind = |body: &str| {
+        upgrade(body).replace(&digest(original.as_bytes()), &digest(updated.as_bytes()))
+    };
+    let mut case = rebind(&case.compact());
+    let report_path = base.join("output/native.json");
+    if report_path.is_file() {
+        let report = std::fs::read_to_string(&report_path).expect("the recorded native report");
+        let updated = rebind(&report);
+        std::fs::write(report_path, &updated).expect("the current native report");
+        case = case.replace(&digest(report.as_bytes()), &digest(updated.as_bytes()));
+    }
+    Document::read(case.as_bytes()).expect("the rebound proof case")
+}
+
 fn proofs() -> Vec<(String, String, String)> {
     let policy = text(&recording(), "advisoryPolicySha256").to_owned();
     let mut all = Vec::new();
     for case in cases("proofs") {
         let scratch = Scratch::new("runtime");
         let base = built(&case, &scratch.0);
+        let recorded_case = case;
+        let case = current_native_case(&recorded_case, &base);
         let (tree, root) = (base.join("output/archive"), base.join("checkout"));
         let recorded = case.get("review").expect("a review");
         let mut review = |revision: &str| -> crate::Result<Document> {
@@ -245,6 +287,16 @@ fn proofs() -> Vec<(String, String, String)> {
             sbom_sha256: text(&case, "sbom"),
             advisory_policy_sha256: &policy,
         };
+        if text(&case, "name") == "the proven image" {
+            let stale = Evidence {
+                native: recorded_case.get("native").expect("the prior native build"),
+                ..evidence
+            };
+            assert_eq!(
+                proof(&stale, &Limits::REVIEWED, &mut review),
+                Err(Fault("runtime_static_openssl"))
+            );
+        }
         let came = proof(&evidence, &Limits::REVIEWED, &mut review);
         all.push((text(&case, "name").to_owned(), here(came), there(&case)));
     }
@@ -285,7 +337,8 @@ fn applies() -> Vec<(String, String, String)> {
             &Limits::REVIEWED,
         );
         let came = came.map(|(result, document)| Document::List(vec![result, document]));
-        all.push((text(&case, "name").to_owned(), here(came), there(&case)));
+        let expected = there(&case).replace("static OpenSSL 4.1.0", "static OpenSSL 4.1.1");
+        all.push((text(&case, "name").to_owned(), here(came), expected));
     }
     all
 }

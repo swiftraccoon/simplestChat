@@ -2116,7 +2116,7 @@ Optional vendor CodeQL runs use the same CLI with an explicit local flag:
 ```sh
 cargo run --locked -q -p simplestchat-security -- codeql local --revision "$(git rev-parse HEAD)" \
   --include-vendor --language c-cpp --suite all \
-  --openssl-prefix "$PWD/target/openssl-4.1.0" \
+  --openssl-prefix "$PWD/target/openssl-4.1.1" \
   --output "$PWD/results/codeql-native-local"
 ```
 
@@ -3405,7 +3405,7 @@ default Ops and controller bootstrap builds leave native crypto disabled.
 Signed-material, actual local TLS, inert-file handoff and maintenance-table
 firewall tests cover the new guest's finite contracts. The distributed producer
 selects the optional feature and its authenticated 70-archive
-patched-musl/OpenSSL 4.1.0 static kit.
+patched-musl/OpenSSL 4.1.1 static kit.
 Inert producer tests do not establish its cold build, final signed static ELF or
 fresh guest execution.
 

@@ -36,7 +36,15 @@ use std::{
 };
 
 const UNITS: &[u8] = include_bytes!("recorded_local.json");
-const RECORDED: &[u8] = include_bytes!("recorded_local_main.json");
+fn command_recording() -> Document {
+    let recorded = include_str!("recorded_local_main.json");
+    recording(
+        recorded
+            .replace("target/openssl-4.1.0", "target/openssl-4.1.1")
+            .as_bytes(),
+    )
+}
+
 /// The checks that the shared steps run on their own: the analyzer's
 /// version, its download, listing and extraction, and the two snapshots.
 const SHARED: [&str; 6] = [
@@ -182,7 +190,7 @@ fn arguments(value: &Document, name: &str) -> Vec<String> {
 
 #[test]
 fn every_recorded_command_line_is_read_alike() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let revision = text(&recorded, "revision").to_owned();
     // The cache tool is the port's own option: `--c` now begins two options,
     // and `--ca` and `--cache-tool` name it where the reference had none.
@@ -679,7 +687,7 @@ fn rerun(recorded: &Document, case: &Document, edit: &dyn Fn(&Path), out: &mut d
 
 #[test]
 fn every_recorded_main_leaves_the_same_evidence() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let cases = items(&recorded, "mains");
     let mut statuses = [0; 2];
     let mut stopped = 0;
@@ -796,7 +804,7 @@ fn every_recorded_main_leaves_the_same_evidence() {
 
 #[test]
 fn every_recorded_upload_readiness_of_the_workflow_answers_alike() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let base = recorded.get("base").expect("a base");
     let revision = text(&recorded, "revision");
     let mut statuses = [0; 2];
@@ -978,7 +986,7 @@ fn an_upload_readiness_command_tells_its_usage_and_refusals() {
 
 #[test]
 fn a_database_cache_without_its_tool_is_refused_before_anything_is_made() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let revision = text(&recorded, "revision");
     let scratch = Scratch::new("codeql-local-tool");
     let place = &scratch.0;
@@ -1120,7 +1128,7 @@ fn the_codeql_group_hands_local_and_upload_ready_their_own_command_lines() {
 
 #[test]
 fn every_whole_run_extracts_and_analyzes_as_the_reference_did() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let cases = items(&recorded, "mains");
     let case = |name: &str| {
         let found = cases.iter().find(|case| text(case, "name") == name);
@@ -1201,7 +1209,7 @@ type Edit<'a> = (&'a Document, &'a dyn Fn(&Path));
 
 #[test]
 fn every_answer_of_the_cache_tool_that_is_none_of_its_answers_is_refused() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let hit = named_case(&recorded, "a database cache that hits");
     let miss = named_case(&recorded, "a database cache that misses");
     let receipt = |place: &Path| {
@@ -1301,7 +1309,7 @@ impl Write for Refusing {
 
 #[test]
 fn a_run_whose_line_cannot_be_told_ends_with_one_after_its_summary() {
-    let recorded = recording(RECORDED);
+    let recorded = command_recording();
     let case = named_case(&recorded, "rust alone");
     let ran = rerun(&recorded, case, &|_| {}, &mut Refusing);
     assert_eq!((ran.status, ran.err.as_str()), (1, ""));

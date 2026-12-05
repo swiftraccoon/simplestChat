@@ -28,7 +28,7 @@ fn current_workflow_projection_preserves_all_six_changes_and_six_refusals() {
         ("test:stress", "test:stress-extra", false),
         (BUILD, "cargo build --locked --bins", true),
         ("OPENSSL_STATIC: \"1\"", "OPENSSL_STATIC: \"0\"", true),
-        ("target/openssl-4.1.0", "target/openssl-4.1.1", true),
+        ("target/openssl-4.1.1", "target/openssl-4.1.2", true),
         (
             "cache-key: browser-backend-v1",
             "cache-key: different-build",
