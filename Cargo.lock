@@ -1906,6 +1906,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 
 [[package]]
+name = "lru"
+version = "0.19.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4e2a1b977b42ee8b53a2a4adbd1183431c493f1d1960b7ccd893e2f0b9407ba"
+
+[[package]]
 name = "lzma-rs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1966,7 +1972,7 @@ dependencies = [
  "h264-profile-level-id",
  "hash_hasher",
  "log",
- "lru",
+ "lru 0.18.5",
  "mediasoup-sys",
  "mediasoup-types",
  "nohash-hasher",
@@ -3430,7 +3436,7 @@ dependencies = [
  "icu_casemap",
  "icu_normalizer",
  "icu_properties",
- "lru",
+ "lru 0.19.2",
  "mediasoup",
  "mediasoup-types",
  "num_cpus",

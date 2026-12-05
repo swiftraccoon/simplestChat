@@ -74,7 +74,7 @@ hmac = "0.13.0"
 icu_casemap = "2.3.0"
 icu_normalizer = { default-features = false, features = ["compiled_data"], version = "2.3.0" }
 icu_properties = "2.3.0"
-lru = { default-features = false, version = "0.18.5" }
+lru = { default-features = false, version = "0.19.2" }
 mediasoup = "0.29.0"
 mediasoup-types = "0.6.0"
 num_cpus = "1.17.0"
