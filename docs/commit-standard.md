@@ -106,19 +106,18 @@ branch deletion and force-push protections remain in place.
 
 ## Validation and publication
 
-Enable the shared local subject check in each checkout with:
+Enable the shared commit-message hook in each checkout with this command.
 
 ```sh
 git config --local core.hooksPath .githooks
 ```
 
-The [.githooks/commit-msg](../.githooks/commit-msg) hook checks the first line.
-CI's `simplestchat-ci commit-subject` checks the selected branch tip, using the actual
-PR head instead of GitHub's generated merge message. Both validate subject
-syntax only. They do not establish that a description is imperative, that a
-scope fits, that a commit is coherent, or that its body, breaking footer and
-verification claims satisfy this standard. Those require human review. This
-adoption changes documentation, not hook or CI enforcement.
+The [.githooks/commit-msg](../.githooks/commit-msg) hook and CI's
+`simplestchat-ci commit-subject` check the subject grammar and require a
+populated `BREAKING CHANGE:` footer when the subject carries `!`. CI checks
+the selected branch tip, using the actual PR head. Reviewers assess whether
+the description is imperative, the commit is coherent, the migration is
+explained and its verification claims are accurate.
 
 Commit conventions do not automatically change package versions, create tags
 or releases, push commits, or deploy. Perform those actions when they are part

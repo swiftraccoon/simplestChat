@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared commit-subject check; enable with git config --local core.hooksPath .githooks.
+# Shared commit-message check; enable with git config --local core.hooksPath .githooks.
 set -eu
 
 if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
@@ -14,3 +14,21 @@ if ! printf '%s\n' "$subject" | LC_ALL=C grep -Eq \
     echo 'Example: fix(web): prevent header controls from overlapping' >&2
     exit 1
 fi
+
+case "${subject%%:*}" in
+    *!)
+        if ! LC_ALL=C awk '
+            NR == 1 { next }
+            /^[[:space:]]*$/ { after_blank = 1; trailers = 0; next }
+            after_blank {
+                trailers = /^([[:alnum:]-]+(: | #)|BREAKING CHANGE: )/
+                after_blank = 0
+            }
+            trailers && /^BREAKING CHANGE: .*[^[:space:]]/ { found = 1 }
+            END { exit !found }
+        ' "$1"; then
+            echo 'A breaking subject requires a populated BREAKING CHANGE: footer.' >&2
+            exit 1
+        fi
+        ;;
+esac

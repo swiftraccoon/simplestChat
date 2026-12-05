@@ -15,13 +15,17 @@ test('commit hook accepts conventional subjects and rejects missing or malformed
   for (const subject of [
     'fix(web): prevent overlapping controls',
     'ci: check the release commit subject',
-    'feat(api)!: require the new protocol',
     'ops: wait for empty rooms before replacing the app',
   ]) {
     await writeFile(message, `${subject}\n\nExplain the change.\n`);
     const result = spawnSync(hook, [message], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   }
+  const breaking = 'feat(api)!: require the new protocol';
+  await writeFile(message, `${breaking}\n\nExplain the change.\n`);
+  assert.equal(spawnSync(hook, [message]).status, 1);
+  await writeFile(message, `${breaking}\n\nBREAKING CHANGE: upgrade both peers.\n`);
+  assert.equal(spawnSync(hook, [message]).status, 0);
   for (const subject of [
     'Keep header controls from overlapping at narrow widths',
     'Fix registration theme, passkey guidance, and room navigation',

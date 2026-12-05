@@ -207,7 +207,7 @@ async fn closed_revision_fixed_argv_status_and_late_cancellation_are_binding() {
         let mut executor = fake();
         executor.failure = Some(code);
         assert_eq!(
-            verify(&revision, &mut executor).await.unwrap_err().code,
+            verify(&revision, &mut executor).await.unwrap_err().code(),
             code
         );
         assert_eq!(executor.commands.len(), 1);
@@ -216,7 +216,7 @@ async fn closed_revision_fixed_argv_status_and_late_cancellation_are_binding() {
         let mut executor = fake();
         executor.cancel_on = Some(call);
         assert_eq!(
-            verify(&revision, &mut executor).await.unwrap_err().code,
+            verify(&revision, &mut executor).await.unwrap_err().code(),
             143
         );
         assert_eq!(executor.commands.len(), usize::from(call != 1));
@@ -250,13 +250,16 @@ async fn actual_fake_git_uses_captured_path_and_keeps_failure_or_interrupt_statu
         let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let mut native = Native::new(&fixture.0, &environment, Signals::injected(receiver));
         let error = verify(&revision, &mut native).await.unwrap_err();
-        assert_eq!(error.code, if body.starts_with("exit") { 37 } else { 1 });
+        assert_eq!(error.code(), if body.starts_with("exit") { 37 } else { 1 });
         assert!(native.cleanup_passed());
     }
     fs::remove_file(fixture.0.join("git")).unwrap();
     let (_sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut native = Native::new(&fixture.0, &environment, Signals::injected(receiver));
-    assert_eq!(verify(&revision, &mut native).await.unwrap_err().code, 127);
+    assert_eq!(
+        verify(&revision, &mut native).await.unwrap_err().code(),
+        127
+    );
 }
 
 #[tokio::test]
@@ -294,8 +297,40 @@ while :; do /bin/sleep 0.01; done"#,
         sender.send(143).unwrap();
     };
     let (result, ()) = tokio::join!(verify(&revision, &mut native), cancel);
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(native.cleanup_passed());
     assert!(fixture.0.join("term").is_file());
     assert!(!simplestchat_toolkit::owned_process::exited_now(unrelated.pid()).unwrap());
+}
+
+#[test]
+fn breaking_subjects_require_a_populated_migration_footer_in_ci_and_in_the_hook() {
+    let fixture = Fixture::new();
+    for (message, accepted) in [
+        ("feat!: change wire format", false),
+        ("feat!: change format\nBREAKING CHANGE: no separator", false),
+        (
+            "feat!: change format\n\nA paragraph\nBREAKING CHANGE: inline",
+            false,
+        ),
+        (
+            "feat(api)!: change format\n\nMigration details alone.",
+            false,
+        ),
+        ("feat!: change format\n\nBREAKING CHANGE:   ", false),
+        ("feat!: change format\n\nBREAKING CHANGE: \x0b", false),
+        ("feat!: change format\n\x0b\nBREAKING CHANGE: migrate", true),
+        (
+            "feat!: change format\n\nBREAKING CHANGE: upgrade both peers",
+            true,
+        ),
+        (
+            "feat!: change format\n\nRefs: #6\nBREAKING CHANGE: switch versions",
+            true,
+        ),
+        ("feat: add !: to text", true),
+    ] {
+        assert_eq!(valid(message.as_bytes()).unwrap(), accepted, "{message}");
+        assert_eq!(fixture.hook(message.as_bytes()), accepted, "{message}");
+    }
 }

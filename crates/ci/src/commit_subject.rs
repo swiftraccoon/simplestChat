@@ -1,4 +1,4 @@
-//! Bounded branch-tip subject policy; the POSIX Git hook remains the reference.
+//! Bounded branch-tip commit-message policy; the POSIX Git hook remains the reference.
 //!
 //! Git output stays private. The first LF ends the subject; shell substitution
 //! removes NULs, and the hook's C-locale whitespace test is byte-based. The
@@ -27,7 +27,8 @@ const SUBJECT: &str = concat!(
 );
 const INVALID: &str = concat!(
     "Commit subject must use type(scope): description, or type: description.\n",
-    "Example: fix(web): prevent header controls from overlapping",
+    "Example: fix(web): prevent header controls from overlapping\n",
+    "A breaking subject requires a populated BREAKING CHANGE: footer.",
 );
 
 struct Revision(String);
@@ -40,6 +41,11 @@ impl Revision {
             .ok_or_else(|| Failure::new(2, "COMMIT_REVISION must be one complete GitHub SHA."))?;
         Ok(Self(revision.into()))
     }
+}
+
+// POSIX [[:space:]] in the hook's C locale includes vertical tab.
+fn hook_whitespace(byte: &u8) -> bool {
+    matches!(*byte, b' ' | b'\t'..=b'\r')
 }
 
 fn valid(output: &[u8]) -> tooling::Result<bool> {
@@ -69,7 +75,42 @@ fn valid(output: &[u8]) -> tooling::Result<bool> {
         .unicode(false)
         .build()
         .map_err(|_| Failure::new(1, "Commit subject policy unavailable."))?;
-    Ok(expression.is_match(&subject))
+    if !expression.is_match(&subject) {
+        return Ok(false);
+    }
+    let prefix = subject
+        .split(|byte| *byte == b':')
+        .next()
+        .unwrap_or_default();
+    if !prefix.ends_with(b"!") {
+        return Ok(true);
+    }
+    let mut after_blank = false;
+    let mut in_trailers = false;
+    for line in output.split(|byte| *byte == b'\n').skip(1) {
+        if line.iter().all(hook_whitespace) {
+            after_blank = true;
+            in_trailers = false;
+            continue;
+        }
+        let breaking = line.strip_prefix(b"BREAKING CHANGE: ");
+        if after_blank {
+            let token = line
+                .iter()
+                .take_while(|c| c.is_ascii_alphanumeric() || **c == b'-')
+                .count();
+            let suffix = &line[token..];
+            in_trailers = breaking.is_some()
+                || (token > 0 && (suffix.starts_with(b": ") || suffix.starts_with(b" #")));
+            after_blank = false;
+        }
+        if in_trailers
+            && breaking.is_some_and(|value| value.iter().any(|byte| !hook_whitespace(byte)))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 async fn verify(revision: &Revision, executor: &mut impl Executor) -> tooling::Result<()> {
@@ -119,7 +160,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
             // Every diagnostic is a fixed local string; no message/revision or
             // arbitrary Git stderr is copied into the workflow log.
             eprintln!("{}", error.message);
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }
