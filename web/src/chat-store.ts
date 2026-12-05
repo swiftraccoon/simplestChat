@@ -98,6 +98,7 @@ export class ChatStore {
   private readonly dismissedMessages = new Map<string, true>();
   private readonly removedMessages = new Map<string, string>();
   private readonly editedMessages = new Map<string, ChatEntry>();
+  private sharedRoomAttachments = false;
   active = 'public';
   localId = '';
 
@@ -109,6 +110,21 @@ export class ChatStore {
   conversation(message: ChatEntry): string {
     if (!message.recipientId) return 'public';
     return message.participantId === this.localId ? message.recipientId : message.participantId;
+  }
+
+  applyAttachmentVisibility(entry: ChatEntry): void {
+    if (!this.sharedRoomAttachments && !entry.recipientId && entry.participantId !== this.localId)
+      delete entry.attachments;
+  }
+
+  setSharedRoomAttachmentAccess(allowed: boolean): boolean {
+    if (this.sharedRoomAttachments === allowed) return false;
+    this.sharedRoomAttachments = allowed;
+    if (!allowed) {
+      this.messages.forEach((message) => this.applyAttachmentVisibility(message));
+      this.editedMessages.forEach((message) => this.applyAttachmentVisibility(message));
+    }
+    return true;
   }
 
   private key(message: ChatEntry): string {
@@ -146,6 +162,7 @@ export class ChatStore {
 
   receive(entry: ChatEntry, _replay = false): boolean {
     if (!this.accepts(entry) || this.dismissedMessages.has(this.key(entry))) return false;
+    this.applyAttachmentVisibility(entry);
     if (entry.removedAt) this.removeMessage(entry.messageId, entry.removedAt);
     if (entry.editedAt && entry.revision > 0) this.editMessage(entry);
     entry = this.revised(entry);
@@ -158,6 +175,7 @@ export class ChatStore {
       if (this.conversation(existing) !== conversation) return false;
       if (!entry.removedAt && entry.revision < existing.revision) return false;
       Object.assign(existing, entry, { status: 'sent', error: undefined });
+      if (!entry.attachments) delete existing.attachments;
       if (existing.removedAt) delete existing.replyTo;
       delete existing.retry;
       this.rememberName(entry);
@@ -230,6 +248,7 @@ export class ChatStore {
   /** Edits update loaded quotes and fence older in-flight acknowledgements or replay. */
   editMessage(entry: ChatEntry): boolean {
     if (!this.accepts(entry) || this.removedMessages.has(entry.messageId)) return false;
+    this.applyAttachmentVisibility(entry);
     const loaded = this.messages.find((message) => message.messageId === entry.messageId);
     if (loaded && (loaded.removedAt || loaded.revision >= entry.revision)) return false;
     const previous = this.editedMessages.get(entry.messageId);
@@ -406,6 +425,7 @@ export class ChatStore {
   }
 
   reset(localId = ''): void {
+    this.sharedRoomAttachments = false;
     this.messages.length = 0;
     this.unread.clear();
     this.unreadMessages.clear();

@@ -1223,7 +1223,17 @@ async function run(runner = {}) {
         await close(history);
         await closeSheet(owner);
         await send(owner, 'Prejoin saved action fixture');
-        await publicAttachmentChecks(owner, guest, { base, leave, join, send });
+        await action(owner, 'E2E Member', 'Member');
+        await publicAttachmentChecks(owner, member, guest, {
+          base,
+          leave,
+          join,
+          send,
+          roomHistory,
+          close,
+          closeSheet,
+        });
+        await setRole(owner, 'E2E Member', 'user');
         assert.equal(
           await guest
             .locator('#chat-messages .chat-msg')

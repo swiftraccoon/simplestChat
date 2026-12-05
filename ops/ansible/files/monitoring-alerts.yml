@@ -130,6 +130,9 @@ groups:
       - alert: RefreshSessionFamilyRevoked
         expr: sum(increase(simplestchat_auth_refresh_reuse_family_revocations_total{job="app"}[5m])) > 0
         labels: {severity: warning}
+      - alert: GuestAttachmentGrantRefused
+        expr: sum(increase(simplestchat_guest_attachment_grants_refused_total{job="app"}[5m])) > 0
+        labels: {severity: warning}
       - alert: SignalingRejectionBurst
         expr: sum(increase(simplestchat_signaling_operations_total{job="app",outcome="rejected"}[10m])) >= 50
         for: 10m

@@ -169,6 +169,10 @@ test('paste/drop, count and size bounds, sign-in and disabled send state apply t
   assert.equal(f.state.xhrs.length, 1);
   f.input.disabled = false;
   composer.reset();
+  f.options.recipientCanReceive = () => false;
+  select(f);
+  assert.match(f.state.notices.pop(), /recipient must sign in/);
+  assert.equal(f.state.xhrs.length, 1);
   f.state.token = null;
   select(f);
   assert.match(f.state.notices.pop(), /Sign in/);

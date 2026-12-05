@@ -367,6 +367,66 @@ fn visible(entry: &HistoryEntry, viewer: &Participant) -> bool {
             .contains(&entry.message.participant_id)
     }
 }
+fn can_read_files(
+    persisted: bool,
+    viewer: &Participant,
+    author: ParticipantId,
+    recipient: Option<ParticipantId>,
+) -> bool {
+    if viewer.id == author {
+        return viewer.authenticated;
+    }
+    match recipient {
+        Some(peer) => peer == viewer.id && viewer.authenticated,
+        None => viewer
+            .role
+            .can_read_shared_room_attachments(persisted, viewer.authenticated),
+    }
+}
+
+fn message_for_viewer(mut message: ChatEntry, persisted: bool, viewer: &Participant) -> ChatEntry {
+    if !can_read_files(
+        persisted,
+        viewer,
+        message.participant_id,
+        message.recipient_id,
+    ) {
+        message.attachments.clear();
+    }
+    message
+}
+
+/// Serialize a room chat event once for each distinct audience.
+struct ChatEvent {
+    full: crate::OutboundJson,
+    text_only: crate::OutboundJson,
+}
+
+impl ChatEvent {
+    fn new(
+        message: &ChatEntry,
+        build: impl Fn(ChatEntry) -> ServerMessage,
+    ) -> Result<Self, RoomError> {
+        let full = encode(&build(message.clone()))?;
+        let text_only = if message.attachments.is_empty() {
+            full.clone()
+        } else {
+            let mut text = message.clone();
+            text.attachments.clear();
+            encode(&build(text))?
+        };
+        Ok(Self { full, text_only })
+    }
+
+    fn for_viewer(&self, can_read_files: bool) -> crate::OutboundJson {
+        if can_read_files {
+            self.full.clone()
+        } else {
+            self.text_only.clone()
+        }
+    }
+}
+
 fn replied_to(message: &ChatEntry) -> Option<MessageId> {
     message.reply_to.as_ref().map(|reply| reply.message_id)
 }
@@ -673,9 +733,18 @@ fn prepare_edit(
 }
 
 fn publish_edit(room: &mut Room, message: &ChatEntry) -> Result<(), RoomError> {
-    let event = encode(&ServerMessage::ChatMessageEdited {
-        message: message.clone(),
+    let event = ChatEvent::new(message, |message| ServerMessage::ChatMessageEdited {
+        message,
     })?;
+    let event_for = |p: &Participant| {
+        let files = can_read_files(
+            room.persisted,
+            p,
+            message.participant_id,
+            message.recipient_id,
+        );
+        (p.sender.clone(), event.for_viewer(files))
+    };
     let viewers: Vec<_> = if message.recipient_id.is_some() {
         room.social
             .history
@@ -685,7 +754,7 @@ fn publish_edit(room: &mut Room, message: &ChatEntry) -> Result<(), RoomError> {
                 room.participants
                     .values()
                     .filter(|p| visible(entry, p))
-                    .map(|p| p.sender.clone())
+                    .map(event_for)
                     .collect()
             })
             .unwrap_or_default()
@@ -693,12 +762,12 @@ fn publish_edit(room: &mut Room, message: &ChatEntry) -> Result<(), RoomError> {
         room.participants
             .values()
             .filter(|p| !p.social.ignored.contains(&message.participant_id))
-            .map(|p| p.sender.clone())
+            .map(event_for)
             .collect()
     };
     room.social.edit_message(message);
-    for sender in viewers {
-        let _ = try_send_essential(&room.metrics, &sender, event.clone());
+    for (sender, event) in viewers {
+        let _ = try_send_essential(&room.metrics, &sender, event);
     }
     Ok(())
 }
@@ -707,6 +776,7 @@ fn publish_pins(room: &Room) -> Result<(), RoomError> {
     let mut encoded = HashMap::new();
     for viewer in room.participants.values() {
         let mut mask = 0u8;
+        let mut files = 0u8;
         let messages: Vec<_> = room
             .social
             .pins
@@ -717,11 +787,15 @@ fn publish_pins(room: &Room) -> Result<(), RoomError> {
                     None
                 } else {
                     mask |= 1 << index;
-                    Some(message.clone())
+                    let entry = message_for_viewer(message.clone(), room.persisted, viewer);
+                    if !entry.attachments.is_empty() {
+                        files |= 1 << index;
+                    }
+                    Some(entry)
                 }
             })
             .collect();
-        let event = match encoded.entry(mask) {
+        let event = match encoded.entry((mask, files)) {
             std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::hash_map::Entry::Vacant(entry) => {
                 entry.insert(encode(&ServerMessage::PinnedMessagesChanged { messages })?)
@@ -1257,14 +1331,15 @@ impl RoomManager {
         media_session: Option<Uuid>,
         attachment_id: Uuid,
         location: &crate::attachments::AttachmentLocation,
-    ) -> Option<(Uuid, bool)> {
+    ) -> Option<Uuid> {
         let room_lock = self.get_room(room_id).ok()?;
         let room = room_lock.read().await;
         if room.deleting {
             return None;
         }
         let viewer = room.participants.get(participant_id)?;
-        if !viewer.social.connected
+        if !viewer.authenticated
+            || !viewer.social.connected
             || viewer.sender.is_closed()
             || expected_sender.is_some_and(|sender| !viewer.sender.same_channel(sender))
             || media_session.is_some_and(|session| viewer.media_session_id != session)
@@ -1273,6 +1348,12 @@ impl RoomManager {
         }
         let live = room.social.history.iter().any(|entry| {
             visible(entry, viewer)
+                && can_read_files(
+                    room.persisted,
+                    viewer,
+                    entry.message.participant_id,
+                    entry.message.recipient_id,
+                )
                 && entry.message.removed_at.is_none()
                 && entry
                     .message
@@ -1283,13 +1364,23 @@ impl RoomManager {
                     == location.message_id.or(location.ephemeral_message_id)
         });
         let retained_public = location.message_id.is_some()
+            && can_read_files(
+                room.persisted,
+                viewer,
+                ParticipantId::from(location.owner_id),
+                None,
+            )
+            && !viewer
+                .social
+                .ignored
+                .contains(&ParticipantId::from(location.owner_id))
             && location.room_id.as_deref() == Some(room_id.as_str())
             && room.persisted
             && room
                 .settings
                 .as_ref()
                 .is_some_and(|settings| settings.history_retention_days > 0);
-        (live || retained_public).then_some((viewer.media_session_id, viewer.authenticated))
+        (live || retained_public).then_some(viewer.media_session_id)
     }
 
     pub(crate) async fn relay_typing(
@@ -1918,6 +2009,12 @@ impl RoomManager {
             if !can_private_message(sender, recipient) {
                 return Err(Refusal::Unavailable("Private message unavailable".into()).into());
             }
+            if !attachment_ids.is_empty() && !recipient.authenticated {
+                return Err(Refusal::Forbidden(
+                    "The recipient must sign in to receive attachments".into(),
+                )
+                .into());
+            }
             Some((
                 recipient.name.clone(),
                 recipient.media_session_id,
@@ -2041,24 +2138,32 @@ impl RoomManager {
                 delivered?;
             }
         } else {
-            let event = ServerMessage::ChatReceived {
+            let event = ChatEvent::new(&message, |message| ServerMessage::ChatReceived {
                 participant_id: message.participant_id,
-                participant_name: message.participant_name.clone(),
-                content: message.content.clone(),
-                attachments: message.attachments.clone(),
+                participant_name: message.participant_name,
+                content: message.content,
+                attachments: message.attachments,
                 message_id: message.message_id,
-                client_message_id: message.client_message_id.clone(),
+                client_message_id: message.client_message_id,
                 sent_at: message.sent_at,
                 removed_at: message.removed_at,
                 revision: message.revision,
                 edited_at: message.edited_at,
-                chat_style: message.chat_style.clone(),
-                reply_to: message.reply_to.clone(),
-            };
-            let json = encode(&event)?;
+                chat_style: message.chat_style,
+                reply_to: message.reply_to,
+            })?;
             for participant in room.participants.values() {
                 if participant.id != *sender_id && !participant.social.ignored.contains(sender_id) {
-                    let _ = try_send_essential(&room.metrics, &participant.sender, json.clone());
+                    let _ = try_send_essential(
+                        &room.metrics,
+                        &participant.sender,
+                        event.for_viewer(can_read_files(
+                            room.persisted,
+                            participant,
+                            *sender_id,
+                            None,
+                        )),
+                    );
                 }
             }
         }
@@ -2160,7 +2265,7 @@ impl RoomManager {
                 .history
                 .iter()
                 .filter(|entry| visible(entry, actor))
-                .map(|entry| entry.message.clone())
+                .map(|entry| message_for_viewer(entry.message.clone(), room.persisted, actor))
                 .collect(),
             lobby: if actor.role >= roles::Role::Moderator {
                 room.lobby
@@ -2175,6 +2280,9 @@ impl RoomManager {
                 Vec::new()
             },
             your_role: actor.role,
+            can_read_shared_room_attachments: actor
+                .role
+                .can_read_shared_room_attachments(room.persisted, actor.authenticated),
             chat_session_id: actor.social.chat_session_id,
             room_settings: room.settings.as_ref().map(RoomSettingsView::from),
             nickname: actor.name.clone(),

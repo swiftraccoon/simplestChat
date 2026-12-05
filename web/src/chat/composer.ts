@@ -141,6 +141,10 @@ export class ChatComposer {
       host: inputRow,
       input,
       getToken: () => context.options.getToken?.() ?? null,
+      recipientCanReceive: () =>
+        context.store.active === 'public' ||
+        context.options.getRoom()?.getParticipants().get(context.store.active)?.authenticated ===
+          true,
       current: () =>
         context.activeRoom !== null &&
         context.contextCurrent(context.activation, context.activeRoom, context.viewerKey),

@@ -843,6 +843,10 @@ Reconnect replay is room-local memory, capped at 300 entries and 256 KiB of
 serialized entries. `getRoomSnapshot` returns messages visible to the current
 membership with participants, producer state, settings and permissions. Replay
 respects join/session boundaries and private-message/ignore rules.
+`RoomSnapshot.canReadSharedRoomAttachments` states whether this viewer can
+read other authors' public files. A `roleChanged` event carries the same boolean
+for its named participant. Clients use the server's current decision to discard
+cached public file previews after a demotion.
 Before recovering, the browser captures the IDs of already-confirmed public
 rows. The first recovery snapshot discards those captured rows if no longer
 retained by the server, so a missed removal cannot leave older cached text
@@ -1362,12 +1366,22 @@ edited or removed message returns its current receipt. Editing text retains the
 files; removal/expiry revokes them. Files never travel in WebSocket
 frames. HTTP PM sends use the same `attachmentIds` field.
 
-`getAttachmentAccess {requestId,attachmentId}` is a correlated social request
-returning `{token,expiresAt}`. Send that token as `Authorization: Attachment
-<TOKEN>` on the byte request; never put it in a URL. It grants one file for 30
-seconds, subject to current room/session/message authorization on each fetch.
-Current account bearer tokens instead permit owned pending files and retained
-PM files belonging to that account's conversation.
+For a visible public message in a saved room, its uploader and accounts with
+the room's Member role or higher can see and download its files. For an ad-hoc
+room, signed-in participants can access files on messages they can see. Guest
+views omit attachment metadata from live and retained messages. Guests can
+still read the text of messages visible to them.
+
+An eligible participant sends `getAttachmentAccess {requestId,attachmentId}`
+on the current room socket. The response contains `{token,expiresAt}`. Send
+the token in the `Authorization: Attachment <TOKEN>` header. It grants one file
+for up to 30 seconds and expires with the account credential if sooner.
+Each fetch checks the account session, current room access
+and message visibility.
+
+A current account bearer authorizes the uploader to fetch a pending file and
+either participant to fetch a file shared in their retained private conversation.
+A signed-in caller without access receives the same 404 as for a missing file.
 
 ## Account notification policy
 

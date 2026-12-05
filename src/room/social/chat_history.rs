@@ -54,9 +54,13 @@ impl RoomManager {
         .await
         .map_err(|_| Refusal::TimedOut("History request timed out".into()))??;
         let room = request.reacquire(released).await?;
-        let ignored = &request.actor(&room)?.social.ignored;
-        page.messages
-            .retain(|message| !ignored.contains(&message.participant_id));
+        let actor = request.actor(&room)?;
+        page.messages = page
+            .messages
+            .into_iter()
+            .filter(|message| !actor.social.ignored.contains(&message.participant_id))
+            .map(|message| message_for_viewer(message, room.persisted, actor))
+            .collect();
         Ok(SocialResponse::GetChatHistory(page))
     }
 
@@ -226,7 +230,10 @@ impl RoomManager {
         }
         publish_edit(&mut room, &edited)?;
         drop(self.schedule_inbox_edit(&edited));
-        Ok(SocialResponse::EditChatMessage { message: edited })
+        let actor = request.actor(&room)?;
+        Ok(SocialResponse::EditChatMessage {
+            message: message_for_viewer(edited, room.persisted, actor),
+        })
     }
 
     /// Lists the pins, after applying `change` (a message to pin or unpin) when
@@ -305,7 +312,7 @@ impl RoomManager {
             .pins
             .iter()
             .filter(|message| !actor.social.ignored.contains(&message.participant_id))
-            .cloned()
+            .map(|message| message_for_viewer(message.clone(), room.persisted, actor))
             .collect();
         Ok(if change.is_some() {
             SocialResponse::SetPinnedMessage { messages }

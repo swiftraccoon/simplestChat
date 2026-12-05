@@ -79,6 +79,15 @@ async fn downloads_authenticate_before_taking_a_slot() {
     assert_eq!(DOWNLOADS.available_permits(), 4);
     let held = DOWNLOADS.try_acquire_many(4).unwrap();
     assert_eq!(refusal(anonymous().await), StatusCode::UNAUTHORIZED);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "authorization",
+        HeaderValue::from_static("Attachment invalid"),
+    );
+    assert_eq!(
+        refusal(download(State(server), headers, Path(Uuid::new_v4())).await),
+        StatusCode::UNAUTHORIZED
+    );
     drop(held);
 }
 
@@ -150,16 +159,19 @@ fn apng_is_detected_by_chunk_type_only() {
     assert!(png_is_animated(&png(declared)));
 }
 
-/// A guest's grant for `attachment_id` that expires at `exp`, for a
-/// participant and media session of its own.
-fn guest_grant(attachment_id: Uuid, exp: DateTime<Utc>) -> Grant {
+/// An account-bound test grant for one file and media session.
+fn account_grant(attachment_id: Uuid, exp: DateTime<Utc>) -> Grant {
     Grant {
         exp,
         attachment_id,
         room_id: rid("grant-room"),
-        participant_id: ParticipantId::random(),
         media_session: Uuid::new_v4(),
-        account: None,
+        account: Principal {
+            user: UserId::from(Uuid::new_v4()),
+            sid: Uuid::new_v4(),
+            auth_version: 0,
+            expires_at: exp,
+        },
     }
 }
 
@@ -190,14 +202,14 @@ fn attachment_grants_reject_tampered_payloads_and_signatures() {
     let id = Uuid::new_v4();
     let now = Utc::now();
     let exp = now + chrono::Duration::seconds(30);
-    let grant = guest_grant(id, exp);
+    let grant = account_grant(id, exp);
     let signed = key.sign(&grant).unwrap();
     let token = signed.expose_secret();
     assert_eq!(token, sealed(&key, &serde_json::to_vec(&grant).unwrap()));
     assert_eq!(key.verify(token, id, now), Ok(grant.clone()));
     let (payload, tag) = token.split_once('.').unwrap();
     let mut altered = grant;
-    altered.participant_id = ParticipantId::random();
+    altered.account.user = UserId::from(Uuid::new_v4());
     let altered = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&altered).unwrap());
     let mut flipped = URL_SAFE_NO_PAD.decode(tag).unwrap();
     flipped[0] ^= 1;
@@ -262,7 +274,7 @@ fn attachment_grants_expire() {
     let key = GrantKey::generate().unwrap();
     let id = Uuid::new_v4();
     let exp = Utc::now() + chrono::Duration::seconds(30);
-    let grant = guest_grant(id, exp);
+    let grant = account_grant(id, exp);
     let signed = key.sign(&grant).unwrap();
     let token = signed.expose_secret();
     assert_eq!(
@@ -274,6 +286,14 @@ fn attachment_grants_expire() {
         key.verify(token, id, exp + chrono::Duration::seconds(1)),
         Err(GrantRefusal::Expired)
     );
+    for (grant_ttl, account_ttl) in [(1, 30), (30, 1)] {
+        let mut grant = account_grant(id, exp + chrono::Duration::seconds(grant_ttl));
+        grant.account.expires_at = exp + chrono::Duration::seconds(account_ttl);
+        let signed = key.sign(&grant).unwrap();
+        let admitted = key.verify(signed.expose_secret(), id, exp).unwrap();
+        assert!(admitted.unexpired_at(exp + chrono::Duration::milliseconds(999)));
+        assert!(!admitted.unexpired_at(exp + chrono::Duration::seconds(1)));
+    }
 }
 
 /// A grant names one attachment: its valid tag opens no other.
@@ -282,7 +302,7 @@ fn attachment_grants_refuse_a_valid_tag_for_another_attachment() {
     let key = GrantKey::generate().unwrap();
     let (granted, other) = (Uuid::new_v4(), Uuid::new_v4());
     let now = Utc::now();
-    let grant = guest_grant(granted, now + chrono::Duration::seconds(30));
+    let grant = account_grant(granted, now + chrono::Duration::seconds(30));
     let signed = key.sign(&grant).unwrap();
     assert_eq!(
         key.verify(signed.expose_secret(), other, now),
@@ -306,7 +326,7 @@ fn attachment_grants_refuse_padded_or_other_alphabet_tokens() {
     // The two alphabets differ only in the characters for 62 and 63, so sign
     // until a token holds one; about three tokens in four do.
     let (grant, token) = std::iter::repeat_with(|| {
-        let grant = guest_grant(id, now + chrono::Duration::seconds(30));
+        let grant = account_grant(id, now + chrono::Duration::seconds(30));
         let token = key.sign(&grant).unwrap().expose_secret().to_owned();
         (grant, token)
     })
@@ -364,21 +384,20 @@ fn attachment_grants_refuse_an_over_bound_header_before_decoding() {
         exp: DateTime::<Utc>::MAX_UTC,
         attachment_id: id,
         room_id: rid(&"r".repeat(MAX_ROOM_ID_LEN)),
-        participant_id: ParticipantId::random(),
         media_session: Uuid::new_v4(),
-        account: Some(Principal {
+        account: Principal {
             user: UserId::from(Uuid::new_v4()),
             sid: Uuid::new_v4(),
             auth_version: i64::MIN,
             expires_at: DateTime::<Utc>::MAX_UTC,
-        }),
+        },
     };
     let signed = key.sign(&largest).unwrap();
     assert_eq!(signed.expose_secret().len(), MAX_GRANT_BYTES);
     let now = Utc::now();
     let mut over_bound = serde_json::to_vec(&largest).unwrap();
     over_bound.push(b' ');
-    let at_bound = format!("{}.{}", "!".repeat(377), "!".repeat(378));
+    let at_bound = format!(".{}", "!".repeat(MAX_GRANT_BYTES - 1));
     assert_eq!(at_bound.len(), MAX_GRANT_BYTES);
     assert_eq!(key.verify(signed.expose_secret(), id, now), Ok(largest));
     for (case, token, refusal) in [
@@ -430,7 +449,7 @@ impl Database {
             bearers: Vec::new(),
             rooms: Vec::new(),
         };
-        for _ in 0..2 {
+        for _ in 0..3 {
             let user: Uuid = sqlx::query_scalar(
                 "INSERT INTO users(email,display_name) VALUES($1,'Attachment tester') RETURNING id",
             )
@@ -791,6 +810,15 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
     };
     let mut db = Database::new().await;
     let room = rid(&db.room(0).await);
+    crate::room::roles::set_role(
+        &db.pool,
+        &room,
+        &db.users[1],
+        crate::room::roles::Role::Member,
+        &db.users[0],
+    )
+    .await
+    .unwrap();
     let metrics = ServerMetrics::new();
     let mut config = MediaConfig::default();
     config.worker_config.num_workers = 1;
@@ -806,11 +834,17 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
         .unwrap(),
     );
     let owner = ParticipantId::from(db.users[0]);
+    let member = ParticipantId::from(db.users[1]);
+    let outsider = ParticipantId::from(db.users[2]);
     let guest = ParticipantId::random();
-    let stranger = ParticipantId::random();
     let mut senders = Vec::new();
     let mut receivers = Vec::new();
-    for (id, authenticated) in [(&owner, true), (&guest, false), (&stranger, false)] {
+    for (id, authenticated) in [
+        (&owner, true),
+        (&member, true),
+        (&guest, false),
+        (&outsider, true),
+    ] {
         let (sender, receiver) = mpsc::channel(64);
         manager
             .add_participant(
@@ -856,15 +890,30 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
     let location = location(&db.pool, file.id).await.unwrap();
     assert!(location.message_id.is_none());
     assert!(location.ephemeral_message_id.is_some());
+    for (index, expected) in [(1, 1), (2, 0), (3, 0)] {
+        let frame = std::iter::from_fn(|| receivers[index].try_recv().ok())
+            .map(|frame| serde_json::from_str::<serde_json::Value>(frame.as_str()).unwrap())
+            .find(|frame| frame["type"] == "chatReceived")
+            .unwrap();
+        assert_eq!(
+            frame["attachments"].as_array().map_or(0, Vec::len),
+            expected
+        );
+    }
+    assert!(
+        manager
+            .attachment_grant_context(&room, &guest, Some(&senders[2]), None, file.id, &location)
+            .await
+            .is_none()
+    );
     let before = Utc::now();
     let access = grant_access(
         server.attachment_grant_key(),
         &manager,
         &db.pool,
         &room,
-        &guest,
         &senders[1],
-        None,
+        &db.principals[1],
         file.id,
     )
     .await
@@ -893,6 +942,42 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
         to_bytes(body, MAX_FILE_BYTES).await.unwrap().as_ref(),
         b"live bytes"
     );
+    for (role, permitted) in [
+        (crate::room::roles::Role::User, false),
+        (crate::room::roles::Role::Member, true),
+    ] {
+        manager
+            .handle_social_request(
+                &room,
+                &owner,
+                &senders[0],
+                &ClientMessage::SetMemberRole {
+                    request_id: "membership".into(),
+                    target_user_id: db.principals[1].user,
+                    role,
+                },
+            )
+            .await
+            .unwrap();
+        let check = allowed(&server, &headers, file.id).await;
+        let notice = std::iter::from_fn(|| receivers[1].try_recv().ok())
+            .map(|frame| serde_json::from_str::<serde_json::Value>(frame.as_str()).unwrap())
+            .find(|frame| frame["type"] == "roleChanged")
+            .unwrap();
+        assert_eq!(notice["canReadSharedRoomAttachments"], permitted);
+        if permitted {
+            assert!(matches!(
+                check,
+                Ok(crate::metrics::AttachmentDownloadScope::Room)
+            ));
+        } else {
+            assert_eq!(
+                refusal(check),
+                StatusCode::NOT_FOUND,
+                "demotion invalidates an issued room grant"
+            );
+        }
+    }
     let other = db.upload(0, b"unpublished".to_vec()).await;
     assert!(
         grant_access(
@@ -900,21 +985,19 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
             &manager,
             &db.pool,
             &room,
-            &guest,
             &senders[1],
-            None,
+            &db.principals[1],
             other.id
         )
         .await
         .is_err()
     );
-    assert!(
-        download(State(server.clone()), headers.clone(), Path(other.id))
-            .await
-            .is_err()
+    assert_eq!(
+        refusal(download(State(server.clone()), headers.clone(), Path(other.id)).await),
+        StatusCode::NOT_FOUND
     );
     manager
-        .remove_participant_for_sender(&room, &guest, &senders[1])
+        .remove_participant_for_sender(&room, &member, &senders[1])
         .await
         .unwrap();
     let (replacement, replacement_receiver) = mpsc::channel(64);
@@ -922,10 +1005,10 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
     manager
         .add_participant(
             &room,
-            guest,
+            member,
             "Reader".into(),
             replacement.clone(),
-            false,
+            true,
             Arc::new(std::sync::atomic::AtomicBool::new(false)),
             None,
             "attachment-rejoin",
@@ -945,9 +1028,8 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
             &manager,
             &db.pool,
             &room,
-            &guest,
             &replacement,
-            None,
+            &db.principals[1],
             file.id
         )
         .await
@@ -959,9 +1041,8 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
         &manager,
         &db.pool,
         &room,
-        &owner,
         &senders[0],
-        Some(&db.principals[0]),
+        &db.principals[0],
         file.id,
     )
     .await
@@ -994,12 +1075,44 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
     );
     let private = db.upload(0, b"private bytes".to_vec()).await;
     manager
+        .handle_social_request(
+            &room,
+            &owner,
+            &senders[0],
+            &ClientMessage::SetMemberRole {
+                request_id: "private-recipient-role".into(),
+                target_user_id: db.principals[1].user,
+                role: crate::room::roles::Role::User,
+            },
+        )
+        .await
+        .unwrap();
+    let guest_send = manager
         .handle_chat_command(
             &room,
             &owner,
             &senders[0],
             &ClientMessage::PrivateMessage {
                 target_participant_id: guest,
+                content: "note".into(),
+                attachment_ids: vec![private.id],
+                client_message_id: "guest-file".into(),
+                sequence: 2,
+                reply_to: None,
+            },
+        )
+        .await;
+    assert!(matches!(
+        guest_send,
+        Err(RoomError::Refused(Refusal::Forbidden(_)))
+    ));
+    manager
+        .handle_chat_command(
+            &room,
+            &owner,
+            &senders[0],
+            &ClientMessage::PrivateMessage {
+                target_participant_id: member,
                 content: String::new(),
                 attachment_ids: vec![private.id],
                 client_message_id: "private-file".into(),
@@ -1009,15 +1122,24 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
         )
         .await
         .unwrap();
+    for header in &db.bearers[..2] {
+        assert!(matches!(
+            allowed(&server, header, private.id).await,
+            Ok(crate::metrics::AttachmentDownloadScope::PrivateMessage)
+        ));
+    }
+    assert_eq!(
+        refusal(allowed(&server, &db.bearers[2], private.id).await),
+        StatusCode::NOT_FOUND
+    );
     assert!(
         grant_access(
             server.attachment_grant_key(),
             &manager,
             &db.pool,
             &room,
-            &guest,
             &replacement,
-            None,
+            &db.principals[1],
             private.id
         )
         .await
@@ -1029,9 +1151,8 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
             &manager,
             &db.pool,
             &room,
-            &stranger,
             &senders[2],
-            None,
+            &db.principals[0],
             private.id
         )
         .await
@@ -1042,13 +1163,39 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
         &manager,
         &db.pool,
         &room,
-        &owner,
         &senders[0],
-        Some(&db.principals[0]),
+        &db.principals[0],
         private.id,
     )
     .await
     .unwrap();
+    let (saved, message_id) = publish_retained_attachment(&manager, &db, &room, &senders[0]).await;
+    for (index, viewer) in [(2, guest), (3, outsider)] {
+        check_text_only_views(
+            &manager,
+            &room,
+            &viewer,
+            &senders[index],
+            &mut receivers[index],
+            message_id,
+        )
+        .await;
+    }
+    assert_eq!(
+        refusal(
+            grant_access(
+                server.attachment_grant_key(),
+                &manager,
+                &db.pool,
+                &room,
+                &senders[3],
+                &db.principals[2],
+                saved.id
+            )
+            .await
+        ),
+        StatusCode::NOT_FOUND
+    );
     sqlx::query("DELETE FROM sessions WHERE id=$1")
         .bind(db.principals[0].sid)
         .execute(&db.pool)
@@ -1067,4 +1214,142 @@ async fn database_attachments_live_grants_recheck_membership_removal_and_private
     manager.shutdown().await.unwrap();
     drop(receivers);
     db.close().await;
+}
+
+async fn publish_retained_attachment(
+    manager: &crate::room::RoomManager,
+    db: &Database,
+    room: &RoomId,
+    author_sender: &mpsc::Sender<crate::OutboundJson>,
+) -> (ChatAttachment, MessageId) {
+    use crate::signaling::protocol::ClientMessage;
+    let owner = ParticipantId::from(db.users[0]);
+    let file = db.upload(0, b"retained notes".to_vec()).await;
+    manager
+        .handle_social_request(
+            room,
+            &owner,
+            author_sender,
+            &ClientMessage::SetRoomHistory {
+                request_id: "retention".into(),
+                retention_days: 7,
+            },
+        )
+        .await
+        .unwrap();
+    manager
+        .handle_chat_command(
+            room,
+            &owner,
+            author_sender,
+            &ClientMessage::ChatMessage {
+                content: "shared notes".into(),
+                attachment_ids: vec![file.id],
+                client_message_id: "retained-notes".into(),
+                sequence: 3,
+                reply_to: None,
+            },
+        )
+        .await
+        .unwrap();
+    let message_id = MessageId::from(
+        location(&db.pool, file.id)
+            .await
+            .unwrap()
+            .message_id
+            .unwrap(),
+    );
+    manager
+        .handle_social_request(
+            room,
+            &owner,
+            author_sender,
+            &ClientMessage::EditChatMessage {
+                request_id: "edit-notes".into(),
+                message_id,
+                content: "updated shared notes".into(),
+                expected_revision: 0,
+            },
+        )
+        .await
+        .unwrap();
+    manager
+        .handle_social_request(
+            room,
+            &owner,
+            author_sender,
+            &ClientMessage::SetPinnedMessage {
+                request_id: "pin-notes".into(),
+                message_id,
+                pinned: true,
+            },
+        )
+        .await
+        .unwrap();
+    (file, message_id)
+}
+
+async fn check_text_only_views(
+    manager: &crate::room::RoomManager,
+    room: &RoomId,
+    viewer: &ParticipantId,
+    sender: &mpsc::Sender<crate::OutboundJson>,
+    receiver: &mut mpsc::Receiver<crate::OutboundJson>,
+    message_id: MessageId,
+) {
+    use crate::signaling::protocol::ClientMessage;
+    for command in [
+        ClientMessage::GetChatHistory {
+            request_id: "history".into(),
+            before: None,
+            after: None,
+            around: Some(message_id),
+            resume: None,
+            q: None,
+            limit: None,
+        },
+        ClientMessage::GetPinnedMessages {
+            request_id: "pins".into(),
+        },
+        ClientMessage::GetRoomSnapshot {
+            request_id: "snapshot".into(),
+        },
+    ] {
+        manager
+            .handle_social_request(room, viewer, sender, &command)
+            .await
+            .unwrap();
+    }
+    let frames: Vec<serde_json::Value> = std::iter::from_fn(|| receiver.try_recv().ok())
+        .map(|frame| serde_json::from_str(frame.as_str()).unwrap())
+        .collect();
+    for (field, event, pointer) in [
+        ("type", "chatMessageEdited", "/message"),
+        ("type", "pinnedMessagesChanged", "/messages/0"),
+        ("requestId", "history", "/data/messages/0"),
+        ("requestId", "pins", "/data/messages/0"),
+        ("requestId", "snapshot", "/data/messages"),
+    ] {
+        let frame = frames
+            .iter()
+            .rev()
+            .find(|frame| frame[field] == event)
+            .unwrap_or_else(|| panic!("missing {event} frame"));
+        let payload = frame
+            .pointer(pointer)
+            .unwrap_or_else(|| panic!("missing {event} message at {pointer}"));
+        if event == "snapshot" {
+            assert_eq!(frame["data"]["canReadSharedRoomAttachments"], false);
+        }
+        let entry = if let Some(entries) = payload.as_array() {
+            entries
+                .iter()
+                .find(|entry| entry["clientMessageId"] == "retained-notes")
+                .unwrap()
+        } else {
+            payload
+        };
+        assert_eq!(entry["content"], "updated shared notes", "{event}");
+        assert!(entry.get("attachments").is_none(), "{event}");
+    }
 }

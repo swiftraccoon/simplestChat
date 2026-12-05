@@ -384,10 +384,13 @@ expiry/removal deletes the associated bytes. Ephemeral files require the origina
 message to remain visible in a live room and expire after 24 hours. The existing
 five-minute retention worker deletes expired uploads in batches of 1,000.
 
-Only accounts upload. A current account token reads its own pending files or
-retained PM attachments. Live-room viewers, including guests, request a 30-second
-file-specific grant through their current socket. Each download rechecks live
-membership, media-session generation, message visibility, and any account session
-before returning bytes. No token is put in a URL. PNG/JPEG/WebP dimension checks
-bound previews to 4096 pixels per side and 16 million pixels; other files are
+Only accounts upload. A bearer identifies the owner of a pending upload or a
+participant in the private conversation containing the shared file. In saved
+rooms, the uploader and accounts with the Member role or higher can access
+public files. In ad-hoc rooms, signed-in participants can access files on
+visible messages. Eligible participants obtain a 30-second grant through
+their current socket. Each download rechecks account session, room access,
+media-session generation and message visibility. Guest chat views omit file
+metadata. PNG/JPEG/WebP dimension checks bound previews to 4096 pixels per
+side and 16 million pixels; other files are
 served as downloads with nosniff and a sandbox CSP. Filenames are sanitized.

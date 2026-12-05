@@ -284,6 +284,21 @@ fn fixture() -> (
     (room, alice, bob, carol, vec![arx, brx, crx])
 }
 
+#[test]
+fn room_attachment_access_follows_authorship_membership_and_private_recipient() {
+    let (_, author, mut viewer, other, _receivers) = fixture();
+    assert!(can_read_files(false, &viewer, author.id, None));
+    assert!(!can_read_files(true, &viewer, author.id, None));
+    assert!(can_read_files(true, &author, author.id, None));
+    assert!(can_read_files(true, &viewer, author.id, Some(viewer.id)));
+    viewer.role = roles::Role::Member;
+    assert!(can_read_files(true, &viewer, author.id, None));
+    assert!(!can_read_files(true, &viewer, author.id, Some(other.id)));
+    viewer.authenticated = false;
+    assert!(!can_read_files(false, &viewer, author.id, None));
+    assert!(!can_read_files(true, &viewer, author.id, None));
+}
+
 fn chat(
     room: &mut Room,
     sender: &Participant,
@@ -2959,6 +2974,96 @@ async fn database_public_message_removal_scrubs_durable_history_without_runtime_
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+#[ignore = "requires disposable TEST_DATABASE_URL and mediasoup worker"]
+async fn database_lobby_admission_uses_the_role_changed_while_waiting() {
+    let pool = database_pool().await;
+    let (owner, _owner_messages) = participant("Owner");
+    let (member, mut member_messages) = participant("Member");
+    save_accounts(&pool, &[&owner, &member]).await;
+    let room_id = rid(&format!("lobby-role-{}", Uuid::new_v4()));
+    sqlx::query("INSERT INTO rooms(id,owner_id,display_name,lobby_enabled) VALUES($1,$2,$1,true)")
+        .bind(&room_id)
+        .bind(owner.id.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    roles::set_role(
+        &pool,
+        &room_id,
+        &member.id.as_uuid(),
+        roles::Role::Member,
+        &owner.id.as_uuid(),
+    )
+    .await
+    .unwrap();
+    let manager = one_worker_manager(Some(pool.clone()), ServerMetrics::new()).await;
+    for person in [&owner, &member] {
+        let result = manager
+            .add_participant(
+                &room_id,
+                person.id,
+                person.name.clone(),
+                person.sender.clone(),
+                true,
+                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                None,
+                "lobby-role-test",
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            matches!(result, crate::room::JoinResult::Lobbied),
+            person.id == member.id
+        );
+    }
+    let room = manager.get_room(&room_id).unwrap();
+    assert_eq!(
+        room.read().await.lobby[&member.id].role,
+        roles::Role::Member
+    );
+    manager
+        .handle_social_request(
+            &room_id,
+            &owner.id,
+            &owner.sender,
+            &ClientMessage::SetMemberRole {
+                request_id: "change-while-waiting".into(),
+                target_user_id: UserId::from(member.id.as_uuid()),
+                role: roles::Role::User,
+            },
+        )
+        .await
+        .unwrap();
+    manager
+        .admit_from_lobby(&room_id, &owner.id, &owner.sender, &member.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        room.read().await.participants[&member.id].role,
+        roles::Role::User
+    );
+    let joined = std::iter::from_fn(|| member_messages.try_recv().ok())
+        .map(|frame| serde_json::from_str::<Value>(&frame).unwrap())
+        .find(|frame| frame["type"] == "roomJoined")
+        .unwrap();
+    assert_eq!(joined["yourRole"], "user");
+    manager.shutdown().await.unwrap();
+    manager.media_server().shutdown().await.unwrap();
+    sqlx::query("DELETE FROM rooms WHERE id=$1")
+        .bind(&room_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id=ANY($1)")
+        .bind([owner.id.as_uuid(), member.id.as_uuid()].as_slice())
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

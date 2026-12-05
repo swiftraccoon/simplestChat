@@ -86,6 +86,26 @@ impl Histogram {
     }
 }
 
+/// The policy that authorized an attachment response.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttachmentDownloadScope {
+    PendingUpload,
+    PrivateMessage,
+    Room,
+}
+
+impl AttachmentDownloadScope {
+    const ALL: [Self; 3] = [Self::PendingUpload, Self::PrivateMessage, Self::Room];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::PendingUpload => "pending_upload",
+            Self::PrivateMessage => "private_message",
+            Self::Room => "room",
+        }
+    }
+}
+
 /// Server-wide metrics using lock-free atomics.
 #[derive(Clone)]
 pub(crate) struct ServerMetrics {
@@ -118,6 +138,8 @@ struct Inner {
     next_connection_id: AtomicU64,
     password_work_rejected: AtomicU64,
     refresh_reuse_family_revocations: AtomicU64,
+    guest_attachment_grants_refused: AtomicU64,
+    attachment_downloads: [AtomicU64; AttachmentDownloadScope::ALL.len()],
     joins_refused_saturated_total: AtomicU64,
     consumer_layer_requests_total: AtomicU64,
     /// Latest CPU saturation reading, published by the monitor task.
@@ -171,6 +193,8 @@ impl ServerMetrics {
                 next_connection_id: AtomicU64::new(1),
                 password_work_rejected: AtomicU64::new(0),
                 refresh_reuse_family_revocations: AtomicU64::new(0),
+                guest_attachment_grants_refused: AtomicU64::new(0),
+                attachment_downloads: std::array::from_fn(|_| AtomicU64::new(0)),
                 joins_refused_saturated_total: AtomicU64::new(0),
                 consumer_layer_requests_total: AtomicU64::new(0),
                 saturation: crate::sync::RwLock::new(None),
@@ -265,6 +289,16 @@ impl ServerMetrics {
 
     pub(crate) fn inc_errors(&self) {
         self.inner.errors_total.fetch_add(1, Relaxed);
+    }
+
+    pub(crate) fn record_attachment_download(&self, scope: AttachmentDownloadScope) {
+        self.inner.attachment_downloads[scope as usize].fetch_add(1, Relaxed);
+    }
+
+    pub(crate) fn record_guest_attachment_grant_refusal(&self) {
+        self.inner
+            .guest_attachment_grants_refused
+            .fetch_add(1, Relaxed);
     }
 
     /// A worker request changed a consumer's preferred layers, after the
@@ -414,6 +448,25 @@ impl ServerMetrics {
             "Session families revoked after confirmed refresh-token reuse",
             i.refresh_reuse_family_revocations.load(Relaxed),
         );
+        render_counter(
+            &mut out,
+            "simplestchat_guest_attachment_grants_refused_total",
+            "Attachment grants refused because the room participant was a guest",
+            i.guest_attachment_grants_refused.load(Relaxed),
+        );
+        out.push_str(concat!(
+            "# HELP simplestchat_attachment_downloads_total ",
+            "Authorized attachment responses started by access scope\n",
+        ));
+        out.push_str("# TYPE simplestchat_attachment_downloads_total counter\n");
+        for scope in AttachmentDownloadScope::ALL {
+            let _ = writeln!(
+                out,
+                "simplestchat_attachment_downloads_total{{scope=\"{}\"}} {}",
+                scope.label(),
+                i.attachment_downloads[scope as usize].load(Relaxed)
+            );
+        }
 
         // Counters
         render_counter(
@@ -948,6 +1001,35 @@ mod tests {
                 .and_then(|suffix| suffix.strip_prefix(' '))
                 .map(|value| value.parse().unwrap())
         })
+    }
+
+    #[test]
+    fn attachment_downloads_count_responses_by_authorized_scope() {
+        let metrics = ServerMetrics::new();
+        let guest_refusals = "simplestchat_guest_attachment_grants_refused_total";
+        assert!(
+            metrics
+                .render_prometheus(0, 0, 0)
+                .contains(&format!("{guest_refusals} 0\n"))
+        );
+        metrics.record_guest_attachment_grant_refusal();
+        metrics.record_attachment_download(AttachmentDownloadScope::Room);
+        metrics.record_attachment_download(AttachmentDownloadScope::PrivateMessage);
+        metrics.record_attachment_download(AttachmentDownloadScope::Room);
+        let scrape = metrics.render_prometheus(0, 0, 0);
+        assert!(scrape.contains(&format!("{guest_refusals} 1\n")));
+        let counts: Vec<_> = scrape
+            .lines()
+            .filter(|line| line.starts_with("simplestchat_attachment_downloads_total{"))
+            .collect();
+        assert_eq!(
+            counts,
+            [
+                "simplestchat_attachment_downloads_total{scope=\"pending_upload\"} 0",
+                "simplestchat_attachment_downloads_total{scope=\"private_message\"} 1",
+                "simplestchat_attachment_downloads_total{scope=\"room\"} 2",
+            ]
+        );
     }
 
     #[test]

@@ -11,6 +11,7 @@ import { AUTOMATIC_LOOK, excerpt } from './chat/format';
 import { api, button, el } from './ui';
 import type { SheetSection } from './settings-sheet';
 import {
+  closeRoomHistories,
   notifyHistoryRemoval,
   notifyHistoryEdit,
   onHistoryEdit,
@@ -407,6 +408,7 @@ export class SocialChat {
 
   /** Capture once before recovery so a delayed snapshot never prunes newer live rows. */
   prepareSnapshotRecovery(): void {
+    this.setSharedRoomAttachmentAccess(false);
     if (this.snapshotPublicIds !== null) return;
     this.snapshotPublicIds = new Set(
       this.store.messages
@@ -418,6 +420,7 @@ export class SocialChat {
   }
 
   reset(): void {
+    if (this.activeRoom) closeRoomHistories(this.activeRoom);
     this.readController.abort();
     this.readController = new AbortController();
     if (this.readTimer !== null) clearTimeout(this.readTimer);
@@ -484,7 +487,16 @@ export class SocialChat {
           this.options.notify('Chat could not be initialized. Please reconnect.');
       });
     }
-    if (message.type === 'chatReceived') this.receive(message);
+    if (message.type === 'roleChanged') {
+      if (
+        message.participantId === this.store.localId &&
+        this.setSharedRoomAttachmentAccess(message.canReadSharedRoomAttachments) &&
+        message.canReadSharedRoomAttachments
+      )
+        room?.requestSocial('getRoomSnapshot').catch(() => {
+          /* Reconnection also refreshes the authoritative room view. */
+        });
+    } else if (message.type === 'chatReceived') this.receive(message);
     else if (message.type === 'privateMessageReceived') {
       this.receive(message.message);
       notifyInboxChanged(message.message);
@@ -510,6 +522,7 @@ export class SocialChat {
       this.render();
     } else if (message.type === 'socialResponse' && message.action === 'getRoomSnapshot') {
       const snapshot = message.data;
+      this.setSharedRoomAttachmentAccess(snapshot.canReadSharedRoomAttachments);
       if (snapshot.chatSessionId !== undefined) {
         if (
           this.composer.chatSessionId !== null &&
@@ -589,6 +602,17 @@ export class SocialChat {
   participantsChanged(): void {
     if (this.disposed) return;
     this.render();
+  }
+
+  private setSharedRoomAttachmentAccess(allowed: boolean): boolean {
+    if (!this.store.setSharedRoomAttachmentAccess(allowed)) return false;
+    this.pinsVersion++;
+    if (!allowed) {
+      this.pins.forEach((pin) => this.store.applyAttachmentVisibility(pin));
+      if (this.activeRoom) closeRoomHistories(this.activeRoom);
+      this.render();
+    }
+    return true;
   }
 
   openPrivate(id: string, name: string): void {
@@ -916,6 +940,7 @@ export class SocialChat {
   }
 
   private renderPins(): void {
+    this.pins.forEach((pin) => this.store.applyAttachmentVisibility(pin));
     this.pinsButton.hidden = this.store.active !== 'public' || !this.pins.length;
     this.pinsButton.textContent = `Pinned (${this.pins.length})`;
     this.pinsButton.setAttribute('aria-expanded', String(this.pinsExpanded));

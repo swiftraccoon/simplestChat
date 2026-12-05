@@ -213,6 +213,7 @@ const snapshot = object<RoomSnapshot>({
   participants: list(participant),
   messages: list(chat),
   yourRole: choice(...ROLES),
+  canReadSharedRoomAttachments: boolean,
   roomSettings: nullable(settings),
   nickname: text,
   textMuted: boolean,
@@ -646,6 +647,7 @@ const messages = {
   roleChanged: message('roleChanged', {
     participantId: text,
     newRole: choice(...ROLES),
+    canReadSharedRoomAttachments: boolean,
     grantedBy: uuid,
   }),
   voiceRequested: message('voiceRequested', { participantId: text, displayName: text }),

@@ -188,11 +188,14 @@ impl Room {
         role: roles::Role,
         granted_by: ParticipantId,
     ) -> Vec<RevokedProducer> {
+        let mut authenticated = false;
         if let Some(person) = self.participants.get_mut(target) {
             person.role = role;
+            authenticated = person.authenticated;
         }
         if let Some(entry) = self.lobby.get_mut(target) {
             entry.role = role;
+            authenticated = entry.authenticated;
         }
         self.notify_lobby_status();
         self.policy_revision = self.policy_revision.wrapping_add(1);
@@ -204,6 +207,8 @@ impl Room {
         self.broadcast_all(&ServerMessage::RoleChanged {
             participant_id: *target,
             new_role: role,
+            can_read_shared_room_attachments: role
+                .can_read_shared_room_attachments(self.persisted, authenticated),
             granted_by,
         });
         revoked

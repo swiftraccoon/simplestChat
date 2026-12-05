@@ -30,6 +30,7 @@ type HistoryOptions = {
   getToken?: () => string | null;
   privatePeerId?: string;
   attachmentAuthorization?: (id: string) => Promise<string>;
+  applyAttachmentVisibility?: (entry: ChatEntry) => void;
   load: (params: URLSearchParams, signal: AbortSignal) => Promise<ChatHistoryPage>;
   markRead?: (id: string, signal: AbortSignal) => Promise<unknown>;
   readConfirmed?: (cursor: ChatEntry) => void;
@@ -52,6 +53,11 @@ type HistoryOptions = {
   retention?: { days: number; save: (days: number) => Promise<unknown> };
 };
 const inboxListeners = new Set<(message?: ChatEntry) => void>();
+const roomHistoryDialogs = new Map<HTMLDialogElement, RoomClient>();
+
+export function closeRoomHistories(room: RoomClient): void {
+  for (const [dialog, owner] of roomHistoryDialogs) if (owner === room) dialog.close();
+}
 const privateReadListeners = new Set<(account: string, peer: string, cursor: ChatEntry) => void>();
 
 /** Only a successful account-history read publishes this cursor. */
@@ -524,7 +530,7 @@ function mountHistoryRetention(
 }
 
 /** A bounded page reader shared by room history and the account inbox. */
-function openHistory(options: HistoryOptions): void {
+function openHistory(options: HistoryOptions): HTMLDialogElement {
   const view = modal(options.title, undefined, options.navigation);
   if (options.accountDialog) view.dialog.setAttribute('data-account-dialog', 'true');
   const controller = new AbortController();
@@ -564,6 +570,7 @@ function openHistory(options: HistoryOptions): void {
   let failedLoadMessage: string | null = null;
   let errorVersion = 0;
   const redact = (entry: ChatEntry): void => {
+    options.applyAttachmentVisibility?.(entry);
     const updatedReactions = reactions.get(entry.messageId);
     if (updatedReactions) entry.reactions = updatedReactions;
     const edit = edits.get(entry.messageId);
@@ -826,18 +833,20 @@ function openHistory(options: HistoryOptions): void {
     '',
     options.initialMessageId ? { around: options.initialMessageId } : { resume: true },
   ).catch(fail);
+  return view.dialog;
 }
 
 export function openRoomHistory(
   room: RoomClient,
   current: () => boolean,
-  signedIn: boolean,
+  viewer: { signedIn: boolean; applyAttachmentVisibility: (entry: ChatEntry) => void },
   initialMessageId?: string,
   reply?: (message: ChatEntry) => void,
 ): void {
-  openHistory({
+  const dialog = openHistory({
     title: 'Room history',
     viewerId: room.localParticipantId ?? '',
+    applyAttachmentVisibility: viewer.applyAttachmentVisibility,
     attachmentAuthorization: async (attachmentId) => {
       if (!current()) throw new Error('This conversation changed');
       const grant = await room.requestSocial('getAttachmentAccess', { attachmentId });
@@ -864,7 +873,7 @@ export function openRoomHistory(
         ...(params.get('q') && { q: params.get('q')! }),
         limit: 50,
       }),
-    ...(signedIn && {
+    ...(viewer.signedIn && {
       markRead: (messageId: string) => room.requestSocial('markChatRead', { messageId }),
     }),
     ...(['moderator', 'admin', 'owner'].includes(room.role) && {
@@ -877,6 +886,8 @@ export function openRoomHistory(
       },
     }),
   });
+  roomHistoryDialogs.set(dialog, room);
+  dialog.addEventListener('close', () => roomHistoryDialogs.delete(dialog), { once: true });
 }
 
 export interface PrivateConversationOptions {

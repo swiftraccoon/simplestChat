@@ -189,8 +189,8 @@ impl RoomManager {
         Ok(SocialResponse::ListRoomMembers { members, has_more })
     }
 
-    /// The offline role path; an online target is handled through room control
-    /// before the request takes the room.
+    /// Update a saved role for a lobby or offline account. Active participants
+    /// take the live role-change path before this request acquires the room.
     pub(super) async fn set_member_role<'a>(
         &self,
         request: &SocialRequest<'a>,
@@ -241,6 +241,9 @@ impl RoomManager {
             )
             .await?;
         let mut room = request.reacquire(released).await?;
+        if let Some(waiting) = room.lobby.get_mut(&ParticipantId::from(target)) {
+            waiting.role = new_role;
+        }
         room.policy_revision = room.policy_revision.wrapping_add(1);
         Ok(SocialResponse::SetMemberRole { updated: true })
     }

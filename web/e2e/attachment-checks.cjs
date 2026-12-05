@@ -144,7 +144,7 @@ async function privateAttachmentChecks(owner, member, outsider, { base, header, 
   const denied = await outsider.request.get(`${base}${downloadPath(uploaded.id)}`, {
     headers: { Authorization: outsiderAuthorization },
   });
-  assert.equal(denied.status(), 400, 'A third account cannot fetch a private attachment');
+  assert.equal(denied.status(), 404, 'A third account cannot fetch a private attachment');
   assert.equal(await owner.locator('#join-screen').isVisible(), true);
   assert.equal(await member.locator('#join-screen').isVisible(), true);
   const viewport = member.viewportSize();
@@ -170,7 +170,12 @@ async function privateAttachmentChecks(owner, member, outsider, { base, header, 
   await close(sender.inbox);
 }
 
-async function publicAttachmentChecks(owner, guest, { base, leave, join, send }) {
+async function publicAttachmentChecks(
+  owner,
+  member,
+  guest,
+  { base, leave, join, send, roomHistory, close, closeSheet },
+) {
   const bytes = await imageBytes(owner);
   const upload = responseFor(owner, uploadPath, 'POST');
   await owner.locator('#chat-input-row').evaluate((host, value) => {
@@ -182,23 +187,27 @@ async function publicAttachmentChecks(owner, guest, { base, leave, join, send })
   }, bytes);
   const file = await (await upload).json();
   await ready(owner.locator('#chat-input-row'));
-  await send(owner, 'Public attachment with retained history');
-  const row = guest.locator('.message-attachment').filter({ hasText: 'public-drop.png' });
-  const firstDownload = downloadFor(guest, downloadPath(file.id));
+  const text = 'Public attachment with retained history';
+  await send(owner, text);
+  const guestRow = guest.locator('#chat-messages .chat-msg').filter({ hasText: text });
+  await guestRow.waitFor();
+  assert.equal(await guestRow.locator('.message-attachment').count(), 0);
+  const row = member.locator('.message-attachment').filter({ hasText: 'public-drop.png' });
+  const firstDownload = downloadFor(member, downloadPath(file.id));
   await row.getByRole('button', { name: 'Preview', exact: true }).click();
   const download = await firstDownload;
   await checkDownload(download, bytes.length);
-  const roomAuthorization = download.response.request().headers().authorization;
-  assert.ok(roomAuthorization?.startsWith('Attachment '));
   await leave(guest);
-  const departed = await guest.request.get(`${base}${downloadPath(file.id)}`, {
-    headers: { Authorization: roomAuthorization },
-  });
-  assert.equal(departed.status(), 400, 'Leaving retires the guest room grant');
   await join(guest, 'E2E Guest');
+  const history = await roomHistory(guest);
+  const historical = history.locator('.history-message').filter({ hasText: text });
+  await historical.waitFor();
+  assert.equal(await historical.locator('.message-attachment').count(), 0);
+  await close(history);
+  await closeSheet(guest);
   const original = owner
     .locator('.chat-msg:not([data-message-id^="pending:"])')
-    .filter({ hasText: 'Public attachment with retained history' });
+    .filter({ hasText: text });
   await original.waitFor();
   const messageId = await original.getAttribute('data-message-id');
   assert.ok(messageId);
@@ -214,7 +223,7 @@ async function publicAttachmentChecks(owner, guest, { base, leave, join, send })
   const removed = await owner.request.get(`${base}${downloadPath(file.id)}`, {
     headers: { Authorization: ownerAuthorization },
   });
-  assert.equal(removed.status(), 400, 'Removal invalidates an already issued attachment grant');
+  assert.equal(removed.status(), 404, 'Removal invalidates an already issued attachment grant');
   await ownRow.locator('.msg-text').filter({ hasText: 'Message removed' }).waitFor();
   assert.equal(await ownRow.locator('.message-attachment').count(), 0);
 }

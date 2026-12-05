@@ -69,6 +69,15 @@ impl Role {
         }
     }
 
+    /// Access to other authors' public files in this room.
+    pub(crate) fn can_read_shared_room_attachments(
+        self,
+        persisted: bool,
+        authenticated: bool,
+    ) -> bool {
+        authenticated && (!persisted || self >= Self::Member)
+    }
+
     pub(crate) fn can_chat(&self, moderated: bool) -> bool {
         if moderated {
             *self >= Role::Member

@@ -6,6 +6,8 @@ import { loadContractModules, loadTypeScript } from './native-fixtures.mjs';
 import { deferred, flush, uiFixture } from './ui-fixture.mjs';
 import { loadDiscoveryFixture } from './discovery-fixture.mjs';
 
+const signedInRoomViewer = { signedIn: true, applyAttachmentVisibility() {} };
+
 const message = (id, content = `Message ${id}`) => ({
   messageId: id,
   clientMessageId: `client-${id}`,
@@ -358,7 +360,7 @@ test('saved public history offers working reaction and reply actions without kee
   f.openRoomHistory(
     f.room,
     () => f.state.current,
-    true,
+    signedInRoomViewer,
     undefined,
     (message) => {
       reply = message;
@@ -728,7 +730,7 @@ test('a late failed read cannot replace a newer confirmed cursor with a stale er
 test('disabled room history never sends a persistent read marker', async (t) => {
   const f = await fixture(t);
   f.state.room = async () => ({ ...history([message('ephemeral')]), retentionDays: 0 });
-  f.openRoomHistory(f.room, () => f.state.current, true);
+  f.openRoomHistory(f.room, () => f.state.current, signedInRoomViewer);
   await flush();
   assert.equal(calls(f, 'room').filter((call) => call.args[0] === 'markChatRead').length, 0);
 });
@@ -858,7 +860,7 @@ test('room removals redact the body, replies and late initial or refreshed pages
   };
   const source = history([message('original', 'Removed body secret'), quoted]);
   f.state.room = async (method) => (method === 'getChatHistory' ? pending.promise : {});
-  f.openRoomHistory(f.room, () => f.state.current, true);
+  f.openRoomHistory(f.room, () => f.state.current, signedInRoomViewer);
   const view = dialog(f, 'Room history');
   f.notifyHistoryRemoval('original', '2026-10-07T11:00:00Z');
   pending.resolve(structuredClone(source));
@@ -882,7 +884,7 @@ test('room removals redact the body, replies and late initial or refreshed pages
 
 test('room moderation waits for confirmation and retention controls remain owner-only', async (t) => {
   const f = await fixture(t);
-  f.openRoomHistory(f.room, () => f.state.current, true);
+  f.openRoomHistory(f.room, () => f.state.current, signedInRoomViewer);
   await flush();
   const view = dialog(f, 'Room history');
   action(view, 'Remove').click();
@@ -899,7 +901,7 @@ test('room moderation waits for confirmation and retention controls remain owner
   });
   view.close();
   f.room.role = 'moderator';
-  f.openRoomHistory(f.room, () => f.state.current, true);
+  f.openRoomHistory(f.room, () => f.state.current, signedInRoomViewer);
   await flush();
   assert.equal(dialog(f, 'Room history').querySelector('select'), null);
 });
@@ -1192,6 +1194,30 @@ test('unchanged saved history retains an open attachment until message removal o
   assert.equal(rendered.disposed, true);
   assert.equal(f.attachmentState.renders.length, 1, 'removed content cannot render file controls');
   view.close();
+});
+
+test('retiring saved room history disposes previews and leaves private conversation history open', async (t) => {
+  const f = await fixture(t);
+  const privateView = await f.openConversation();
+  const file = { ...message('room-file'), recipientId: undefined, attachments: [fileAttachment] };
+  f.state.room = async () => history([structuredClone(file)]);
+  f.openRoomHistory(f.room, () => true, signedInRoomViewer);
+  await flush();
+  const roomView = dialog(f, 'Room history');
+  const preview = f.attachmentState.renders.at(-1);
+  assert.ok(preview);
+  f.closeRoomHistories(f.room);
+  assert.equal(roomView.open, false);
+  assert.equal(privateView.open, true);
+  assert.equal(preview.disposed, true);
+  f.openRoomHistory(f.room, () => true, {
+    signedIn: true,
+    applyAttachmentVisibility: (entry) => {
+      delete entry.attachments;
+    },
+  });
+  await flush();
+  assert.equal(f.attachmentState.renders.at(-1), preview);
 });
 
 test('an authoritative live refresh fences an older reaction response without restoring removed reactions', async (t) => {

@@ -19,6 +19,16 @@ function store(...limits) {
   return value;
 }
 
+test('a fresh projection clears attachment metadata omitted from an existing row', () => {
+  const value = store();
+  value.setSharedRoomAttachmentAccess(true);
+  value.receive(
+    entry('file', { attachments: [{ id: 'f', name: 'photo', contentType: 'image/png' }] }),
+  );
+  value.receive(entry('file'), true);
+  assert.equal(value.messages[0].attachments, undefined);
+});
+
 test('public and private optimistic messages deduplicate acknowledgments, events, and replay', () => {
   const value = store();
   for (const recipientId of [undefined, 'alice']) {

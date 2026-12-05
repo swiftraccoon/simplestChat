@@ -385,7 +385,11 @@ export class ChatRenderer {
         openRoomHistory(
           room,
           () => this.context.contextCurrent(activation, room, viewer),
-          !!this.context.options.getToken?.(),
+          {
+            signedIn: !!this.context.options.getToken?.(),
+            applyAttachmentVisibility: (entry) =>
+              this.context.store.applyAttachmentVisibility(entry),
+          },
           messageId,
           (message) => {
             this.context.switchConversation('public');

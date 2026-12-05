@@ -259,6 +259,7 @@ function snapshot(overrides = {}) {
     participants: [],
     messages: [],
     yourRole: 'user',
+    canReadSharedRoomAttachments: false,
     roomSettings: null,
     nickname: 'Local',
     allowPrivateMessages: true,
@@ -730,6 +731,28 @@ test('private messages and acknowledgments dispatch only through the social even
   });
 });
 
+test('a role change during a snapshot fetch requires a fresh snapshot before chat receives it', async () => {
+  const h = await harness();
+  await h.room.join('room', 'Local');
+  const pending = h.room.requestSocial('getRoomSnapshot');
+  const first = h.sent.at(-1);
+  h.reply({
+    type: 'roleChanged',
+    participantId: 'local',
+    newRole: 'user',
+    canReadSharedRoomAttachments: false,
+  });
+  const before = h.sent.length;
+  h.respond(first, snapshot({ yourRole: 'member', canReadSharedRoomAttachments: true }));
+  assert.equal(h.sent.length, before + 1);
+  const fresh = h.sent.at(-1);
+  assert.equal(fresh.type, 'getRoomSnapshot');
+  assert.equal(h.room.role, 'user');
+  h.respond(fresh, snapshot({ yourRole: 'user', canReadSharedRoomAttachments: false }));
+  assert.equal((await pending).canReadSharedRoomAttachments, false);
+  await h.room.leave();
+});
+
 test('snapshot restores nickname, role, sanctions and server permissions before social delivery', async () => {
   const h = await harness({ reconcileChanged: true });
   await h.room.join('room', 'Old nickname');
@@ -762,7 +785,12 @@ test('snapshot restores nickname, role, sanctions and server permissions before 
     true,
     'a later moderation event invalidates stale permission snapshots',
   );
-  h.reply({ type: 'roleChanged', participantId: 'local', newRole: 'user' });
+  h.reply({
+    type: 'roleChanged',
+    participantId: 'local',
+    newRole: 'user',
+    canReadSharedRoomAttachments: false,
+  });
   h.reply({
     type: 'roomSettingsChanged',
     settings: {
@@ -775,7 +803,12 @@ test('snapshot restores nickname, role, sanctions and server permissions before 
     },
   });
   assert.equal(h.room.canChat, false);
-  h.reply({ type: 'roleChanged', participantId: 'local', newRole: 'member' });
+  h.reply({
+    type: 'roleChanged',
+    participantId: 'local',
+    newRole: 'member',
+    canReadSharedRoomAttachments: true,
+  });
   assert.equal(h.room.canChat, true);
 });
 
@@ -785,7 +818,12 @@ test('moderated-room chat is gated before any snapshot, and nickname broadcasts 
   assert.equal(h.room.canChat, false);
   h.reply({ type: 'nicknameChanged', participantId: 'local', nickname: 'Alias' });
   assert.equal(h.room.nickname, 'Alias');
-  h.reply({ type: 'roleChanged', participantId: 'local', newRole: 'member' });
+  h.reply({
+    type: 'roleChanged',
+    participantId: 'local',
+    newRole: 'member',
+    canReadSharedRoomAttachments: true,
+  });
   h.room.sendChat('allowed', 'draft', 1);
   assert.equal(h.sent.at(-1).type, 'chatMessage');
 });

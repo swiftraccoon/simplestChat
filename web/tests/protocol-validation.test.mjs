@@ -135,6 +135,7 @@ const snapshot = {
   chatSessionId: '7b1e9f3a-5c2d-4e8f-9a0b-1c2d3e4f5a6b',
   roomSettings: settings,
   yourRole: 'user',
+  canReadSharedRoomAttachments: false,
   nickname: 'Person',
   textMuted: false,
   camBanned: false,
@@ -347,6 +348,7 @@ const fixtures = [
     type: 'roleChanged',
     participantId: 'participant',
     newRole: 'user',
+    canReadSharedRoomAttachments: false,
     grantedBy: '3f9c2a71-8d4e-4b6a-9e15-2c7d0b8a4f63',
   },
   { type: 'voiceRequested', participantId: 'participant', displayName: 'Person' },
@@ -799,6 +801,8 @@ test('rejects malformed nested participants, settings, messages, media and socia
     ['socialResponse', ['data', 'messages', 0, 'content'], 123],
     ['socialResponse', ['data', 'participants', 0, 'producers'], false],
     ['socialResponse', ['data', 'lobby', 0, 'authenticated'], 'false'],
+    ['socialResponse', ['data', 'canReadSharedRoomAttachments'], undefined],
+    ['socialResponse', ['data', 'canReadSharedRoomAttachments'], 'false'],
   ];
   for (const [type, path, value] of cases) {
     const fixture = structuredClone(fixtures.find((entry) => entry.type === type));

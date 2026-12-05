@@ -725,6 +725,7 @@ export type ServerMessage =
       requestId?: string;
       participantId: string;
       newRole: Role;
+      canReadSharedRoomAttachments: boolean;
       grantedBy: string;
     }
   | {
@@ -988,6 +989,7 @@ export interface RoomSnapshot {
   messages: ChatEntry[];
   lobby: SnapshotLobbyEntry[];
   yourRole: Role;
+  canReadSharedRoomAttachments: boolean;
   chatSessionId: string;
   roomSettings: RoomSettingsView | null;
   nickname: string;

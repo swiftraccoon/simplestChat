@@ -63,6 +63,24 @@ tests:
       - eval_time: 8m
         alertname: RefreshSessionFamilyRevoked
         exp_alerts: []
+  - name: A refused guest file grant opens one warning and resolves without further refusals
+    interval: 1m
+    input_series:
+      - series: 'simplestchat_guest_attachment_grants_refused_total{job="app"}'
+        values: '0 0 1 1 0 0 0 0 0'
+      - series: 'simplestchat_guest_attachment_grants_refused_total{job="other"}'
+        values: '0+1x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GuestAttachmentGrantRefused
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: GuestAttachmentGrantRefused
+        exp_alerts:
+          - exp_labels: {severity: warning}
+      - eval_time: 8m
+        alertname: GuestAttachmentGrantRefused
+        exp_alerts: []
   - name: Failed scrapes become incidents after the configured debounce
     interval: 30s
     input_series:

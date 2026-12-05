@@ -169,6 +169,7 @@ async function fixture({
     sent: [],
     notifications: [],
     openedHistory: [],
+    closedHistories: [],
     actions: [],
     storage: new Map(),
     handle: async () => ({}),
@@ -278,6 +279,9 @@ async function fixture({
       './avatar-colors': colorModule,
       './chat-reactions': await loadTypeScript('src/chat-reactions.ts'),
       './chat-history': {
+        closeRoomHistories(room) {
+          state.closedHistories.push(room);
+        },
         openRoomHistory(...args) {
           state.openedHistory.push(args);
         },
@@ -483,8 +487,12 @@ test('saved read markers wait for an uncovered visible conversation', async () =
   f.chat.reset();
 });
 
-function snapshot(messages) {
-  return { type: 'socialResponse', action: 'getRoomSnapshot', data: { messages } };
+function snapshot(messages, canReadSharedRoomAttachments = false) {
+  return {
+    type: 'socialResponse',
+    action: 'getRoomSnapshot',
+    data: { messages, canReadSharedRoomAttachments },
+  };
 }
 
 test('earlier public history opens saved context when either live buffer limit is full', async (t) => {
@@ -549,7 +557,11 @@ const createdRows = (f) => f.created.filter((node) => node.classList.contains('c
 function retrySession(f) {
   f.chat.handleEvent({
     ...snapshot([]),
-    data: { messages: [], chatSessionId: 'c7c476a0-ea20-4357-b48a-23001edc0a03' },
+    data: {
+      messages: [],
+      canReadSharedRoomAttachments: false,
+      chatSessionId: 'c7c476a0-ea20-4357-b48a-23001edc0a03',
+    },
   });
 }
 
@@ -662,7 +674,11 @@ for (const boundary of ['expiry', 'membership', 'snapshot-session', 'identity', 
     if (boundary === 'snapshot-session')
       f.chat.handleEvent({
         ...snapshot([]),
-        data: { messages: [], chatSessionId: 'af77d00d-c653-4b54-a253-cd830e435f11' },
+        data: {
+          messages: [],
+          canReadSharedRoomAttachments: false,
+          chatSessionId: 'af77d00d-c653-4b54-a253-cd830e435f11',
+        },
       });
     if (boundary === 'identity') f.state.viewer = 'another-viewer';
     if (boundary === 'reset') f.chat.reset();
@@ -2579,9 +2595,12 @@ test('private conversation status distinguishes saved account PMs, guest session
   f.state.token = 'account-token';
   f.participants.get('alice').authenticated = true;
   f.chat.participantsChanged();
+  const attachmentOptions = f.attachmentState.composers[0].options;
+  assert.equal(attachmentOptions.recipientCanReceive(), true);
   assert.equal(f.chat.conversationStatus.textContent, 'Private · saved for 90 days in Messages');
   f.participants.get('alice').authenticated = false;
   f.chat.participantsChanged();
+  assert.equal(attachmentOptions.recipientCanReceive(), false);
   assert.equal(
     f.chat.conversationStatus.textContent,
     'Private · available only during this room session',
@@ -2597,6 +2616,7 @@ test('private conversation status distinguishes saved account PMs, guest session
   f.chat.participantsChanged();
   assert.equal(f.chat.conversationStatus.textContent, 'Private · this person is offline');
   f.chat.switchConversation('public');
+  assert.equal(attachmentOptions.recipientCanReceive(), true);
   assert.equal(f.chat.conversationStatus.textContent, '');
   assert.equal(f.chat.conversationStatus.hidden, true);
 });
@@ -2824,6 +2844,7 @@ test('pending uploads prevent sending, and changing conversations discards pendi
 test('attachment renders use room-owned access grants and are disposed on removal and reset', async () => {
   const f = await fixture();
   await f.chat.activate();
+  f.chat.handleEvent(snapshot([], true));
   f.state.handle = async () => ({ token: 'signed.grant', expiresAt: '2026-10-09T12:05:00Z' });
   f.chat.receive(entry('file', { attachments: [fileAttachment] }));
   const first = f.attachmentState.renders.at(-1);
@@ -2844,6 +2865,41 @@ test('attachment renders use room-owned access grants and are disposed on remova
   f.chat.reset();
   assert.equal(next.disposed, true);
   assert.equal(next.options.current(), false);
+});
+
+test('role changes and reconnect retire shared public files while keeping own files and PMs', async () => {
+  const f = await fixture();
+  await f.chat.activate();
+  const peerFile = () => entry('peer-file', { attachments: [fileAttachment] });
+  f.chat.receive(peerFile());
+  assert.equal(f.attachmentState.renders.length, 0);
+  f.chat.handleEvent(snapshot([peerFile()], true));
+  f.chat.receive(entry('own-file', { participantId: 'local', attachments: [fileAttachment] }));
+  f.chat.receive(entry('private-file', { recipientId: 'local', attachments: [fileAttachment] }));
+  f.chat.handleEvent({ type: 'pinnedMessagesChanged', messages: [peerFile()] });
+  const memberPreview = f.attachmentState.renders.findLast(
+    (render) => render.host.dataset['messageId'] === 'server-peer-file',
+  );
+  assert.ok(memberPreview);
+  const changed = { type: 'roleChanged', newRole: 'user', canReadSharedRoomAttachments: false };
+  f.chat.handleEvent({ ...changed, participantId: 'alice' });
+  assert.equal(memberPreview.disposed, false);
+  f.chat.handleEvent({ ...changed, participantId: 'local' });
+  assert.equal(memberPreview.disposed, true);
+  assert.equal(f.chat.pins[0].attachments, undefined);
+  const files = () => f.chat.store.messages.map((message) => message.attachments?.length ?? 0);
+  assert.deepEqual(files(), [0, 1, 1]);
+  assert.equal(f.state.closedHistories.at(-1), f.state.room);
+  f.chat.handleEvent({ type: 'pinnedMessagesChanged', messages: [peerFile()] });
+  assert.equal(f.chat.pins[0].attachments, undefined);
+  f.chat.receive(peerFile(), true);
+  assert.deepEqual(files(), [0, 1, 1]);
+  f.chat.handleEvent(snapshot([peerFile()], true));
+  const restored = f.attachmentState.renders.at(-1);
+  assert.deepEqual(files(), [1, 1, 1]);
+  f.chat.prepareSnapshotRecovery();
+  assert.equal(restored.disposed, true);
+  assert.deepEqual(files(), [0, 1, 1]);
 });
 
 test('chat disposal retires composer listeners, width observation and history subscriptions', async () => {

@@ -1428,7 +1428,7 @@ fn socket_boundary(message: &protocol::ClientMessage) -> &'static str {
         JoinRoom { .. } => "room-admission",
         LeaveRoom => "own-membership",
         GetRouterRtpCapabilities => "room-membership",
-        GetAttachmentAccess { .. } => "room-membership",
+        GetAttachmentAccess { .. } => "authenticated-visible-room-attachment",
         CreateSendTransport => "room-membership",
         CreateRecvTransport => "room-membership",
         ReplaceRecvTransport { .. } => "room-membership",

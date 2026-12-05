@@ -743,6 +743,7 @@ pub enum ServerMessage {
     RoleChanged {
         participant_id: ParticipantId,
         new_role: Role,
+        can_read_shared_room_attachments: bool,
         granted_by: ParticipantId,
     },
     /// A participant requested voice (sent to Moderator+)
@@ -1104,6 +1105,7 @@ pub struct RoomSnapshot {
     pub messages: Vec<ChatEntry>,
     pub lobby: Vec<SnapshotLobbyEntry>,
     pub your_role: Role,
+    pub can_read_shared_room_attachments: bool,
     pub chat_session_id: Uuid,
     pub room_settings: Option<RoomSettingsView>,
     pub nickname: String,

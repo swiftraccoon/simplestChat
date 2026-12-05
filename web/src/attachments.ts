@@ -137,6 +137,7 @@ type ComposerOptions = {
   host: HTMLElement;
   input: HTMLTextAreaElement;
   getToken: () => string | null;
+  recipientCanReceive?: () => boolean;
   current: () => boolean;
   changed?: () => void;
   notify: (message: string) => void;
@@ -149,6 +150,7 @@ type PendingFile = {
   progress: number;
   error: string;
 };
+const recipientSignInRequired = 'The recipient must sign in to receive attachments';
 
 /** Pending files belong to this composer only; resets fence all late completions. */
 export class AttachmentComposer {
@@ -171,12 +173,7 @@ export class AttachmentComposer {
     this.attach = button(
       '＋',
       () => {
-        if (!this.options.getToken()) {
-          this.options.notify('Sign in to attach files');
-          return;
-        }
-        if (!this.options.current() || this.options.input.disabled) return;
-        this.picker.click();
+        if (this.canSelect()) this.picker.click();
       },
       'attachment-add',
     );
@@ -196,6 +193,8 @@ export class AttachmentComposer {
 
   /** Sending is allowed only after every selected file is acknowledged. */
   ready(): ChatAttachment[] {
+    if (this.files.length && this.options.recipientCanReceive?.() === false)
+      throw new Error(recipientSignInRequired);
     if (this.files.some((file) => file.state !== 'ready'))
       throw new Error('Wait for uploads, or retry or remove failed attachments');
     return this.files.flatMap((file) => (file.metadata ? [file.metadata] : []));
@@ -247,12 +246,21 @@ export class AttachmentComposer {
     this.add(files);
   };
 
-  private add(files: File[]): void {
-    if (this.disposed || !this.options.current() || this.options.input.disabled) return;
+  private canSelect(): boolean {
+    if (this.disposed || !this.options.current() || this.options.input.disabled) return false;
     if (!this.options.getToken()) {
       this.options.notify('Sign in to attach files');
-      return;
+      return false;
     }
+    if (this.options.recipientCanReceive?.() === false) {
+      this.options.notify(recipientSignInRequired);
+      return false;
+    }
+    return true;
+  }
+
+  private add(files: File[]): void {
+    if (!this.canSelect()) return;
     if (files.length + this.files.length > MAX_FILES) {
       this.options.notify('Attach up to four files per message');
       return;
@@ -361,7 +369,7 @@ export class AttachmentComposer {
         if (file.state === 'failed')
           row.append(
             button('Retry', () => {
-              if (this.options.input.disabled) return;
+              if (!this.canSelect()) return;
               this.upload(file);
               this.render();
             }),

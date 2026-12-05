@@ -169,6 +169,7 @@ export class RoomClient {
     string,
     {
       action: SocialAction;
+      retrySnapshot?: boolean;
       resolve: (value: SocialResponse) => void;
       reject: (error: Error) => void;
       timer: ReturnType<typeof setTimeout>;
@@ -1656,6 +1657,20 @@ export class RoomClient {
       case 'socialResponse': {
         const request = this.socialRequests.get(msg.requestId);
         if (!request || request.action !== msg.action) break;
+        if (msg.action === 'getRoomSnapshot' && request.retrySnapshot) {
+          // A role change overtook this read. Keep its original timeout and
+          // resolve the caller with a fresh snapshot from the same membership.
+          delete request.retrySnapshot;
+          try {
+            this.signaling.send({ type: 'getRoomSnapshot', requestId: msg.requestId });
+            break;
+          } catch (error) {
+            this.socialRequests.delete(msg.requestId);
+            clearTimeout(request.timer);
+            request.reject(error instanceof Error ? error : new Error('Room snapshot unavailable'));
+            break;
+          }
+        }
         this.socialRequests.delete(msg.requestId);
         clearTimeout(request.timer);
         try {
@@ -1888,6 +1903,8 @@ export class RoomClient {
       }
       case 'roleChanged': {
         if (msg.participantId === this.localId) {
+          for (const request of this.socialRequests.values())
+            if (request.action === 'getRoomSnapshot') request.retrySnapshot = true;
           this.localRole = msg.newRole;
           this.serverCanChat = null;
           this.serverCanBroadcast = null;
@@ -1896,6 +1913,7 @@ export class RoomClient {
         if (roleTarget) {
           roleTarget.role = msg.newRole;
         }
+        this.events.onSocialEvent?.(msg);
         this.events.onRoleChanged(msg.participantId, msg.newRole);
         break;
       }

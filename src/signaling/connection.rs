@@ -1030,6 +1030,13 @@ async fn handle_connection_with_timing(
                                         return Err(waiting_in_lobby());
                                     }
                                     let room_id = joined(&current_room_id)?;
+                                    let principal =
+                                        attachment_principal.as_ref().ok_or_else(|| {
+                                            metrics.record_guest_attachment_grant_refusal();
+                                            Refusal::Unauthorized(
+                                                "Sign in to access attachments".into(),
+                                            )
+                                        })?;
                                     let pool = db_pool.as_ref().ok_or_else(|| {
                                         Refusal::Unavailable("Database unavailable".into())
                                     })?;
@@ -1038,9 +1045,8 @@ async fn handle_connection_with_timing(
                                         &room_manager,
                                         pool,
                                         room_id,
-                                        &participant_id,
                                         &tx,
-                                        attachment_principal.as_ref(),
+                                        principal,
                                         *attachment_id,
                                     )
                                     .await

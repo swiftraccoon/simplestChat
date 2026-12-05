@@ -14,7 +14,7 @@ pub(crate) mod telemetry;
 
 use crate::auth::webauthn::ChallengeStore;
 use crate::ids::UserId;
-use crate::metrics::ServerMetrics;
+use crate::metrics::{AttachmentDownloadScope, ServerMetrics};
 use crate::room::RoomManager;
 use crate::sync::Mutex;
 use crate::turn::TurnConfig;
@@ -576,6 +576,10 @@ impl SignalingServer {
     pub(crate) fn note_refresh_reuse_revocation(&self, account: UserId) {
         self.metrics.inc_refresh_reuse_family_revocations();
         self.room_manager.account_updates().revalidate(account);
+    }
+
+    pub(crate) fn record_attachment_download(&self, scope: AttachmentDownloadScope) {
+        self.metrics.record_attachment_download(scope);
     }
 
     /// One of this address's hourly registration answers, taken if available.

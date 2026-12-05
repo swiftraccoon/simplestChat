@@ -116,6 +116,7 @@ async function runSuite(runner = {}) {
                       messages: [],
                       chatSessionId: '0b4f2d6e-8a1c-4f3b-9d7e-2c5a6b8d9e0f',
                       yourRole: 'owner',
+                      canReadSharedRoomAttachments: true,
                       nickname: 'Owned owner',
                       roomSettings: this.room.settings,
                       allowPrivateMessages: true,

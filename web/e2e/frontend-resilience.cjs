@@ -259,6 +259,7 @@ async function run(runner = {}) {
               messages: [],
               chatSessionId: '3e9d7c5b-1a2f-4b6d-8c0e-5f7a9b1c3d2e',
               yourRole: 'user',
+              canReadSharedRoomAttachments: false,
               nickname: 'Fixture guest',
               roomSettings: settings,
               allowPrivateMessages: true,

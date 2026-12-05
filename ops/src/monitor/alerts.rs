@@ -13,7 +13,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 /// Every alert rule the recorder accepts.
-pub(super) const RULES: [&str; 41] = [
+pub(super) const RULES: [&str; 42] = [
     "AdmissionRefusals",
     "ApiClientErrorBurst",
     "ApplicationUnavailable",
@@ -30,6 +30,7 @@ pub(super) const RULES: [&str; 41] = [
     "ExternalCoverageIncomplete",
     "ExternalImportUnavailable",
     "ExternalSpoolLoss",
+    "GuestAttachmentGrantRefused",
     "HostDiskLow",
     "HostMemoryLow",
     "MetricsUnavailable",
@@ -635,6 +636,7 @@ mod tests {
         let mut rules: Vec<_> = rules.iter().map(|rule| rule.as_str().unwrap()).collect();
         rules.extend([
             "ApiClientErrorBurst",
+            "GuestAttachmentGrantRefused",
             "RefreshSessionFamilyRevoked",
             "RegistrationThrottlingBurst",
             "SignalingRejectionBurst",
@@ -700,13 +702,18 @@ mod tests {
         let ops = Path::new(env!("CARGO_MANIFEST_DIR"));
         let rules = ops.join("ansible/files/monitoring-alerts.yml");
         let rules = std::fs::read_to_string(rules).unwrap();
-        let alert = |line: &'static str| line.trim_start().strip_prefix("- alert: ");
-        let rules: &'static str = rules.leak();
-        let alerts: Vec<&str> = rules.lines().filter_map(alert).collect();
-        assert_eq!(alerts.len(), 38);
-        for alert in alerts {
-            assert!(RULES.contains(&alert), "{alert}");
-        }
+        let mut alerts: Vec<_> = rules
+            .lines()
+            .filter_map(|line| line.trim_start().strip_prefix("- alert: "))
+            .collect();
+        // These three availability incidents are recorded outside the Prometheus rules file.
+        alerts.extend([
+            "ApplicationUnavailable",
+            "DatabaseUnavailable",
+            "PrometheusUnavailable",
+        ]);
+        alerts.sort_unstable();
+        assert_eq!(alerts, RULES);
         let mut server = String::new();
         sources(&ops.parent().unwrap().join("src"), &mut server);
         // Observation::render appends "_total" to each supplied telemetry family.

@@ -151,9 +151,11 @@ unconfirmed attempt without an automatic POST. An explicit **Retry unconfirmed
 send** repeats its original ID and payload, preserves a separate new draft, and
 must leave one database row and one saved-history entry. Response loss is
 controlled; persistence and receipt deduplication use the actual backend.
-`attachment-checks.cjs` uploads real bytes through paste, drop and the file input,
-checks a controlled transient failure and retry, decodes a recipient's PNG preview,
-and verifies download headers and access denial after room leave or message removal.
+`attachment-checks.cjs` uploads real bytes through paste, drop and the file input
+and retries a controlled upload failure. It checks a signed-in recipient's PNG
+preview and download headers, verifies that an unrelated account cannot retrieve
+a private file, and checks that a guest sees only the room message text both live
+and after rejoining. Removing the message invalidates its existing file grant.
 The small-viewport file input check uses desktop Chromium; native mobile pickers
 and operating-system clipboard behavior remain manual checks. Ordinary signaling
 reconnect checks preserve native track identity. The explicit **Hide for me** /

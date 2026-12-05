@@ -465,8 +465,11 @@ and [development](development.md) for native build requirements.
   respects the current membership. Saved chat is separate PostgreSQL data:
   account-to-account PMs have 90-day retention, while persisted rooms default to
   public history Off and may opt into 1, 7, 30 or 90 days. Admitted newcomers can
-  read retained public history. Guest PMs remain ephemeral. Room history Off
-  deletes saved public messages; reducing retention deletes older messages.
+  read retained public text history. Public files in a saved room are visible
+  to their uploader and accounts holding its Member role or higher. In an
+  ad-hoc room, signed-in participants can see files on messages they can read.
+  Guest PMs remain ephemeral. Turning room history Off deletes saved public
+  messages. Reducing retention deletes older messages.
   Plan database and backup capacity for the chosen retention. Deletion removes
   live database content, including reply excerpts, but earlier backups and WAL
   follow their own retention policies.
@@ -563,6 +566,16 @@ one counter without account or session labels. Compare the UTC interval with the
 committed revocation events in the private app journal. A delayed retry can reuse
 an old credential, so review sign-in and session activity before attributing the
 event. A concurrent refresh that preserves the session leaves this counter unchanged.
+
+**Attachment access.** `simplestchat_attachment_downloads_total` counts responses
+that passed the final authorization check. Its fixed `scope` labels are
+`pending_upload`, `private_message` and `room`. Use them to distinguish the
+owner of a pending upload, a private conversation participant and a signed-in
+room viewer. A started response can end before the client receives the file.
+`GuestAttachmentGrantRefused` warns on an observed increase in
+`simplestchat_guest_attachment_grants_refused_total` over five minutes.
+It records an admitted guest asking for a file grant. Repeated requests can
+come from a single guest. No account, file or room identifier enters the alert.
 
 **Signaling rejections.** `SignalingRejectionBurst` warns when the application
 records an estimated 50 or more rejected WebSocket commands per rolling ten

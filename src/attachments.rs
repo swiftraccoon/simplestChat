@@ -48,8 +48,8 @@ static DOWNLOADS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore
 static ACCOUNT_UPLOADS: LazyLock<crate::sync::Mutex<HashSet<Uuid>>> =
     LazyLock::new(|| crate::sync::Mutex::new(HashSet::new()));
 /// HMAC-SHA256 key for attachment grants: `grant_access` signs a 30-second
-/// grant for one attachment, room, participant and media session (with the
-/// viewer's account principal, if any), and `allowed` verifies it. A grant
+/// grant for one attachment, room, account session and media session, and
+/// `allowed` verifies it. A grant
 /// travels as `base64url(payload) "." base64url(tag)`, both unpadded, where the
 /// payload is the grant's JSON and the tag its HMAC-SHA256 under this key.
 /// `SignalingServer::new` draws the key from the OS once and keeps it in memory
@@ -110,7 +110,7 @@ impl GrantKey {
         }
         hmac::verify(&self.hmac(), &payload, &tag).map_err(|_| GrantRefusal::Forged)?;
         let grant: Grant = serde_json::from_slice(&payload).map_err(|_| GrantRefusal::Malformed)?;
-        if grant.exp <= now {
+        if !grant.unexpired_at(now) {
             return Err(GrantRefusal::Expired);
         }
         if grant.attachment_id != attachment_id {
@@ -121,18 +121,17 @@ impl GrantKey {
 }
 
 /// The longest token `GrantKey::sign` can produce, which `GrantKey::verify`
-/// enforces before decoding anything. The payload is longest with an account:
-/// five UUIDs of 36 characters, a room identifier of at most `MAX_ROOM_ID_LEN`
+/// enforces before decoding anything. The largest payload contains
+/// four UUIDs of 36 characters, a room identifier of at most `MAX_ROOM_ID_LEN`
 /// (128) bytes that JSON never escapes, an account version of at most 20
 /// characters (`i64::MIN`) and two timestamps of at most 33 (chrono's year
-/// limits, with nanoseconds) come to 534 bytes with the field names and
-/// punctuation, which is 712 characters of unpadded base64url; the `.` and the
+/// limits, with nanoseconds) come to 479 bytes with the field names and
+/// punctuation, which is 639 characters of unpadded base64url; the `.` and the
 /// 43 characters of the 32-byte tag follow.
-const MAX_GRANT_BYTES: usize = 756;
+const MAX_GRANT_BYTES: usize = 683;
 
-/// Why `GrantKey::verify` refused a token. The download answers every refusal
-/// alike, with `Attachment unavailable`; the reason exists so tests can tell
-/// which check refused.
+/// Why `GrantKey::verify` refused a token. Only a current, authentic grant
+/// for a different file yields an authorization refusal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GrantRefusal {
     /// Longer than any grant the server issues; nothing was decoded.
@@ -148,11 +147,12 @@ enum GrantRefusal {
     OtherAttachment,
 }
 
-fn unavailable() -> AuthError {
-    AuthError::InvalidInput("Attachment unavailable")
+fn missing_attachment() -> Refusal {
+    Refusal::NotFound("Attachment unavailable".into())
 }
-fn invalid() -> RoomError {
-    Refusal::NotFound("Attachment unavailable".into()).into()
+
+fn unavailable() -> AuthError {
+    AuthError::Refused(missing_attachment())
 }
 
 pub(crate) fn valid_ids(ids: &[Uuid]) -> bool {
@@ -386,7 +386,7 @@ pub(crate) async fn pending_metadata(
     ids: &[Uuid],
 ) -> Result<Vec<ChatAttachment>, RoomError> {
     if !valid_ids(ids) {
-        return Err(invalid());
+        return Err(missing_attachment().into());
     }
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -402,7 +402,7 @@ pub(crate) async fn pending_metadata(
     .fetch_all(&mut *connection)
     .await?;
     if metadata.len() != ids.len() {
-        return Err(invalid());
+        return Err(missing_attachment().into());
     }
     Ok(ids
         .iter()
@@ -432,7 +432,7 @@ pub(crate) async fn bind_durable(
     .await?
     .rows_affected();
     if changed != ids.len() as u64 {
-        return Err(invalid());
+        return Err(missing_attachment().into());
     }
     Ok(())
 }
@@ -461,18 +461,23 @@ pub(crate) async fn bind_ephemeral(
 
 /// What a grant authorizes, as its token's payload carries it: one
 /// attachment, for one participant's media session in one room, with the
-/// viewer's account principal when signed in, until `exp`.
+/// viewer's current account principal, until `exp`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Grant {
     /// The instant the grant stops authorizing downloads: the `expires_at`
     /// that `grant_access` returns with the token.
     exp: DateTime<Utc>,
     attachment_id: Uuid,
     room_id: RoomId,
-    participant_id: ParticipantId,
     media_session: Uuid,
-    account: Option<Principal>,
+    account: Principal,
+}
+
+impl Grant {
+    fn unexpired_at(&self, now: DateTime<Utc>) -> bool {
+        now < self.exp && now < self.account.expires_at
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -484,6 +489,7 @@ pub(crate) struct AttachmentAccess {
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct AttachmentLocation {
+    pub(crate) owner_id: Uuid,
     pub(crate) message_id: Option<Uuid>,
     pub(crate) ephemeral_message_id: Option<Uuid>,
     pub(crate) room_id: Option<String>,
@@ -491,7 +497,7 @@ pub(crate) struct AttachmentLocation {
 
 async fn location(pool: &PgPool, id: Uuid) -> Result<AttachmentLocation, AuthError> {
     sqlx::query_as(
-        "SELECT a.message_id,a.ephemeral_message_id,a.room_id \
+        "SELECT a.owner_id,a.message_id,a.ephemeral_message_id,m.room_id \
         FROM attachments a LEFT JOIN chat_messages m ON m.id=a.message_id
         WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND (a.message_id IS NULL OR \
         (m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL))",
@@ -503,25 +509,21 @@ async fn location(pool: &PgPool, id: Uuid) -> Result<AttachmentLocation, AuthErr
     .ok_or_else(unavailable)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a grant binds its key, room state, database, viewer, socket, account and file"
-)]
 pub(crate) async fn grant_access(
     key: &GrantKey,
     manager: &crate::room::RoomManager,
     pool: &PgPool,
     room_id: &RoomId,
-    participant_id: &ParticipantId,
     expected_sender: &mpsc::Sender<crate::OutboundJson>,
-    principal: Option<&Principal>,
+    principal: &Principal,
     attachment_id: Uuid,
 ) -> Result<AttachmentAccess, AuthError> {
+    validate_account(pool, principal).await?;
     let location = location(pool, attachment_id).await?;
-    let (session, authenticated) = manager
+    let session = manager
         .attachment_grant_context(
             room_id,
-            participant_id,
+            &ParticipantId::from(principal.user.as_uuid()),
             Some(expected_sender),
             None,
             attachment_id,
@@ -529,22 +531,14 @@ pub(crate) async fn grant_access(
         )
         .await
         .ok_or_else(unavailable)?;
-    if authenticated != principal.is_some()
-        || principal.is_some_and(|principal| principal.user.as_uuid() != participant_id.as_uuid())
-    {
-        return Err(unavailable());
-    }
-    if let Some(principal) = principal {
-        validate_account(pool, principal).await?;
-    }
-    let expires_at = Utc::now() + chrono::Duration::seconds(30);
+    principal.ensure_unexpired()?;
+    let expires_at = (Utc::now() + chrono::Duration::seconds(30)).min(principal.expires_at);
     let grant = Grant {
         exp: expires_at,
         attachment_id,
         room_id: room_id.clone(),
-        participant_id: *participant_id,
         media_session: session,
-        account: principal.cloned(),
+        account: principal.clone(),
     };
     let token = key.sign(&grant).map_err(|_| unavailable())?;
     Ok(AttachmentAccess { token, expires_at })
@@ -554,13 +548,15 @@ pub(crate) async fn grant_access(
 /// and its token must not have expired.
 async fn validate_account(pool: &PgPool, principal: &Principal) -> Result<(), AuthError> {
     access_tokens::revalidate_principal(pool, principal).await?;
-    if principal.expires_at <= Utc::now() {
-        return Err(AuthError::InvalidToken);
-    }
-    Ok(())
+    principal.ensure_unexpired()
 }
 
-async fn allowed(server: &SignalingServer, headers: &HeaderMap, id: Uuid) -> Result<(), AuthError> {
+async fn allowed(
+    server: &SignalingServer,
+    headers: &HeaderMap,
+    id: Uuid,
+) -> Result<crate::metrics::AttachmentDownloadScope, AuthError> {
+    use crate::metrics::AttachmentDownloadScope;
     let pool = server.db_pool().ok_or(AuthError::NotConfigured)?;
     if let Some(token) = headers
         .get("authorization")
@@ -570,16 +566,17 @@ async fn allowed(server: &SignalingServer, headers: &HeaderMap, id: Uuid) -> Res
         let grant = server
             .attachment_grant_key()
             .verify(token, id, Utc::now())
-            .map_err(|_| unavailable())?;
-        if let Some(principal) = &grant.account {
-            validate_account(pool, principal).await?;
-        }
+            .map_err(|reason| match reason {
+                GrantRefusal::OtherAttachment => unavailable(),
+                _ => AuthError::InvalidToken,
+            })?;
+        validate_account(pool, &grant.account).await?;
         let location = location(pool, id).await?;
         server
             .room_manager()
             .attachment_grant_context(
                 &grant.room_id,
-                &grant.participant_id,
+                &ParticipantId::from(grant.account.user.as_uuid()),
                 None,
                 Some(grant.media_session),
                 id,
@@ -587,29 +584,32 @@ async fn allowed(server: &SignalingServer, headers: &HeaderMap, id: Uuid) -> Res
             )
             .await
             .ok_or_else(unavailable)?;
-        return Ok(());
+        if !grant.unexpired_at(Utc::now()) {
+            return Err(AuthError::TokenExpired);
+        }
+        return Ok(AttachmentDownloadScope::Room);
     }
-    let user = authenticated_principal(server, headers)
-        .await?
-        .user
-        .as_uuid();
-    let accessible: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM attachments a LEFT \
+    let principal = authenticated_principal(server, headers).await?;
+    let pending: bool = sqlx::query_scalar(
+        "SELECT a.message_id IS NULL FROM attachments a LEFT \
         JOIN chat_messages m ON m.id=a.message_id
         WHERE a.id=$1 AND a.expires_at>clock_timestamp() AND ((a.owner_id=$2 \
         AND a.message_id IS NULL AND a.ephemeral_message_id IS NULL)
         OR (m.recipient_account IS NOT NULL AND (m.sender_account=$2 OR m.recipient_account=$2) \
-        AND m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL)))",
+        AND m.expires_at>clock_timestamp() AND m.body->>'removedAt' IS NULL))",
     )
     .bind(id)
-    .bind(user)
-    .fetch_one(pool)
+    .bind(principal.user)
+    .fetch_optional(pool)
     .await
-    .map_err(routes::database_error)?;
-    if !accessible {
-        return Err(unavailable());
-    }
-    Ok(())
+    .map_err(routes::database_error)?
+    .ok_or_else(unavailable)?;
+    principal.ensure_unexpired()?;
+    Ok(if pending {
+        AttachmentDownloadScope::PendingUpload
+    } else {
+        AttachmentDownloadScope::PrivateMessage
+    })
 }
 
 /// The `Content-Disposition` value for a stored attachment name: a quoted
@@ -666,7 +666,7 @@ pub(crate) async fn download(
     .map_err(routes::database_error)?
     .ok_or_else(unavailable)?;
     // Recheck membership and message visibility after the bounded byte read.
-    allowed(&server, &headers, id).await?;
+    let scope = allowed(&server, &headers, id).await?;
     let mut response = routes::no_store_headers();
     response.insert(
         "content-type",
@@ -704,6 +704,7 @@ pub(crate) async fn download(
             }
         },
     );
+    server.record_attachment_download(scope);
     Ok((response, Body::from_stream(body)))
 }
 

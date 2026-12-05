@@ -447,7 +447,11 @@ export class ChatPreferencesController {
           openRoomHistory(
             room,
             current,
-            Boolean(this.context.options.getToken?.()),
+            {
+              signedIn: Boolean(this.context.options.getToken?.()),
+              applyAttachmentVisibility: (entry) =>
+                this.context.store.applyAttachmentVisibility(entry),
+            },
             undefined,
             (message) => {
               context.close();
