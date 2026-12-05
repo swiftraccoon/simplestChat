@@ -127,18 +127,6 @@ fn prepare(
     state.tools = Some(Tools::open(caller, environment, request, budget)?);
     checkpoint.check()
 }
-fn version(bytes: &[u8]) -> Result<()> {
-    let text = std::str::from_utf8(bytes).map_err(|_| failure(1))?;
-    let mut lines = text.lines();
-    let first = lines.next().ok_or_else(|| failure(1))?;
-    if first != "gh version 2.102.0" && !first.starts_with("gh version 2.102.0 (") {
-        return Err(failure(1));
-    }
-    if text.len() > 4096 || text.contains('\0') {
-        return Err(failure(1));
-    }
-    Ok(())
-}
 async fn call<E: Executor>(
     state: &Shared,
     context: &Context,
@@ -151,7 +139,12 @@ async fn call<E: Executor>(
     // Take the output across asynchronous sink construction; no Mutex guard is
     // held across an await. This future is retained through every setup close.
     let output = lock(state)?.output.take().ok_or_else(|| failure(1))?;
-    let maximum = [4096, super::SMALL, super::SMALL, super::MAX_BUNDLE][index];
+    let maximum = [
+        super::super::gh_version::LIMIT,
+        super::SMALL,
+        super::SMALL,
+        super::MAX_BUNDLE,
+    ][index];
     let captures = output.capture(index, maximum).await;
     lock(state)?.output = Some(output);
     let (logs, names, log_permits) = captures?;
@@ -316,7 +309,9 @@ pub(super) async fn observation<E: Executor>(
         })
         .await?;
         let version_bytes = call(&state, context, executor, &budget, 0).await?;
-        version(&version_bytes)?;
+        if !super::super::gh_version::admitted(&version_bytes) {
+            return Err(failure(1));
+        }
         let repository = call(&state, context, executor, &budget, 1).await?;
         let attempt = call(&state, context, executor, &budget, 2).await?;
         let verification = call(&state, context, executor, &budget, 3).await?;

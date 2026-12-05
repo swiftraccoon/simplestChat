@@ -17,11 +17,11 @@ fn request_value() -> Value {
     json!({"schemaVersion":1,"scope":"MaintainLauncherPrerequisiteRequest","runId":"d".repeat(32),"revision":"e".repeat(40),"scenario":"positive","setupSeconds":510,"bodySeconds":1680,"endSeconds":1800,"binary":pin,"manifest":pin,"archive":pin,"sourceBundle":pin,"sourceTree":"f".repeat(40),"sourcePins":sources,"postgresImage":format!("postgres@sha256:{}","a".repeat(64)),"caddyImage":protocol::CADDY_IMAGE,"engineVersion":"29.0.0"})
 }
 #[test]
-fn exact_request_keeps_fifty_sources_and_original_caps() {
+fn exact_request_keeps_the_current_source_roster_and_original_caps() {
     let value = request_value();
     let request = Request::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
     assert_eq!(value.as_object().unwrap().len(), 17);
-    assert_eq!(request.source_pins.len(), 50);
+    assert_eq!(request.source_pins.len(), 52);
     for (pointer, bad) in [
         ("/schemaVersion", json!(true)),
         ("/setupSeconds", json!(511)),
@@ -389,8 +389,8 @@ fn unknown_observation_names_and_missing_success_facts_cannot_be_promoted() {
     let mut facts = Observations::new();
     assert!(facts.set("SECRET", true).is_err());
     assert!(facts.validate_success("positive").is_err());
-    assert_eq!(facts.as_value().as_object().unwrap().len(), 24);
-    assert!(!facts.as_value().to_string().contains("SECRET"));
+    assert_eq!(facts.to_value().as_object().unwrap().len(), 24);
+    assert!(!facts.to_value().to_string().contains("SECRET"));
 }
 
 #[tokio::test]

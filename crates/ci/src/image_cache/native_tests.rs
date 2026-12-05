@@ -206,7 +206,7 @@ async fn cancellation_never_becomes_a_hint_miss_and_timeout_fallback_requires_re
                 .as_bytes()
             );
         } else {
-            assert_eq!(result.unwrap_err().code, code);
+            assert_eq!(result.unwrap_err().code(), code);
             assert_eq!(fixture.bytes(), b"prior=preserved\n");
         }
         assert_eq!(warnings.is_empty(), !(code == 124 && stage == "hint"));

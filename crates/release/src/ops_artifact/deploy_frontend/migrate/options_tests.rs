@@ -38,7 +38,7 @@ fn replaced(flag: &str, value: &str) -> Vec<String> {
 fn refused(arguments: &[String]) {
     let error = parse(arguments).unwrap_err();
     assert_eq!(
-        (error.code, error.message),
+        (error.code(), error.message),
         (2, failure(2).message),
         "{arguments:?}"
     );

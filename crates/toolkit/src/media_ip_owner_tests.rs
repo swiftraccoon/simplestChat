@@ -143,7 +143,7 @@ async fn published_line_is_not_a_late_signal_or_identity_success_receipt() {
             },
         )
         .await;
-        assert_eq!(result.unwrap_err().code, status);
+        assert_eq!(result.unwrap_err().code(), status);
         assert!(
             fs::read(fixture.root.join("runner-env"))
                 .unwrap()
@@ -167,7 +167,7 @@ async fn published_line_is_not_a_late_signal_or_identity_success_receipt() {
         },
     )
     .await;
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert_eq!(
         fs::read(fixture.root.join("runner-env")).unwrap(),
         b"FOREIGN=1\n"
@@ -187,7 +187,7 @@ async fn malformed_file_or_unfit_schedule_acquires_no_route_process() {
         )
         .await
         .unwrap_err()
-        .code,
+        .code(),
         1
     );
     assert!(!fixture.root.join("calls").exists());
@@ -207,7 +207,7 @@ async fn malformed_file_or_unfit_schedule_acquires_no_route_process() {
             )
             .await
             .unwrap_err()
-            .code,
+            .code(),
             status
         );
         assert!(!fixture.root.join("calls").exists());
@@ -224,7 +224,7 @@ async fn bounded_output_nonzero_and_parser_failures_never_echo_private_tool_data
         let result = detect(&fixture.root, &fixture.environment, &mut signals())
             .await
             .unwrap_err();
-        assert_eq!(result.code, expected);
+        assert_eq!(result.code(), expected);
         assert!(!result.message.contains("PRIVATE_SENTINEL"));
         assert!(!result.message.contains(fixture.root.to_str().unwrap()));
     }
@@ -251,7 +251,7 @@ while :; do /bin/sleep 0.01; done
             detect(&fixture.root, &fixture.environment, &mut signals),
             cancel
         );
-        assert_eq!(result.unwrap_err().code, status);
+        assert_eq!(result.unwrap_err().code(), status);
         assert_eq!(
             fs::read_to_string(fixture.root.join("term")).unwrap(),
             "observed"

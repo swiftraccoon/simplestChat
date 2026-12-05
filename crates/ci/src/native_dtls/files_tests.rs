@@ -298,7 +298,7 @@ fn namespace_witness_and_marker_uncertain_visibility_never_remove_foreign_entrie
                 }
                 Err(failure(124))
             });
-        assert_eq!(result.unwrap_err().code, 124);
+        assert_eq!(result.unwrap_err().code(), 124);
         let _ = parent.finish();
         let rolled_back = marker.unwrap().rollback();
         if case == "uncertain" {

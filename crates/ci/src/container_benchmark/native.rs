@@ -131,8 +131,7 @@ impl<'a, E> Adapter<'a, E> {
     }
 }
 fn conflicting(command: &Command) -> bool {
-    command.executable.is_some()
-        || command.node.is_some()
+    command.node.is_some()
         || command.dtls.is_some()
         || command.comparison.is_some()
         || command.zstd.is_some()

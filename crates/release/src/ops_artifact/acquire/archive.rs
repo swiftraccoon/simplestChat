@@ -5,6 +5,7 @@
 use super::{failure, io};
 use rawzip::{CompressionMethod, ReaderAt, ZipArchive, ZipArchiveEntryWayfinder};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     collections::BTreeSet,
@@ -99,17 +100,6 @@ impl<F: FnMut() -> Result<()>> Guard<'_, F> {
         self.check()?;
         Ok(value)
     }
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap())

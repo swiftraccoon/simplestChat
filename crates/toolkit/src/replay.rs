@@ -68,13 +68,19 @@ impl Finalizer for Finalize {
     }
 }
 
-/// A replay's result, whether its child was started, and whether that child's
-/// group settled; a started child that did not settle leaves cleanup unproven.
+/// Whether a replay spawned a child and proved retirement and reap of its group.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayGroup {
+    NotStarted,
+    Unconfirmed,
+    Settled,
+}
+
+/// Command outcome and the independent evidence about its process group.
 #[derive(Debug)]
 pub struct ReplayOutcome {
     pub result: Result<()>,
-    pub admitted: bool,
-    pub settled: bool,
+    pub group: ReplayGroup,
 }
 
 /// Replay `bytes` to this process's stdout, or to its stderr when `stderr` is
@@ -102,8 +108,7 @@ pub async fn replay_output(
             .await
         }
         Err(_) => ReplayOutcome {
-            admitted: false,
-            settled: false,
+            group: ReplayGroup::NotStarted,
             result: Err(Failure::new(1, "CI output replay executable unavailable.")),
         },
     }
@@ -120,8 +125,7 @@ pub async fn replay_selected(
     deadline: Instant,
     executable: &Path,
 ) -> ReplayOutcome {
-    let mut admitted = false;
-    let mut settled = false;
+    let mut group = ReplayGroup::NotStarted;
     let result = async {
         let proof = Executable::open(executable)?;
         let selected = match proof.validate() {
@@ -138,21 +142,13 @@ pub async fn replay_selected(
             command.stdout(Stdio::inherit());
         }
         command.stderr(Stdio::null());
-        // A refusal inside the replay owner, before its own dispatch, still
-        // counts as admitted: the caller's cleanup proof stays sticky.
-        admitted = true;
-        let replay = run(command, bytes, signals, deadline).await;
-        settled = replay.is_ok();
+        let replay = supervised(command, bytes, signals, deadline, &Finalize, &mut group).await;
         let validated = proof.validate().map(|_| ());
         let closed = proof.close();
         replay.and(validated).and(closed)
     }
     .await;
-    ReplayOutcome {
-        result,
-        admitted,
-        settled,
-    }
+    ReplayOutcome { result, group }
 }
 
 /// Feed `bytes` to `command`'s stdin in its own reserved process group, then
@@ -169,11 +165,23 @@ pub async fn run(
 
 /// [`run`] with an explicit group finalizer.
 pub async fn run_with_finalizer(
+    command: Command,
+    bytes: &[u8],
+    signals: &mut Signals,
+    deadline: Instant,
+    finalizer: &impl Finalizer,
+) -> Result<()> {
+    let mut group = ReplayGroup::NotStarted;
+    supervised(command, bytes, signals, deadline, finalizer, &mut group).await
+}
+
+async fn supervised(
     mut command: Command,
     bytes: &[u8],
     signals: &mut Signals,
     deadline: Instant,
     finalizer: &impl Finalizer,
+    evidence: &mut ReplayGroup,
 ) -> Result<()> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(failure());
@@ -185,14 +193,14 @@ pub async fn run_with_finalizer(
     command.process_group(0).stdin(Stdio::piped());
     replay_budget(deadline)?;
     let child = command.spawn().map_err(|_| failure())?;
+    *evidence = ReplayGroup::Unconfirmed;
     let mut group = Group::new(child);
     let pid = group.pid();
     drop(command);
-    let mut input = Some(
-        tokio::process::ChildStdin::from_std(group.child().stdin.take().ok_or_else(failure)?)
-            .map_err(|_| failure())?,
-    );
+    let mut input = None;
     let completed = async {
+        let stdin = group.child().stdin.take().ok_or_else(failure)?;
+        input = Some(tokio::process::ChildStdin::from_std(stdin).map_err(|_| failure())?);
         input
             .as_mut()
             .unwrap()
@@ -233,6 +241,9 @@ pub async fn run_with_finalizer(
         let _ = tokio::time::timeout(GRACE, owned_process::exited(pid)).await;
     }
     let (settled, reaped) = finalizer.finish(&mut group).await;
+    if settled && reaped.is_ok() {
+        *evidence = ReplayGroup::Settled;
+    }
     result?;
     closed?;
     let status = tooling::shell_status(reaped.map_err(|_| failure())?);
@@ -265,7 +276,7 @@ pub fn route(arguments: &[OsString]) -> Option<ExitCode> {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             let _ = writeln!(std::io::stderr(), "{}", error.message);
-            ExitCode::from(error.code)
+            ExitCode::from(error.code())
         }
     })
 }

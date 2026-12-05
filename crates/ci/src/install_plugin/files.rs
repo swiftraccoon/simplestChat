@@ -3,6 +3,7 @@
 use super::plan::{Checksum, Context, MAX_BYTES};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode as same;
 use simplestchat_toolkit::tooling::{Failure, Result};
 use std::{
     fs::{File, Metadata},
@@ -30,9 +31,7 @@ fn open_at(directory: &File, name: &str, flags: OFlags) -> Result<File> {
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure("Plugin staging close failed."))
 }
-fn same(left: &Metadata, right: &Metadata) -> bool {
-    left.dev() == right.dev() && left.ino() == right.ino()
-}
+
 fn unchanged(left: &Metadata, right: &Metadata) -> bool {
     same(left, right)
         && left.len() == right.len()

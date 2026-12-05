@@ -69,8 +69,8 @@ pub(super) fn run(args: &[String]) -> anyhow::Result<ExitCode> {
     })
 }
 fn refusal(e: tooling::Failure) -> ExitCode {
-    eprintln!("container-benchmark: {}", failure(e.code));
-    ExitCode::from(e.code)
+    eprintln!("container-benchmark: {}", failure(e.code()));
+    ExitCode::from(e.code())
 }
 async fn execute(
     config: config::Config,

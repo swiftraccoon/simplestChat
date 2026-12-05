@@ -602,7 +602,7 @@ async fn failures_preserve_primary_and_attempt_both_role_cleanup_without_public_
         )
         .await;
         let closed = guard.finish();
-        assert_eq!(result.unwrap_err().code, status, "{op}");
+        assert_eq!(result.unwrap_err().code(), status, "{op}");
         closed.unwrap();
         assert_eq!(budget.count(), 0);
         assert!(
@@ -647,7 +647,7 @@ async fn saved_result_is_prepublication_and_late_replay_keeps_typed_status() {
         let report: Value =
             serde_json::from_slice(&fs::read(s.output.join("result.json")).unwrap()).unwrap();
         let closed = guard.finish();
-        assert_eq!(result.unwrap_err().code, status);
+        assert_eq!(result.unwrap_err().code(), status);
         assert_eq!(report["passed"], true);
         closed.unwrap();
         assert_eq!(budget.count(), 0);
@@ -659,11 +659,11 @@ fn closed_configuration_and_entry_profiles_refuse_bypasses_and_exact_recovery_de
     assert!(config::Config::parse(&["cleanup".into(), "--normal".into()]).is_err());
     let t = plan::Time::recovery(Instant::now());
     t.set(plan::TAIL);
-    assert_eq!(t.fence(true).unwrap_err().code, 124);
+    assert_eq!(t.fence(true).unwrap_err().code(), 124);
     assert_eq!(
         t.latest(Duration::from_secs(6), Duration::from_secs(1), true)
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
     assert_eq!(t.entry(), plan::TAIL);
@@ -755,7 +755,7 @@ async fn unfinished(
         },
     )
     .await;
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     let j = journal::Journal::decode(&guard.current().unwrap().unwrap()).unwrap();
     assert!(!j.finalized);
     let before = fs::read(s.output.join("result.json")).unwrap();
@@ -825,7 +825,7 @@ async fn recovery_deadline_does_not_reset_after_lock_and_known_failure_precedes_
     let late = plan::Time::recovery(Instant::now());
     late.set(plan::TAIL);
     let refused = files::Guard::acquire(paths.clone(), &late, &budget, true).await;
-    assert_eq!(refused.err().unwrap().code, 124);
+    assert_eq!(refused.err().unwrap().code(), 124);
     assert_eq!(late.elapsed(), plan::TAIL);
     let obs = Observed::new();
     let s = settings(&temp);
@@ -847,7 +847,7 @@ async fn recovery_deadline_does_not_reset_after_lock_and_known_failure_precedes_
     )
     .await;
     guard.finish().unwrap();
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert_eq!(fake.present, [false; 2]);
     assert_eq!(budget.count(), 0);
 }
@@ -980,7 +980,7 @@ fn exact_tail_admission_releases_each_settled_slot_once_and_never_resets_recover
     assert_eq!(
         t.latest(Duration::from_secs(5), Duration::from_secs(1), true)
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
     t.settled_slot(Duration::from_secs(5), Duration::from_secs(1));
@@ -989,7 +989,7 @@ fn exact_tail_admission_releases_each_settled_slot_once_and_never_resets_recover
             .is_ok()
     );
     t.set(plan::TAIL);
-    assert_eq!(t.fence(true).unwrap_err().code, 124);
+    assert_eq!(t.fence(true).unwrap_err().code(), 124);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1025,7 +1025,7 @@ async fn late_positive_readiness_wait_and_zero_counts_refuse_then_retire_every_a
         let report: Value =
             serde_json::from_slice(&fs::read(s.output.join("result.json")).unwrap()).unwrap();
         guard.finish().unwrap();
-        assert_eq!(result.unwrap_err().code, 124, "{late}");
+        assert_eq!(result.unwrap_err().code(), 124, "{late}");
         assert_eq!(report["workloadPassed"], false);
         assert_eq!(fake.present, [false; 2]);
         assert_eq!(budget.count(), 0);
@@ -1200,7 +1200,7 @@ async fn observed_request_cancellation_precedes_a_later_phase_deadline_and_still
             )
             .await;
             guard.finish().unwrap();
-            assert_eq!(result.unwrap_err().code, code, "{phase}");
+            assert_eq!(result.unwrap_err().code(), code, "{phase}");
             assert_eq!(fake.present, [false; 2]);
             assert_eq!(budget.count(), 0);
             assert!(obs.leases.borrow().iter().all(|c| c.load(Ordering::SeqCst)));
@@ -1236,7 +1236,7 @@ async fn known_measurement_window_is_admitted_before_any_generator_intent_or_dis
     )
     .await;
     guard.finish().unwrap();
-    assert_eq!(result.unwrap_err().code, 124);
+    assert_eq!(result.unwrap_err().code(), 124);
     assert_eq!(
         fake.trace.iter().filter(|(_, a)| a[0] == "create").count(),
         1
@@ -1320,7 +1320,7 @@ async fn full_running_recovery_binds_every_worst_case_cli_slot_and_exact_kill_fa
     .await;
     let journal = journal::Journal::decode(&guard.current().unwrap().unwrap()).unwrap();
     guard.finish().unwrap();
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert!(!journal.finalized);
     assert_eq!(fake.present, [false; 2]);
     assert_eq!(time.elapsed(), Duration::from_secs(1115));
@@ -1452,7 +1452,7 @@ async fn malformed_role_records_stay_fatal_while_independent_roles_still_retire(
         let report: Value =
             serde_json::from_slice(&fs::read(s.output.join("result.json")).unwrap()).unwrap();
         guard.finish().unwrap();
-        assert_eq!(result.unwrap_err().code, 1);
+        assert_eq!(result.unwrap_err().code(), 1);
         assert!(!journal.finalized);
         assert_eq!(cleanup["passed"], false);
         assert_eq!(report["passed"], false);
@@ -1519,7 +1519,7 @@ async fn namespace_finalization_failure_is_fatal_instead_of_being_retried_as_una
         let report: Value =
             serde_json::from_slice(&fs::read(s.output.join("result.json")).unwrap()).unwrap();
         guard.finish().unwrap();
-        assert_eq!(result.unwrap_err().code, 1);
+        assert_eq!(result.unwrap_err().code(), 1);
         assert_eq!(obs.leases.borrow().len(), failed_lease);
         assert!(obs.leases.borrow().iter().all(|v| v.load(Ordering::SeqCst)));
         assert_eq!(report["workloadPassed"], false);

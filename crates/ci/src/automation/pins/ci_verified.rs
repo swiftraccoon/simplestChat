@@ -15,39 +15,44 @@ fn position(steps: &[Value], accept: impl Fn(&Value) -> bool) -> usize {
     located(steps, accept).0
 }
 
-/// From `test_audits_helpers_and_browser_suites_are_not_replaced_by_cached_success`:
-/// the rust-lint job's dependency audit runs the CI binary's step exactly.
+/// Required CI always runs the shared fast gate, independent of Rust lint caches.
 #[test]
-fn rust_lint_audits_dependencies_through_the_ci_binary() {
+fn rust_advisories_are_checked_by_the_required_security_workflow() {
     let ci = workflow("ci.yml");
-    let lint = steps(&ci, "rust-lint");
-    let step = first(lint, |step| step["name"] == "Audit Rust dependencies");
-    assert_eq!(
-        run(step),
-        "cargo run --locked -q -p simplestchat-ci -- audit-rust"
+    let job = &ci["jobs"]["security"];
+    assert_eq!(job["uses"], "./.github/workflows/security.yml");
+    assert!(lacks(job, &["if", "continue-on-error"]));
+    assert!(
+        ci["jobs"]["required"]["needs"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("security"))
     );
+    let security = workflow("security.yml");
+    assert!(lacks(
+        &security["jobs"]["security-fast"],
+        &["if", "continue-on-error"]
+    ));
+    let steps = steps(&security, "security-fast");
+    let gate = first(steps, |step| {
+        script(step).contains("simplestchat-security -- fast ")
+    });
+    assert!(lacks(gate, &["if", "continue-on-error"]));
 }
 
-/// From `test_audits_helpers_and_browser_suites_are_not_replaced_by_cached_success`:
-/// cached Rust work suppresses neither the advisory audit, the helper
-/// checks nor any browser suite.
+/// Cached Rust work suppresses neither the helper checks nor any browser suite.
 #[test]
-fn audits_helpers_and_browser_suites_are_not_replaced_by_cached_success() {
+fn helpers_and_browser_suites_are_not_replaced_by_cached_success() {
     let ci = workflow("ci.yml");
     let lint = steps(&ci, "rust-lint");
-    for name in [
-        "Audit Rust dependencies",
-        "Check helper syntax, safety and cleanup",
-    ] {
-        let step = first(lint, |step| step["name"] == name);
-        assert!(lacks(step, &["if"]), "{name}");
-        if name == "Check helper syntax, safety and cleanup" {
-            assert_eq!(
-                step["run"],
-                "cargo run --locked -q -p xtask -- check --helpers"
-            );
-        }
-    }
+    let step = first(lint, |step| {
+        step["name"] == "Check helper syntax, safety and cleanup"
+    });
+    assert!(lacks(step, &["if"]));
+    assert_eq!(
+        step["run"],
+        "cargo run --locked -q -p xtask -- check --helpers"
+    );
     assert_eq!(ci["jobs"]["rust-lint"]["timeout-minutes"], 30);
     let browser = steps(&ci, "browser");
     for step in browser {

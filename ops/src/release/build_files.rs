@@ -1,6 +1,8 @@
 //! Original directory/file custody for the release controller's private evidence.
 
 use super::control::{Failure, Owner, Result};
+use crate::file_identity;
+use crate::file_identity::same_regular_inode_mode_owner_links as inode_same;
 use nix::{
     fcntl::{OFlag, open, openat},
     sys::stat::{Mode, fchmod},
@@ -167,31 +169,10 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 fn directory_same(a: &Metadata, b: &Metadata) -> bool {
-    a.is_dir()
-        && b.is_dir()
-        && a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn inode_same(a: &Metadata, b: &Metadata) -> bool {
-    a.is_file()
-        && b.is_file()
-        && a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
+    a.is_dir() && b.is_dir() && crate::file_identity::same_inode_mode_owner(a, b)
 }
 pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    inode_same(a, b)
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
+    a.is_file() && b.is_file() && crate::file_identity::same_inode_mode_owner_links_size_times(a, b)
 }
 fn leaf(name: &OsStr) -> Result<()> {
     let bytes = name.as_bytes();
@@ -312,8 +293,7 @@ impl Dir {
             let original = child.metadata().map_err(|_| Failure::Io)?;
             fchmod(&child, bits).map_err(|_| Failure::Io)?;
             let observed = child.metadata().map_err(|_| Failure::Io)?;
-            if original.dev() != observed.dev()
-                || original.ino() != observed.ino()
+            if !file_identity::same_inode(&original, &observed)
                 || original.uid() != observed.uid()
                 || original.gid() != observed.gid()
                 || observed.mode() & 0o7777 != mode
@@ -856,14 +836,7 @@ impl Held {
         )
         .map_err(|_| Failure::Io)?;
         let after = self.file().metadata().map_err(|_| Failure::Io)?;
-        if before.dev() != after.dev()
-            || before.ino() != after.ino()
-            || before.mode() != after.mode()
-            || before.uid() != after.uid()
-            || before.gid() != after.gid()
-            || before.len() != after.len()
-            || before.mtime() != after.mtime()
-            || before.mtime_nsec() != after.mtime_nsec()
+        if !file_identity::same_inode_mode_owner_size_mtime(&before, &after)
             || after.nlink() != before.nlink() + 1
         {
             return Err(Failure::Changed);

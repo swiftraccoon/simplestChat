@@ -45,8 +45,14 @@ async fn running<E: Executor, C: Clock>(
     resource: &mut Resource,
     engine: &mut Engine<'_, E, C>,
 ) -> Result<String> {
-    let id = resource.id()?.to_owned();
-    if !resource.inspect(engine, &id, false).await?.state.running {
+    let id = resource.owned.id()?.to_owned();
+    if !resource
+        .owned
+        .inspect(&mut engine.core, &id, false)
+        .await?
+        .state
+        .running
+    {
         return Err(engine::failure());
     }
     Ok(id)
@@ -60,7 +66,7 @@ async fn database_ready<E: Executor, C: Clock>(
         let id = running(database, engine).await?;
         let response = engine
             .run(plan::docker(
-                engine.endpoint,
+                engine.core.endpoint,
                 &[
                     "exec",
                     &id,
@@ -77,7 +83,9 @@ async fn database_ready<E: Executor, C: Clock>(
             .await;
         match response {
             Ok(_) => return Ok(()),
-            Err(error) if matches!(error.code, 130 | 143) || !engine.runner.cleanup_passed() => {
+            Err(error)
+                if matches!(error.code(), 130 | 143) || !engine.core.runner.cleanup_passed() =>
+            {
                 return Err(error);
             }
             Err(_) => {}
@@ -96,7 +104,9 @@ async fn app_ready<E: Executor, C: Clock>(
         running(app, engine).await?;
         match http::fetch(engine, origin, "/api/rooms", 2, 64 * 1024).await {
             Ok(bytes) => return Ok(bytes),
-            Err(error) if matches!(error.code, 130 | 143) || !engine.runner.cleanup_passed() => {
+            Err(error)
+                if matches!(error.code(), 130 | 143) || !engine.core.runner.cleanup_passed() =>
+            {
                 return Err(error);
             }
             Err(_) => {}
@@ -112,18 +122,18 @@ async fn create<E: Executor, C: Clock>(
     artifacts: &Artifacts,
     command: crate::command::Command,
 ) -> Result<()> {
-    resource.attempted = true;
+    resource.owned.attempted = true;
     let output = engine.run(command).await?;
-    resource.creation_completed = true;
+    resource.owned.creation_completed = true;
     let id = engine::line(&output)?.to_owned();
-    resource.inspect(engine, &id, false).await?;
+    resource.owned.inspect(&mut engine.core, &id, false).await?;
     artifacts.write(
         &format!("{}.id", resource.role.label()),
         format!("{id}\n").as_bytes(),
     )?;
     engine
         .run(plan::docker(
-            engine.endpoint,
+            engine.core.endpoint,
             &["container", "start", &id],
             false,
         ))
@@ -140,25 +150,25 @@ async fn assertions<E: Executor, C: Clock>(
     app: &mut Resource,
     evidence: &mut Evidence,
 ) -> Result<()> {
-    let image = engine.image(&context.image, false).await?;
+    let image = engine.core.image(&context.image, false).await?;
     let database_image = engine.database_image().await?;
-    app.image = Some(image.clone());
-    database.image = Some(database_image.clone());
+    app.owned.image = Some(image.clone());
+    database.owned.image = Some(database_image.clone());
     artifacts.write(
         "ownership.json",
         &serde_json::to_vec(&serde_json::json!({
             "schemaVersion":1,
             "state":"creation-planned",
-        "engineIdentitySha256":engine.identity_sha256(),
-        "transportSha256":engine.endpoint_sha256(),
+        "engineIdentitySha256":engine.core.identity_sha256(),
+        "transportSha256":engine.core.endpoint_sha256(),
             "database": {
-                "name":database.name,
+                "name":database.owned.name,
                 "label":format!("{}:database",artifacts.token),
                 "image":database_image,
                 "sourceReference":plan::POSTGRES_IMAGE,
             },
             "app": {
-                "name":app.name,
+                "name":app.owned.name,
                 "label":format!("{}:app",artifacts.token),
                 "image":image,
             },
@@ -166,25 +176,25 @@ async fn assertions<E: Executor, C: Clock>(
         .map_err(|_| engine::failure())?,
     )?;
     let command = plan::create_database(
-        engine.endpoint,
-        &database.name,
+        engine.core.endpoint,
+        &database.owned.name,
         &artifacts.token,
         &database_image,
     );
     create(database, engine, artifacts, command).await?;
     database_ready(database, engine).await?;
-    let id = database.id()?.to_owned();
+    let id = database.owned.id()?.to_owned();
     let port = engine
         .run(plan::docker(
-            engine.endpoint,
+            engine.core.endpoint,
             &["port", &id, "3000/tcp"],
             false,
         ))
         .await?;
     let origin = Origin::parse(&port)?;
     let command = plan::create_app(
-        engine.endpoint,
-        &app.name,
+        engine.core.endpoint,
+        &app.owned.name,
         &artifacts.token,
         &image,
         &id,
@@ -199,7 +209,9 @@ async fn assertions<E: Executor, C: Clock>(
     // watchdog/cleanup failures remain authoritative rather than a body mismatch.
     let health = match http::fetch(engine, &origin, "/health", 5, 4096).await {
         Ok(bytes) => bytes,
-        Err(error) if matches!(error.code, 124 | 130 | 143) || !engine.runner.cleanup_passed() => {
+        Err(error)
+            if matches!(error.code(), 124 | 130 | 143) || !engine.core.runner.cleanup_passed() =>
+        {
             return Err(error);
         }
         Err(_) => return Err(engine::failure()),
@@ -229,7 +241,7 @@ async fn assertions<E: Executor, C: Clock>(
     }
     running(database, engine).await?;
     let applied = engine
-        .run(plan::psql(engine.endpoint, &id, plan::MIGRATIONS))
+        .run(plan::psql(engine.core.endpoint, &id, plan::MIGRATIONS))
         .await?;
     let applied = engine::line(&applied)?
         .parse::<usize>()
@@ -242,7 +254,7 @@ async fn assertions<E: Executor, C: Clock>(
     http::register(engine, &origin).await?;
     running(database, engine).await?;
     let registered = engine
-        .run(plan::psql(engine.endpoint, &id, plan::REGISTERED))
+        .run(plan::psql(engine.core.endpoint, &id, plan::REGISTERED))
         .await?;
     if trimmed(&registered) != b"1" {
         return Err(engine::failure());
@@ -250,11 +262,11 @@ async fn assertions<E: Executor, C: Clock>(
     evidence.registered = true;
     let id = running(app, engine).await?;
     engine
-        .run(plan::docker(engine.endpoint, &["restart", &id], false))
+        .run(plan::docker(engine.core.endpoint, &["restart", &id], false))
         .await?;
     app_ready(app, engine, &origin).await?;
     evidence.restarted = true;
-    engine.runner.ready().await
+    engine.core.runner.ready().await
 }
 
 async fn logs<E: Executor, C: Clock>(
@@ -262,10 +274,10 @@ async fn logs<E: Executor, C: Clock>(
     engine: &mut Engine<'_, E, C>,
     artifacts: &Artifacts,
 ) -> Result<()> {
-    let Some(id) = resource.locate(engine).await? else {
+    let Some(id) = resource.owned.locate(&mut engine.core).await? else {
         return Ok(());
     };
-    let mut command = plan::docker(engine.endpoint, &["logs", "--tail", "80", &id], true);
+    let mut command = plan::docker(engine.core.endpoint, &["logs", "--tail", "80", &id], true);
     let (file, stamp) = artifacts.create_log(resource.role)?;
     let log = crate::bounded_log::Log::start(file, MAX_LOG)?;
     command.capture = None;
@@ -318,24 +330,24 @@ pub(super) async fn run<E: Executor, C: Clock>(
     )
     .await;
     evidence.assertions_passed = primary.is_ok();
-    evidence.primary_status = primary.as_ref().err().map_or(0, |error| error.code);
+    evidence.primary_status = primary.as_ref().err().map_or(0, |error| error.code());
     let app_log = logs(&mut app, &mut engine, &artifacts).await;
     let database_log = logs(&mut database, &mut engine, &artifacts).await;
     evidence.known_container_logs_collected = app_log.is_ok() && database_log.is_ok();
-    let app_closed = app.retire(&mut engine).await;
-    let database_closed = database.retire(&mut engine).await;
-    let engine_checked = engine.check(true).await;
+    let app_closed = app.owned.retire(&mut engine.core).await;
+    let database_closed = database.owned.retire(&mut engine.core).await;
+    let engine_checked = engine.core.check(true).await;
     evidence.engine_cleanup_passed =
         app_closed.is_ok() && database_closed.is_ok() && engine_checked.is_ok();
     evidence.source_closed = inputs.finish().is_ok();
-    evidence.cli_groups_settled = engine.runner.cleanup_passed();
-    let pending = engine.runner.ready().await;
+    evidence.cli_groups_settled = engine.core.runner.cleanup_passed();
+    let pending = engine.core.runner.ready().await;
     let recorded = serde_json::to_vec_pretty(&evidence)
         .map_err(|_| engine::failure())
         .and_then(|bytes| artifacts.write("container-smoke.json", &bytes));
     let closed = artifacts.finish();
-    let final_pending = engine.runner.ready().await;
-    let final_deadline = if engine.clock.elapsed() >= plan::WATCHDOG {
+    let final_pending = engine.core.runner.ready().await;
+    let final_deadline = if engine.core.clock.elapsed() >= plan::WATCHDOG {
         Err(simplestchat_toolkit::tooling::Failure::new(
             124,
             "Container smoke watchdog expired.",

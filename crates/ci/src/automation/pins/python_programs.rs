@@ -387,10 +387,10 @@ fn source(path: &str) -> bool {
     path.ends_with(".py") || path.ends_with(".pyi")
 }
 
-/// Every tracked file outside `vendor/`, as its index mode and path.
+/// Tracked files present in the working tree, outside `vendor/`, with their index modes.
 async fn tracked(root: &Path) -> Vec<(String, String)> {
     let mut git = std::process::Command::new("git");
-    git.args(["ls-files", "--stage", "-z"])
+    git.args(["ls-files", "--cached", "--deleted", "--stage", "-t", "-z"])
         .current_dir(root)
         .stderr(std::process::Stdio::null());
     let (status, bytes) =
@@ -399,17 +399,26 @@ async fn tracked(root: &Path) -> Vec<(String, String)> {
             .unwrap();
     assert_eq!(status, 0, "git ls-files must list the checkout");
     let mut files = Vec::new();
+    let mut deleted = std::collections::BTreeSet::new();
     for entry in bytes
         .split(|byte| *byte == 0)
         .filter(|entry| !entry.is_empty())
     {
         let entry = std::str::from_utf8(entry).unwrap();
         let (meta, path) = entry.split_once('\t').unwrap();
+        let (status, meta) = meta.split_once(' ').unwrap();
+        if status == "R" {
+            deleted.insert(path);
+            continue;
+        }
         let mode = meta.split(' ').next().unwrap();
         if !path.starts_with("vendor/") {
             files.push((mode.to_owned(), path.to_owned()));
         }
     }
+    // Git also emits a cached entry for each unstaged deletion. Other paths
+    // must remain readable throughout the scan.
+    files.retain(|(_, path)| !deleted.contains(path.as_str()));
     files
 }
 

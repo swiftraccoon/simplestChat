@@ -289,7 +289,7 @@ fn help_and_invalid_arguments_have_no_setup_side_effects() {
         vec!["--skip-web".into(), "unexpected".into()],
     ] {
         let error = prepare(missing, &args, &Environment::new(), Platform::Other).unwrap_err();
-        assert_eq!(error.code, 2);
+        assert_eq!(error.code(), 2);
         assert!(error.message.contains("Usage:"));
     }
 }
@@ -521,7 +521,7 @@ fn installs_only_missing_native_prerequisites_and_skip_web_omits_all_npm_work() 
     let failure = f
         .prepare(&["--skip-web"], &[], Platform::Other)
         .unwrap_err();
-    assert_eq!(failure.code, 2);
+    assert_eq!(failure.code(), 2);
     assert!(failure.message.contains("web/dist"));
 }
 
@@ -538,7 +538,7 @@ fn missing_tools_constraints_and_selected_compilers_fail_before_installs() {
                 Platform::Other,
             )
             .unwrap_err();
-        assert_eq!(failure.code, 2);
+        assert_eq!(failure.code(), 2);
         assert!(failure.message.contains(dependency));
         assert!(f.events().is_empty());
     }
@@ -561,7 +561,7 @@ fn missing_tools_constraints_and_selected_compilers_fail_before_installs() {
         let failure = f
             .prepare(&["--skip-web"], &[], Platform::Other)
             .unwrap_err();
-        assert_eq!(failure.code, 2);
+        assert_eq!(failure.code(), 2);
         assert!(failure.message.contains("Rust 9.88.7 is unavailable"));
         assert!(
             !f.events()
@@ -592,7 +592,7 @@ fn both_openssl_archives_are_required_and_partial_aws_lc_is_refused() {
     let failure = f
         .prepare(&["--skip-web"], &[], Platform::Other)
         .unwrap_err();
-    assert_eq!(failure.code, 2);
+    assert_eq!(failure.code(), 2);
     assert!(!f.events().iter().any(|event| event.command == "server"));
 }
 
@@ -615,7 +615,7 @@ fn every_setup_failure_stops_and_retains_its_status_before_the_server() {
                 Platform::Other,
             )
             .unwrap_err();
-        assert_eq!(failure.code, 37, "{phase}: {failure}");
+        assert_eq!(failure.code(), 37, "{phase}: {failure}");
         assert!(!f.events().iter().any(|event| event.command == "server"));
     }
     for phase in ["cargo", "server"] {
@@ -665,7 +665,7 @@ fn invalid_configuration_fails_before_tool_queries_or_installation() {
         vec![("WEBRTC_SERVER_PORT_BASE", "65535"), ("MEDIA_WORKERS", "2")],
     ] {
         let failure = f.prepare(&[], &changes, Platform::Other).unwrap_err();
-        assert_eq!(failure.code, 2);
+        assert_eq!(failure.code(), 2);
         assert!(failure.message.contains("must be") || failure.message.contains("range exceeds"));
         assert!(f.events().is_empty());
     }
@@ -687,7 +687,7 @@ fn database_refusals_never_expose_credentials_or_connect_to_the_database() {
         let failure = f
             .prepare(&[], &[("DATABASE_URL", value)], Platform::Other)
             .unwrap_err();
-        assert_eq!(failure.code, 2);
+        assert_eq!(failure.code(), 2);
         assert!(failure.message.contains("DATABASE_URL"));
         assert!(!failure.message.contains("private-password"));
         assert!(f.events().is_empty());
@@ -782,7 +782,7 @@ fn a_successful_installer_must_supply_the_required_archives_and_bindings() {
             Platform::Other,
         )
         .unwrap_err();
-    assert_eq!(failure.code, 2);
+    assert_eq!(failure.code(), 2);
     assert!(failure.message.contains("Static OpenSSL is missing"));
     assert!(
         !f.events()

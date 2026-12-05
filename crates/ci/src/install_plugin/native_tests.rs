@@ -198,7 +198,7 @@ async fn process_failures_never_publish_success_or_expose_captured_errors() {
             let error = execute::install(&fixture.context, &mut native)
                 .await
                 .unwrap_err();
-            assert_eq!(error.code, 42);
+            assert_eq!(error.code(), 42);
             assert!(!error.message.contains("PRIVATE-SENTINEL"));
             assert!(fixture.staging().is_empty());
             let report = fixture.report();
@@ -253,7 +253,7 @@ async fn interrupt_and_timeout_cleanup_preserve_truth_after_uncertain_privileged
             };
             let (result, ()) =
                 tokio::join!(execute::install(&fixture.context, &mut native), cancel);
-            assert_eq!(result.unwrap_err().code, code);
+            assert_eq!(result.unwrap_err().code(), code);
             assert!(fixture.staging().is_empty());
             let report = fixture.report();
             assert_eq!(report["exitCode"], code);
@@ -292,7 +292,7 @@ async fn already_cancelled_installer_spawns_nothing_and_creates_no_owned_resourc
             execute::install(&fixture.context, &mut native)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             143
         );
         assert!(!fixture.root.join("events").exists());

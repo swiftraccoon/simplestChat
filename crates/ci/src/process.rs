@@ -639,7 +639,6 @@ fn input_stdio(input: &File) -> Result<File> {
 fn executable(request: &Command) -> Result<&std::ffi::OsStr> {
     use super::command::Program;
     let proofs = [
-        request.executable.is_some(),
         request.node.is_some(),
         request.dtls.is_some(),
         request.comparison.is_some(),
@@ -709,7 +708,6 @@ fn executable(request: &Command) -> Result<&std::ffi::OsStr> {
             .benchmark
             .as_ref()
             .map(|proof| proof.validate(request.program, &request.arguments)),
-        Program::CargoAudit => request.executable.as_ref().map(|value| value.validate()),
         Program::Node => request.node.as_ref().map(|value| value.validate()),
         Program::Zstd => request.zstd.as_ref().map(|value| value.validate()),
         Program::MdnsInterfaces
@@ -739,8 +737,7 @@ fn executable(request: &Command) -> Result<&std::ffi::OsStr> {
 fn selected(program: Program) -> bool {
     matches!(
         program,
-        Program::CargoAudit
-            | Program::Node
+        Program::Node
             | Program::DtlsPython
             | Program::DtlsWorker
             | Program::ComparisonGit
@@ -821,13 +818,12 @@ impl Executor for Native<'_> {
             deadline,
         )
         .await;
-        if replay.admitted {
-            self.cleanup_passed = prior && replay.settled;
-        }
+        self.cleanup_passed =
+            prior && replay.group != simplestchat_toolkit::replay::ReplayGroup::Unconfirmed;
         if let Err(error) = &replay.result
-            && matches!(error.code, 130 | 143)
+            && matches!(error.code(), 130 | 143)
         {
-            self.interrupted = Some(error.code);
+            self.interrupted = Some(error.code());
         }
         replay.result?;
         self.ready().await

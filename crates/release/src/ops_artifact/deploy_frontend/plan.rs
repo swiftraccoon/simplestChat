@@ -155,12 +155,12 @@ mod tests {
         let plan = Plan::from_start(clock.clone(), start, 0);
         let end = plan.begin(0).unwrap();
         *clock.0.lock().unwrap() = end - Duration::from_secs(1);
-        assert_eq!(plan.dispatch(end, COMMAND, GRACE).unwrap_err().code, 124);
+        assert_eq!(plan.dispatch(end, COMMAND, GRACE).unwrap_err().code(), 124);
         plan.complete(0, end).unwrap();
         *clock.0.lock().unwrap() = end + Duration::from_secs(31);
-        assert_eq!(plan.begin(1).unwrap_err().code, 124);
+        assert_eq!(plan.begin(1).unwrap_err().code(), 124);
         *clock.0.lock().unwrap() = start;
-        assert_eq!(plan.now().unwrap_err().code, 1);
+        assert_eq!(plan.now().unwrap_err().code(), 1);
     }
     #[test]
     fn recovery_leaves_a_failed_phase_only_for_a_later_one_with_its_debt_intact() {
@@ -173,7 +173,7 @@ mod tests {
         plan.complete(0, end).unwrap();
         let failed = plan.begin(1).unwrap();
         for refused in [0, 4] {
-            assert_eq!(plan.advance(refused).unwrap_err().code, 1, "{refused}");
+            assert_eq!(plan.advance(refused).unwrap_err().code(), 1, "{refused}");
         }
         // Naming the phase already under way changes nothing.
         plan.advance(1).unwrap();
@@ -181,12 +181,12 @@ mod tests {
         // The failed phase overran its own end; the reserved recovery still fits.
         *clock.0.lock().unwrap() = failed + Duration::from_secs(25);
         plan.advance(3).unwrap();
-        assert_eq!(plan.begin(2).unwrap_err().code, 1);
-        assert_eq!(plan.complete(1, failed).unwrap_err().code, 1);
+        assert_eq!(plan.begin(2).unwrap_err().code(), 1);
+        assert_eq!(plan.complete(1, failed).unwrap_err().code(), 1);
         let recovery = plan.begin(3).unwrap();
         assert_eq!(recovery, failed + Duration::from_secs(65));
         plan.complete(3, recovery).unwrap();
-        assert_eq!(plan.advance(3).unwrap_err().code, 1);
+        assert_eq!(plan.advance(3).unwrap_err().code(), 1);
     }
     #[test]
     fn exact_whole_command_tail_is_admitted_but_one_nanosecond_less_is_refused() {
@@ -197,6 +197,6 @@ mod tests {
         let end = start + COMMAND + GRACE + CAPTURE;
         assert_eq!(plan.dispatch(end, COMMAND, GRACE).unwrap(), start);
         *clock.0.lock().unwrap() += Duration::from_nanos(1);
-        assert_eq!(plan.dispatch(end, COMMAND, GRACE).unwrap_err().code, 124);
+        assert_eq!(plan.dispatch(end, COMMAND, GRACE).unwrap_err().code(), 124);
     }
 }

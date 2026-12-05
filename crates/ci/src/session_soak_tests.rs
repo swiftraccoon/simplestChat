@@ -456,7 +456,7 @@ async fn failed_or_interrupted_stop_still_restores_exact_service_and_keeps_prima
                 .unwrap_err()
                 .downcast_ref::<tooling::Failure>()
                 .unwrap()
-                .code,
+                .code(),
             code
         );
         assert_eq!(
@@ -591,7 +591,7 @@ async fn early_outage_timer_and_watchdog_never_create_success_or_extra_stop() {
             .unwrap_err()
             .downcast_ref::<tooling::Failure>()
             .unwrap()
-            .code,
+            .code(),
         124
     );
     assert_eq!(owner.finish(124, &mut signals).await, 124);

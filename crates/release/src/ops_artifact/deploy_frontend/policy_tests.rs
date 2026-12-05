@@ -196,7 +196,7 @@ fn a_named_run_and_attempt_are_each_within_the_safe_positive_range() {
     for (id, attempt) in [(0, 1), (1, 0), (SAFE + 1, 1), (1, SAFE + 1)] {
         let refused = Run::named(id, attempt).expect_err("a refusal");
         assert_eq!(
-            (refused.code, refused.message.as_str()),
+            (refused.code(), refused.message.as_str()),
             (1, "ci_identity_mismatch")
         );
     }

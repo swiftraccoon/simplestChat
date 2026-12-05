@@ -123,13 +123,13 @@ impl<E: Executor> Context<'_, E> {
         }
         let post = self.body(cap).map(|_| ());
         if let Err(error) = post {
-            let code = error.code;
+            let code = error.code();
             keep(self.primary, error);
             return Err(failure(code));
         }
         self.executor.ready().await?;
         if let Err(error) = self.body(cap) {
-            let code = error.code;
+            let code = error.code();
             keep(self.primary, error);
             return Err(failure(code));
         }

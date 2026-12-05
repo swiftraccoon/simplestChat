@@ -414,7 +414,7 @@ async fn cache_hits_misses_and_failed_exports_preserve_original_layer_policy() {
             fake.fail = "build";
         }
         let result = execute::build(&fixture.context, &mut fake).await;
-        assert_eq!(result.err().map_or(0, |error| error.code), status);
+        assert_eq!(result.err().map_or(0, |error| error.code()), status);
         let builds = fake.args(&["buildx", "build"]);
         assert_eq!(builds.len(), 1);
         let tokens = &builds[0];
@@ -499,7 +499,7 @@ async fn every_build_failure_retires_only_its_journaled_builder_and_never_publis
         let error = execute::build(&fixture.context, &mut fake)
             .await
             .unwrap_err();
-        assert_eq!(error.code, 42);
+        assert_eq!(error.code(), 42);
         assert_eq!(fixture.output(), "EXISTING=value\n");
         assert_eq!(fake.args(&["buildx", "rm"]).len(), 1);
         assert!(
@@ -563,7 +563,7 @@ async fn cancellation_after_builder_retirement_cannot_publish_or_promote_cache()
         execute::build(&fixture.context, &mut fake)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         143
     );
     assert_eq!(fixture.output(), "EXISTING=value\n");

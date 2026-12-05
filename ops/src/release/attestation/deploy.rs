@@ -46,13 +46,19 @@ impl Options {
 }
 /// The verified relay an application is told of when it is restarted as the
 /// release it already runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Relay {
     pub domain: String,
     pub secret: String,
     /// Where the public origin is reached instead of where its name resolves.
     pub address: Option<std::net::IpAddr>,
 }
+impl std::fmt::Debug for Relay {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Relay").finish_non_exhaustive()
+    }
+}
+
 impl Relay {
     /// The three settings the application reads the relay by, in the order
     /// they are appended to its environment; nothing for a hostname or a

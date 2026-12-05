@@ -3,6 +3,8 @@
 
 use crate::tooling::{Environment, Failure, Result};
 use rustix::fs::{Mode, OFlags};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as stamped;
 use std::{
     fs::{self, File, Metadata},
     io::{Read, Seek, SeekFrom, Write},
@@ -17,29 +19,7 @@ fn fail() -> Failure {
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| fail())
 }
-fn binding(left: &Metadata, right: &Metadata) -> bool {
-    left.dev() == right.dev()
-        && left.ino() == right.ino()
-        && left.mode() == right.mode()
-        && left.uid() == right.uid()
-        && left.gid() == right.gid()
-        && left.nlink() == right.nlink()
-}
-fn stamped(left: &Metadata, right: &Metadata) -> bool {
-    binding(left, right)
-        && left.len() == right.len()
-        && (
-            left.mtime(),
-            left.mtime_nsec(),
-            left.ctime(),
-            left.ctime_nsec(),
-        ) == (
-            right.mtime(),
-            right.mtime_nsec(),
-            right.ctime(),
-            right.ctime_nsec(),
-        )
-}
+
 fn bytes(file: &mut File) -> Result<Vec<u8>> {
     file.seek(SeekFrom::Start(0)).map_err(|_| fail())?;
     let mut bytes = Vec::new();

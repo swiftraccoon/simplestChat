@@ -188,12 +188,12 @@ fn a_list_past_the_longest_admitted_one_is_a_file_refusal() {
     );
     let refused = fixture.apply(&mut |_| Ok(())).unwrap_err();
     assert_eq!(
-        (refused.code, refused.message.as_str()),
+        (refused.code(), refused.message.as_str()),
         (1, "APT mirror file operation failed.")
     );
     fixture.write("etc/apt/apt-mirrors.txt", "x".repeat(longest).as_bytes());
     let refused = fixture.apply(&mut |_| Ok(())).unwrap_err();
-    assert_eq!(refused.code, 2);
+    assert_eq!(refused.code(), 2);
     assert_eq!(
         refused.message,
         "Unsupported hosted Ubuntu archive profile: mirror list."

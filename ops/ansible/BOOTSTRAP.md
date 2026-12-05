@@ -138,6 +138,9 @@ accepts `--become-password-file` under the same private-file rules. It creates a
 temporary owner-only password file outside the checkout for Ansible's supported
 `--become-password-file` interface and removes that file afterward. No password
 value appears in Ansible arguments, environment, inventory or retained logs.
+The controller checks removal of both askpass and sudo credential directories.
+A removal error produces `credential_cleanup_failed` and a failing exit status.
+When the command also failed, its original diagnostic is preserved.
 Privileged busy-state inspection then occurs in the canonical playbook after
 sudo authentication.
 

@@ -161,12 +161,15 @@ fn final_signal_and_deadline_fences_preserve_existing_nonzero_primary() {
                 signal,
                 true,
             );
-            assert_eq!(result.unwrap_err().code, primary);
+            assert_eq!(result.unwrap_err().code(), primary);
         }
     }
-    assert_eq!(completion(Ok(()), Some(130), true).unwrap_err().code, 130);
-    assert_eq!(completion(Ok(()), Some(143), false).unwrap_err().code, 143);
-    assert_eq!(completion(Ok(()), None, true).unwrap_err().code, 124);
+    assert_eq!(completion(Ok(()), Some(130), true).unwrap_err().code(), 130);
+    assert_eq!(
+        completion(Ok(()), Some(143), false).unwrap_err().code(),
+        143
+    );
+    assert_eq!(completion(Ok(()), None, true).unwrap_err().code(), 124);
     completion(Ok(()), None, false).unwrap();
     for primary in [1, 100, 124, 127, 130, 143] {
         assert_eq!(worker::outcome(primary, Some(130), false), primary);
@@ -402,7 +405,7 @@ fn blocked_replay_output_has_a_deadline_without_changing_shared_stdout_flags() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, 124);
+        assert_eq!(error.code(), 124);
         assert!(started.elapsed() < Duration::from_secs(3));
         nix::unistd::close(read).unwrap();
     });
@@ -439,7 +442,7 @@ fn replay_copies_raw_bytes_and_queued_cancellation_acquires_no_child() {
             )
             .await
             .unwrap_err()
-            .code,
+            .code(),
             130
         );
     });
@@ -478,7 +481,7 @@ fn collector_replays_completed_failure_but_refuses_unbound_log_before_output() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, 1);
+        assert_eq!(error.code(), 1);
         assert!(!output.0.is_empty());
         fs::write(
             fixture.context.temporary.join(plan::LOG),
@@ -528,7 +531,7 @@ fn malformed_terminal_during_cancel_reserve_cannot_replace_known_primary_status(
             )
             .await
             .unwrap_err();
-            assert_eq!(error.code, code);
+            assert_eq!(error.code(), code);
             owned.finish().unwrap();
         });
     }
@@ -688,7 +691,7 @@ fn cancellation_after_disarm_before_commit_uses_only_capability_request() {
             plan::STARTUP,
         )
         .await;
-        assert_eq!(result.unwrap_err().code, 130);
+        assert_eq!(result.unwrap_err().code(), 130);
         let mut child = detached.into_inner().unwrap();
         assert!(child.try_wait().unwrap().is_none());
         drop(simplestchat_toolkit::owned_process::Group::new(child));

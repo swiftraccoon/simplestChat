@@ -301,7 +301,7 @@ fn help_and_invalid_arguments_execute_no_tools() {
         vec!["--help", "extra"],
     ] {
         let error = fixture.run(&arguments, &[]).unwrap_err();
-        assert_eq!(error.code, 2);
+        assert_eq!(error.code(), 2);
         assert!(error.message.contains("Usage:"));
         assert!(fixture.events().is_empty());
     }
@@ -426,8 +426,7 @@ fn rust_pins_native_inputs_all_target_clippy_and_warning_free_private_docs() {
             "-p",
             "simplestchat-security",
             "--no-default-features",
-            "--bin",
-            "simplestchat-security"
+            "--all-targets"
         ]
     );
     for (event, checker) in events[5..8]
@@ -691,7 +690,7 @@ fn helper_pools_preserve_each_test_once_and_stop_at_the_first_failed_pool() {
                 ],
             )
             .unwrap_err();
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert_eq!(
             fixture
                 .events()
@@ -886,7 +885,7 @@ fn missing_web_dependencies_stop_without_installing_anything() {
     let fixture = Fixture::new();
     fs::remove_dir_all(fixture.root.join("web/node_modules")).unwrap();
     let error = fixture.run(&["--web"], &[]).unwrap_err();
-    assert_eq!(error.code, 2);
+    assert_eq!(error.code(), 2);
     assert!(error.message.contains("Install web dependencies first"));
     assert!(fixture.events().is_empty());
 }
@@ -897,7 +896,7 @@ fn missing_toolchain_pin_stops_before_rustup() {
     fixture.write("rust-toolchain.toml", "[toolchain]\n");
     for group in ["--rust", "--python"] {
         let error = fixture.run(&[group], &[]).unwrap_err();
-        assert_eq!(error.code, 2);
+        assert_eq!(error.code(), 2);
         assert!(
             error
                 .message
@@ -918,7 +917,7 @@ fn missing_native_archive_or_bindings_stop_before_cargo() {
         let fixture = Fixture::new();
         fs::remove_file(fixture.root.join(name)).unwrap();
         let error = fixture.run(&["--rust"], &[]).unwrap_err();
-        assert_eq!(error.code, 2);
+        assert_eq!(error.code(), 2);
         assert!(error.message.contains(if name.contains("openssl") {
             "Static OpenSSL"
         } else {
@@ -944,7 +943,7 @@ fn missing_programs_preserve_status_127_without_host_fallback() {
         let fixture = Fixture::new();
         fs::remove_file(fixture.bin.join(program)).unwrap();
         let error = fixture.run(&[group], &[]).unwrap_err();
-        assert_eq!(error.code, 127, "{program}: {error}");
+        assert_eq!(error.code(), 127, "{program}: {error}");
         assert!(error.message.contains(program));
         assert!(
             !fixture
@@ -959,7 +958,7 @@ fn missing_programs_preserve_status_127_without_host_fallback() {
 fn nonexecutable_program_preserves_shell_status_126() {
     let fixture = Fixture::new();
     fs::set_permissions(fixture.bin.join("npm"), fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(fixture.run(&["--web"], &[]).unwrap_err().code, 126);
+    assert_eq!(fixture.run(&["--web"], &[]).unwrap_err().code(), 126);
     assert!(fixture.events().is_empty());
 }
 
@@ -995,7 +994,7 @@ fn each_failed_phase_preserves_status_and_prevents_every_later_phase() {
                 ],
             )
             .unwrap_err();
-        assert_eq!(error.code, 43, "{phase}: {error}");
+        assert_eq!(error.code(), 43, "{phase}: {error}");
         assert_eq!(
             phases(&fixture.events()).last().unwrap(),
             phase,
@@ -1010,7 +1009,7 @@ fn child_signal_status_is_preserved_without_running_next_phase() {
     let error = fixture
         .run(&["--web"], &[("FIXTURE_SIGNAL", "npm-lint".into())])
         .unwrap_err();
-    assert_eq!(error.code, 143);
+    assert_eq!(error.code(), 143);
     assert_eq!(phases(&fixture.events()), ["npm-lint"]);
 }
 

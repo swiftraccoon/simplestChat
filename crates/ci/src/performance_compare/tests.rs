@@ -381,7 +381,7 @@ async fn every_known_phase_failure_keeps_status_and_attempts_owned_worktree_clea
         let mut fake = Fake::new(&plan, &clock);
         fake.fail = Some(phase);
         let error = run_fake(&plan, &mut fake, &clock).await.unwrap_err();
-        assert_eq!(error.code, 42, "{phase}");
+        assert_eq!(error.code(), 42, "{phase}");
         assert!(!plan.baseline.exists(), "{phase}");
         if phase != "resolve" {
             assert!(fake.calls.iter().any(|v| v.stage == "remove"), "{phase}");
@@ -409,7 +409,7 @@ async fn insufficient_known_six_run_budget_refuses_before_benchmark_dispatch() {
                 + 1,
         );
         assert_eq!(
-            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
             124
         );
         assert!(!fake.calls.iter().any(|v| v.stage == "compare"));
@@ -428,7 +428,7 @@ async fn failed_benchmark_still_observes_inner_receipt_without_erasing_known_sta
         fake.code = code;
         fake.bad_receipt = true;
         assert_eq!(
-            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
             code
         );
         let private = fs::read_dir(&plan.temporary)
@@ -482,7 +482,7 @@ async fn absent_name_without_positive_physical_removal_proof_never_passes() {
     let mut fake = Fake::new(&plan, &clock);
     fake.removal_unknown = true;
     assert_eq!(
-        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
         1
     );
     assert!(!plan.baseline.exists());
@@ -498,7 +498,7 @@ async fn readiness_yield_cannot_accept_success_after_active_or_final_deadline() 
         let mut fake = Fake::new(&plan, &clock);
         fake.jump_ready_after_calls = Some((calls, elapsed.as_secs()));
         assert_eq!(
-            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+            run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
             124
         );
         assert!(!plan.baseline.exists());
@@ -513,7 +513,7 @@ async fn invalid_inner_receipt_and_foreign_replacement_never_pass_or_delete_fore
     let mut fake = Fake::new(&plan, &clock);
     fake.bad_receipt = true;
     assert_eq!(
-        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
         1
     );
     assert!(!plan.baseline.exists());
@@ -524,7 +524,7 @@ async fn invalid_inner_receipt_and_foreign_replacement_never_pass_or_delete_fore
     fake.fail = Some("add");
     fake.foreign = true;
     assert_eq!(
-        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code,
+        run_fake(&plan, &mut fake, &clock).await.unwrap_err().code(),
         42
     );
     assert_eq!(

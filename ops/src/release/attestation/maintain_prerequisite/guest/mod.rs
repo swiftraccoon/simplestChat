@@ -391,7 +391,7 @@ fn receipt(ctx: &Context, native: &native::Native, checkpoint: &str, cleanup: bo
         "cleanupPassed":cleanup,
         "nativeRawExit":native.raw,
         "nativeFrame":native.frame,
-        "observations":ctx.observed.as_value(),
+        "observations":ctx.observed.to_value(),
         "sourcePins":ctx.request.source_pins,
         "pgHistoryDiagnostic":ctx.pg_diagnostic,
     })

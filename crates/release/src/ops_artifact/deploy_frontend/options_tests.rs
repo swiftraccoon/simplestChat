@@ -32,7 +32,7 @@ fn admitted(arguments: &[String]) -> Options {
 fn refused(arguments: &[String]) {
     let error = parse(arguments).unwrap_err();
     let expected = failure(2);
-    assert_eq!(error.code, 2);
+    assert_eq!(error.code(), 2);
     assert_eq!(error.message, expected.message);
 }
 
@@ -392,7 +392,7 @@ fn help_is_exact_and_private_inputs_never_enter_debug_or_failures() {
     assert_eq!(format!("{options:?}"), "SignedDeploymentOptions");
     let invalid = supplied("--origin", "https://SECRET:password@chat.example.test");
     let error = parse(&invalid).unwrap_err();
-    assert_eq!(error.code, 2);
+    assert_eq!(error.code(), 2);
     assert!(!format!("{error:?}").contains("SECRET"));
     assert!(!error.message.contains("password"));
 }

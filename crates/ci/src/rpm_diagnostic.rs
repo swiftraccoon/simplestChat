@@ -8,6 +8,8 @@ use super::release_controller::files::Directory;
 use rustix::fs::{Mode, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_ops::owned_process::{self, CompletionSignals, Group};
 use simplestchat_toolkit::tooling::{self, Environment, Failure, Result};
 use std::{
@@ -51,16 +53,7 @@ fn number(value: &str) -> Result<u64> {
         .filter(|n| *n > 0 && n.to_string() == value)
         .ok_or_else(failure)
 }
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    (a.dev(), a.ino(), a.mode(), a.uid(), a.gid()) == (b.dev(), b.ino(), b.mode(), b.uid(), b.gid())
-}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

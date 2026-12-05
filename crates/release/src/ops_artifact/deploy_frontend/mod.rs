@@ -42,7 +42,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> ExitCode {
         }
         Err(error) => {
             eprintln!("Invalid routine deployment options.");
-            return ExitCode::from(error.code);
+            return ExitCode::from(error.code());
         }
     };
     let advice = "Inspect private controller evidence and the remote release journal.";
@@ -59,7 +59,7 @@ pub(super) fn migrate(root: &Path, arguments: &[String]) -> ExitCode {
         }
         Err(error) => {
             eprintln!("Invalid migration options.");
-            return ExitCode::from(error.code);
+            return ExitCode::from(error.code());
         }
     };
     let advice = "Inspect private controller evidence and both hosts' migration records.";
@@ -81,7 +81,7 @@ fn finished(result: Result<lifecycle::Completed>, advice: &str) -> ExitCode {
         }
         Err(error) => {
             eprintln!("{} {advice}", error.message);
-            ExitCode::from(error.code)
+            ExitCode::from(error.code())
         }
     }
 }

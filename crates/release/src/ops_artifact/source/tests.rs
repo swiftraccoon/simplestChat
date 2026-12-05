@@ -158,7 +158,7 @@ async fn selected_git_hash_or_pending_refusal_checked_closes_original_file_and_p
         let clock = NativeClock;
         let deadline = Deadline::new(&clock);
         let result = Git::open(&selected, &budget, &mut Pending(pending), &deadline).await;
-        assert_eq!(result.err().unwrap().code, pending.unwrap_or(1));
+        assert_eq!(result.err().unwrap().code(), pending.unwrap_or(1));
         assert_eq!(budget.count(), 0);
         let (checked, fallback) = budget.close_counts();
         assert!(checked > 0);
@@ -184,7 +184,7 @@ fn incomplete_or_redirected_repository_checked_closes_both_original_chains() {
             Repository::open(&fixture.source, &budget)
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             1
         );
         assert_eq!(budget.count(), 0);

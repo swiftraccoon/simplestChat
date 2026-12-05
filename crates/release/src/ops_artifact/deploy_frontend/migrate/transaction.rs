@@ -538,7 +538,7 @@ async fn cutover<E: Executor>(
             Ok(found) if found == expected => return Ok(()),
             Ok(_) => {}
             // A query that failed or ran out of time is simply asked again.
-            Err(error) if error.is_child_exit() || error.code == 124 => {}
+            Err(error) if error.is_child_exit() || error.code() == 124 => {}
             Err(error) => return Err(error),
         }
         let now = plan.now()?;

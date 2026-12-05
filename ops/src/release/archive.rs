@@ -341,23 +341,10 @@ pub fn verify_retained_archive(
     manifest: &Manifest,
     mut check: impl FnMut() -> bool,
 ) -> Result<VerifiedArchive> {
-    use std::os::unix::fs::MetadataExt;
+    use crate::file_identity::same_inode_mode_owner_links_size_times as same;
     let before = file.metadata().map_err(|_| ArchiveError::Read)?;
     if !before.is_file() || before.len() == 0 || before.len() > MAX_ARCHIVE_BYTES {
         return Err(ArchiveError::Input);
-    }
-    fn same(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
-        a.dev() == b.dev()
-            && a.ino() == b.ino()
-            && a.mode() == b.mode()
-            && a.uid() == b.uid()
-            && a.gid() == b.gid()
-            && a.nlink() == b.nlink()
-            && a.len() == b.len()
-            && a.mtime() == b.mtime()
-            && a.mtime_nsec() == b.mtime_nsec()
-            && a.ctime() == b.ctime()
-            && a.ctime_nsec() == b.ctime_nsec()
     }
     struct Reader<'a, F> {
         file: &'a mut std::fs::File,

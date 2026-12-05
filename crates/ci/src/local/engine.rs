@@ -66,7 +66,7 @@ pub(super) fn text(bytes: Vec<u8>) -> Result<String> {
 }
 
 pub(super) fn interrupted(failure: &Failure) -> bool {
-    matches!(failure.code, 130 | 143)
+    matches!(failure.code(), 130 | 143)
 }
 
 fn guard(failure: Failure, message: &str) -> Failure {

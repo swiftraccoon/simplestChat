@@ -1,6 +1,7 @@
 //! Checked streaming copies of admitted payload originals into fixed release leaves.
 
 use super::*;
+use crate::file_identity;
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
@@ -72,13 +73,14 @@ pub(super) fn copy(original: &Original, path: &Path, control: &mut Control) -> R
             .sync_all()
             .map_err(|_| Error::Io)?;
         held.sync_all().map_err(|_| Error::Io)?;
-        let binding =
-            |m: &std::fs::Metadata| (m.dev(), m.ino(), m.mode(), m.uid(), m.gid(), m.nlink());
-        require(binding(&metadata) == binding(&held.metadata().map_err(|_| Error::Io)?))?;
-        require(
-            binding(&metadata)
-                == binding(&std::fs::symlink_metadata(parent).map_err(|_| Error::Changed)?),
-        )?;
+        require(file_identity::same_inode_mode_owner_links(
+            &metadata,
+            &held.metadata().map_err(|_| Error::Io)?,
+        ))?;
+        require(file_identity::same_inode_mode_owner_links(
+            &metadata,
+            &std::fs::symlink_metadata(parent).map_err(|_| Error::Changed)?,
+        ))?;
         original.check(control)
     })();
     if let Err(error) = result {

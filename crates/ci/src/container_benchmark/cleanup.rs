@@ -17,7 +17,7 @@ pub(super) fn first(slot: &mut Option<Failure>, result: Result<()>) {
     if slot.is_none()
         && let Err(e) = result
     {
-        *slot = Some(failure(e.code));
+        *slot = Some(failure(e.code()));
     }
 }
 #[derive(Deserialize, Serialize)]

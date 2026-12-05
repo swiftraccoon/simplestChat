@@ -241,7 +241,7 @@ async fn all_original_assertion_outcomes_match_the_inert_legacy_script() {
             .result
             .as_ref()
             .err()
-            .map_or(0, |error| i32::from(error.code));
+            .map_or(0, |error| i32::from(error.code()));
         if bad == "port" && expected == 0 {
             // Bash3.2's errexit ignores this failed [[ ]] command. The typed
             // implementation deliberately enforces the stated loopback check.

@@ -4,6 +4,7 @@ use super::super::{
     control::{self, Cause, Owner, Result, Window},
     files::{Dir, hex},
 };
+use crate::file_identity;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Metadata},
@@ -26,21 +27,8 @@ pub(super) fn check(owner: &mut Owner, recovery: bool) -> Result<()> {
         owner.check(Window::Body)
     }
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.is_file()
-        && b.is_file()
-        && a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
 fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
+    a.is_file() && b.is_file() && crate::file_identity::same_inode_mode_owner_links_size_times(a, b)
 }
 fn absent(parent: &Dir, name: &str, owner: &mut Owner, recovery: bool) -> Result<()> {
     check(owner, recovery)?;
@@ -429,7 +417,7 @@ impl Record {
     pub fn observe_growth(&mut self, owner: &mut Owner, recovery: bool) -> Result<()> {
         check(owner, recovery)?;
         let stamp = control::io(owner, self.file().metadata())?;
-        if !binding(&self.stamp, &stamp) || self.stamp.nlink() != stamp.nlink() {
+        if !file_identity::same_regular_inode_mode_owner_links(&self.stamp, &stamp) {
             return control::failed(owner, Cause::Changed);
         }
         let (count, hash) = digest(self.file(), stamp.len(), owner, recovery)?;
@@ -494,10 +482,9 @@ impl Record {
     }
     pub fn renamed(&mut self, name: &str, owner: &mut Owner, recovery: bool) -> Result<()> {
         let stamp = control::io(owner, self.file().metadata())?;
-        if !binding(&self.stamp, &stamp)
-            || self.stamp.nlink() != stamp.nlink()
-            || self.stamp.len() != stamp.len()
-            || (self.stamp.mtime(), self.stamp.mtime_nsec()) != (stamp.mtime(), stamp.mtime_nsec())
+        if !self.stamp.is_file()
+            || !stamp.is_file()
+            || !file_identity::same_inode_mode_owner_links_size_mtime(&self.stamp, &stamp)
         {
             return control::failed(owner, Cause::Changed);
         }
@@ -526,8 +513,7 @@ impl Record {
         )?;
         let stamp = control::io(owner, self.file().metadata())?;
         if !stamp.is_file()
-            || self.stamp.dev() != stamp.dev()
-            || self.stamp.ino() != stamp.ino()
+            || !file_identity::same_inode(&self.stamp, &stamp)
             || self.stamp.uid() != stamp.uid()
             || self.stamp.gid() != stamp.gid()
             || self.stamp.nlink() != stamp.nlink()
@@ -561,10 +547,10 @@ impl Record {
             } else {
                 stamp.nlink() == 0
             };
-        if !binding(&self.stamp, &stamp)
+        if !self.stamp.is_file()
+            || !stamp.is_file()
             || !links
-            || self.stamp.len() != stamp.len()
-            || (self.stamp.mtime(), self.stamp.mtime_nsec()) != (stamp.mtime(), stamp.mtime_nsec())
+            || !file_identity::same_inode_mode_owner_size_mtime(&self.stamp, &stamp)
         {
             return control::failed(owner, Cause::Changed);
         }

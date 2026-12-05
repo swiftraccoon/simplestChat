@@ -563,7 +563,7 @@ async fn output_rehash_membership_modes_and_known_signal_deadline_fences() {
             hydrate(&r, &cache, &run, &mut ex, &Deadline::new(&clock))
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             code
         );
         cache.finish().unwrap();
@@ -579,7 +579,7 @@ async fn output_rehash_membership_modes_and_known_signal_deadline_fences() {
         archive::inflate(&valid(), &mut executor(), &d)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
 }

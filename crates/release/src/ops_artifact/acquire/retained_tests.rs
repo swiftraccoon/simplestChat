@@ -227,7 +227,7 @@ async fn late_verifier_failure_and_final_replay_signal_preserve_failure() {
         } else {
             fake.replay_cancel = code;
         }
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, code);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), code);
         assert_eq!(fake.calls, 8);
     }
 }
@@ -287,7 +287,7 @@ async fn retained_transfer_signals_and_deadline_join_original_source_before_retu
                 .await
                 .unwrap()
                 .unwrap_err()
-                .code,
+                .code(),
             code
         );
         assert!(closed.load(Ordering::SeqCst));

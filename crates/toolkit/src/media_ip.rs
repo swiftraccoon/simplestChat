@@ -79,7 +79,11 @@ fn mapped(error: anyhow::Error) -> Failure {
     let code = error
         .downcast_ref::<crate::test_env::Stop>()
         .map(|stop| stop.code)
-        .or_else(|| error.downcast_ref::<Failure>().map(|failure| failure.code))
+        .or_else(|| {
+            error
+                .downcast_ref::<Failure>()
+                .map(|failure| failure.code())
+        })
         .unwrap_or(1);
     failure(code)
 }
@@ -136,8 +140,8 @@ pub fn run(_root: &Path, arguments: &[String]) -> Result<ExitCode> {
     match result {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
-            eprintln!("{}", failure(error.code).message);
-            Ok(ExitCode::from(error.code))
+            eprintln!("{}", failure(error.code()).message);
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

@@ -422,11 +422,11 @@ fn dropping_a_pending_read_keeps_original_buffers_and_resumes_actual_pipe_bytes(
         let mut streams = Streams::new(OUT_LIMIT);
         let mut observed = Observation::new();
         match ChildStdout::from_std(stdout) {
-            Ok(pipe) => streams.stdout = Some(pipe),
+            Ok(pipe) => streams.pipes.stdout = Some(pipe),
             Err(_) => owner.record(Cause::Io),
         }
         match ChildStderr::from_std(stderr) {
-            Ok(pipe) => streams.stderr = Some(pipe),
+            Ok(pipe) => streams.pipes.stderr = Some(pipe),
             Err(_) => owner.record(Cause::Io),
         }
         let faults = Faults::default();

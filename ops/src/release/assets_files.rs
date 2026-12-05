@@ -2,6 +2,9 @@
 //! bound across rename/link operations; every acquired File gets a close attempt.
 
 use super::{Result, fail, require};
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as stable;
 use rustix::fs::{AtFlags, Mode, OFlags};
 use sha2::{Digest, Sha256};
 use std::{
@@ -53,24 +56,9 @@ impl Access {
         result.and(observed)
     }
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn stable(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
+
 fn link_change(a: &Metadata, b: &Metadata, delta: i64) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec()) == (b.mtime(), b.mtime_nsec())
+    file_identity::same_inode_mode_owner_size_mtime(a, b)
         && a.nlink().checked_add_signed(delta) == Some(b.nlink())
 }
 pub(super) fn component(name: &str) -> Result<()> {
@@ -994,10 +982,7 @@ impl<T: BorrowMut<Fs>> ScopedFs<'_, '_, T> {
         let result = (|| {
             require(link_change(old, new, delta), "asset_operation_failed")?;
             for record in &mut self.records {
-                if record.active
-                    && record.stamp.dev() == old.dev()
-                    && record.stamp.ino() == old.ino()
-                {
+                if record.active && file_identity::same_inode(&record.stamp, old) {
                     require(stable(&record.stamp, old), "asset_operation_failed")?;
                     record.stamp = new.clone();
                 }
@@ -1103,7 +1088,7 @@ impl<T: BorrowMut<Fs>> ScopedFs<'_, '_, T> {
             require(
                 replaced
                     .as_ref()
-                    .is_none_or(|stamp| stamp.dev() != old.dev() || stamp.ino() != old.ino()),
+                    .is_none_or(|stamp| !file_identity::same_inode(stamp, &old)),
                 "asset_operation_failed",
             )?;
             let held = File::from(self.scope.sys(|| {
@@ -1137,9 +1122,7 @@ impl<T: BorrowMut<Fs>> ScopedFs<'_, '_, T> {
                 self.refresh(&old, &stamp, 0)?;
                 if let Some(before) = replaced
                     && let Some(other) = self.records.iter().find(|record| {
-                        record.active
-                            && record.stamp.dev() == before.dev()
-                            && record.stamp.ino() == before.ino()
+                        record.active && file_identity::same_inode(&record.stamp, &before)
                     })
                 {
                     let stamp = self.visible(other.parent, &other.name, false)?;
@@ -1161,32 +1144,31 @@ impl<T: BorrowMut<Fs>> ScopedFs<'_, '_, T> {
     }
     pub fn unlink(&mut self, entry: Entry) -> Result<()> {
         self.scope.check()?;
-        let result = (|| {
-            self.check_entry(entry)?;
-            let record = &self.records[entry];
-            let before = record.stamp.clone();
-            self.access
-                .event("unlink-file", &self.path(record.parent, &record.name))?;
-            self.check_entry(entry)?;
-            let record = &self.records[entry];
-            self.scope.sys(|| {
-                rustix::fs::unlinkat(
-                    self.fd(record.parent),
-                    record.name.as_str(),
-                    AtFlags::empty(),
-                )
-            })?;
-            self.records[entry].active = false;
-            if let Some(other) = self.records.iter().find(|record| {
-                record.active
-                    && record.stamp.dev() == before.dev()
-                    && record.stamp.ino() == before.ino()
-            }) {
-                let stamp = self.visible(other.parent, &other.name, false)?;
-                self.refresh(&before, &stamp, -1)?;
-            }
-            Ok(())
-        })();
+        let result =
+            (|| {
+                self.check_entry(entry)?;
+                let record = &self.records[entry];
+                let before = record.stamp.clone();
+                self.access
+                    .event("unlink-file", &self.path(record.parent, &record.name))?;
+                self.check_entry(entry)?;
+                let record = &self.records[entry];
+                self.scope.sys(|| {
+                    rustix::fs::unlinkat(
+                        self.fd(record.parent),
+                        record.name.as_str(),
+                        AtFlags::empty(),
+                    )
+                })?;
+                self.records[entry].active = false;
+                if let Some(other) = self.records.iter().find(|record| {
+                    record.active && file_identity::same_inode(&record.stamp, &before)
+                }) {
+                    let stamp = self.visible(other.parent, &other.name, false)?;
+                    self.refresh(&before, &stamp, -1)?;
+                }
+                Ok(())
+            })();
         self.scope.observed(&result);
         result.and_then(|value| {
             self.scope.check()?;

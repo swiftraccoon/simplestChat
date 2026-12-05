@@ -2,6 +2,7 @@
 #![cfg(target_os = "linux")]
 
 use super::*;
+use crate::file_identity;
 use std::{
     os::unix::fs::PermissionsExt,
     sync::{
@@ -106,7 +107,7 @@ fn closed_duplicate(number: i32, original: &Original) -> bool {
     let expected = original.file().unwrap().metadata().unwrap();
     // A parallel test may reuse the number; it must not retain our unique inode.
     !fs::metadata(format!("/proc/self/fd/{number}"))
-        .is_ok_and(|now| now.dev() == expected.dev() && now.ino() == expected.ino())
+        .is_ok_and(|now| file_identity::same_inode(&now, &expected))
 }
 
 #[derive(Clone, Copy)]

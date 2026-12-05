@@ -75,8 +75,8 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
     match result {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
-            eprintln!("Load image preparation failed (status {}).", error.code);
-            Ok(ExitCode::from(error.code))
+            eprintln!("Load image preparation failed (status {}).", error.code());
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

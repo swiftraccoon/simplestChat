@@ -160,7 +160,7 @@ async fn whole_native_controller_matches_actual_js_common_domain_reports() {
             e.cases.get_mut(&tools::Role::Logs).unwrap().0 = bytes.as_bytes().to_vec();
         }
         let result = execute::run(&f.config, &mut e, &f.clock, &f.paths).await;
-        let status = result.err().map_or(0, |e| e.code);
+        let status = result.err().map_or(0, |e| e.code());
         let mut report = f.report();
         report.as_object_mut().unwrap().remove("startedAt");
         report.as_object_mut().unwrap().remove("finishedAt");

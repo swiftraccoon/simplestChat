@@ -11,6 +11,8 @@ use crate::{
 };
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat};
 use serde::Serialize;
+use simplestchat_ops::file_identity;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     cell::RefCell,
@@ -29,33 +31,7 @@ const FLAGS: OFlags = OFlags::RDONLY
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure(1))
 }
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    (
-        a.dev(),
-        a.ino(),
-        a.mode(),
-        a.uid(),
-        a.gid(),
-        a.nlink(),
-        a.len(),
-        a.mtime(),
-        a.mtime_nsec(),
-        a.ctime(),
-        a.ctime_nsec(),
-    ) == (
-        b.dev(),
-        b.ino(),
-        b.mode(),
-        b.uid(),
-        b.gid(),
-        b.nlink(),
-        b.len(),
-        b.mtime(),
-        b.mtime_nsec(),
-        b.ctime(),
-        b.ctime_nsec(),
-    )
-}
+
 fn dir_private(dir: &Directory, uid: u32, gid: u32) -> Result<()> {
     let m = dir.file().metadata().map_err(|_| failure(1))?;
     if !m.is_dir() || m.mode() & 0o7777 != 0o700 || m.uid() != uid || m.gid() != gid {
@@ -296,12 +272,7 @@ fn write(
         #[cfg(test)]
         write_fault(dir, &f)?;
         let before = f.metadata().map_err(|_| failure(1))?;
-        if before.dev() != initial.dev()
-            || before.ino() != initial.ino()
-            || before.mode() != initial.mode()
-            || before.uid() != initial.uid()
-            || before.gid() != initial.gid()
-            || before.nlink() != initial.nlink()
+        if !file_identity::same_inode_mode_owner_links(&before, &initial)
             || before.len() != bytes.len() as u64
         {
             return Err(failure(1));
@@ -319,16 +290,7 @@ fn write(
         rustix::fs::renameat_with(dir.file(), temp.as_str(), dir.file(), name, flags)
             .map_err(|_| failure(1))?;
         let after = f.metadata().map_err(|_| failure(1))?;
-        if after.dev() != before.dev()
-            || after.ino() != before.ino()
-            || after.mode() != before.mode()
-            || after.uid() != before.uid()
-            || after.gid() != before.gid()
-            || after.nlink() != 1
-            || after.len() != before.len()
-            || after.mtime() != before.mtime()
-            || after.mtime_nsec() != before.mtime_nsec()
-        {
+        if !file_identity::same_inode_mode_owner_size_mtime(&after, &before) || after.nlink() != 1 {
             return Err(failure(1));
         }
         dir.check(name, &after).map_err(|_| failure(1))?;
@@ -870,8 +832,7 @@ impl Output {
                     .map_err(|_| failure(1))?;
                 }
                 let after = raw.metadata().map_err(|_| failure(1))?;
-                if after.dev() != before.dev()
-                    || after.ino() != before.ino()
+                if !file_identity::same_inode(&after, &before)
                     || after.mode() != before.mode()
                     || after.uid() != paths.guest_uid
                     || after.gid() != paths.guest_gid
@@ -1026,13 +987,9 @@ impl Reader {
         let read = (|| {
             let seal = seal.ok_or_else(|| failure(1))?;
             let before = self.file.metadata().map_err(|_| failure(1))?;
-            if before.dev() != self.initial.dev()
-                || before.ino() != self.initial.ino()
-                || before.uid() != self.initial.uid()
-                || before.gid() != self.initial.gid()
+            if !file_identity::same_inode_mode_owner(&before, &self.initial)
                 || !same(&before, &seal.metadata)
                 || before.len() != seal.bytes
-                || before.mode() != self.initial.mode()
                 || before.nlink() != 0
                 || before.len() > maximum
             {
@@ -1118,11 +1075,7 @@ fn anonymous(dir: &Directory, budget: &Budget, name: &str) -> Result<(File, Read
             #[cfg(test)]
             write_fault(dir, &writer)?;
             let after = reader.metadata().map_err(|_| failure(1))?;
-            if after.dev() != m.dev()
-                || after.ino() != m.ino()
-                || after.mode() != m.mode()
-                || after.uid() != m.uid()
-                || after.gid() != m.gid()
+            if !file_identity::same_inode_mode_owner(&after, &m)
                 || after.nlink() != 0
                 || after.len() != 0
                 || after.mtime() != m.mtime()
@@ -1371,11 +1324,7 @@ impl Token {
         }
         let admitted = (|| {
             let stamp = reader.file.metadata().map_err(|_| failure(1))?;
-            if stamp.dev() != reader.initial.dev()
-                || stamp.ino() != reader.initial.ino()
-                || stamp.mode() != reader.initial.mode()
-                || stamp.uid() != reader.initial.uid()
-                || stamp.gid() != reader.initial.gid()
+            if !file_identity::same_inode_mode_owner(&stamp, &reader.initial)
                 || stamp.nlink() != 0
                 || stamp.len() != bytes.len() as u64
             {

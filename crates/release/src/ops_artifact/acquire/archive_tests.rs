@@ -189,7 +189,7 @@ fn refused_before_sink(bytes: &[u8]) {
     let error = archive::extract(&mut file, &mut sink, &mut || Ok(()))
         .err()
         .unwrap();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert_eq!(sink.begun, 0);
     assert!(sink.values.is_empty());
     nix::unistd::close(file).unwrap();
@@ -337,7 +337,7 @@ fn member_caps_and_sparse_zip_size_refuse_without_payload_allocation() {
         archive::extract(&mut file, &mut sink, &mut || Ok(()))
             .err()
             .unwrap()
-            .code,
+            .code(),
         1
     );
     assert_eq!(sink.begun, 0);
@@ -405,7 +405,7 @@ fn deflate_terminal_status_crc_and_exact_compressed_consumption_are_required() {
             archive::extract(&mut file, &mut sink, &mut || Ok(()))
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             1
         );
         assert_eq!(sink.begun, 1);
@@ -454,7 +454,7 @@ fn checkpoint_and_sink_failures_keep_known_status_without_admitting_later_member
             let error = archive::extract(&mut file, &mut sink, &mut || Ok(()))
                 .err()
                 .unwrap();
-            assert_eq!(error.code, code);
+            assert_eq!(error.code(), code);
             assert_eq!(sink.begun, 1);
             assert!(sink.current.is_some());
             nix::unistd::close(file).unwrap();
@@ -465,7 +465,7 @@ fn checkpoint_and_sink_failures_keep_known_status_without_admitting_later_member
     let error = archive::extract(&mut file, &mut sink, &mut || Err(super::failure(143)))
         .err()
         .unwrap();
-    assert_eq!(error.code, 143);
+    assert_eq!(error.code(), 143);
     assert_eq!(sink.begun, 0);
     nix::unistd::close(file).unwrap();
 }

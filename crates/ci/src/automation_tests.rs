@@ -168,7 +168,7 @@ fn a_failed_quality_or_syntax_check_preserves_status_and_cannot_run_later_steps(
                 Ok(())
             }
         });
-        assert_eq!(result.unwrap_err().code, 37);
+        assert_eq!(result.unwrap_err().code(), 37);
         assert_eq!(called, failing + 1);
     }
     for arguments in [

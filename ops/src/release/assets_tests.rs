@@ -1,5 +1,6 @@
 //! Owned fixture tests for the complete transaction and shared workload lock.
 use super::*;
+use crate::file_identity;
 use std::{
     cell::Cell,
     fs,
@@ -659,7 +660,7 @@ fn final_close_failures_still_close_every_retained_file_owner() {
         // No unsafe borrowed descriptor is reconstructed. /dev/fd metadata may
         // be absent or refer to a subsequently reused FD, never this owner.
         if let Ok(observed) = fs::metadata(format!("/dev/fd/{fd}")) {
-            assert!((observed.dev(), observed.ino()) != (original.dev(), original.ino()));
+            assert!(!file_identity::same_inode(&observed, &original));
         }
     }
     fixture.guard().finish().unwrap();

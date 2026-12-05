@@ -4,6 +4,8 @@ use super::super::{
     control::{self, Cause, Owner, Result, Window},
     files::{Dir, Retained},
 };
+use crate::file_identity;
+use crate::file_identity::same_regular_inode_mode_owner_links as binding;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Metadata},
@@ -58,16 +60,6 @@ fn checkpoint(owner: &mut Owner, final_work: bool) -> Result<()> {
         owner.check(Window::Body)
     }
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.is_file()
-        && b.is_file()
-        && a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
 fn digest(file: &File, owner: &mut Owner, final_work: bool) -> Result<(u64, String)> {
     let mut bytes = vec![0; 65536];
     let mut offset = 0_u64;
@@ -96,19 +88,9 @@ impl Pending {
         let file = self.file.as_ref().ok_or(Cause::Close)?;
         let current = control::io(owner, file.metadata())?;
         let stamp = self.original.as_ref().ok_or(Cause::Changed)?;
-        if !binding(stamp, &current)
-            || stamp.len() != current.len()
-            || (
-                stamp.mtime(),
-                stamp.mtime_nsec(),
-                stamp.ctime(),
-                stamp.ctime_nsec(),
-            ) != (
-                current.mtime(),
-                current.mtime_nsec(),
-                current.ctime(),
-                current.ctime_nsec(),
-            )
+        if !stamp.is_file()
+            || !current.is_file()
+            || !file_identity::same_inode_mode_owner_links_size_times(stamp, &current)
         {
             return control::failed(owner, Cause::Changed);
         }
@@ -180,14 +162,14 @@ impl Records {
         let selected = control::io(owner, input.metadata())?;
         if let Some(original) = &self.initial_journal {
             let stamp = control::io(owner, original.file().metadata())?;
-            if selected.dev() == stamp.dev() && selected.ino() == stamp.ino() {
+            if file_identity::same_inode(&selected, &stamp) {
                 return Ok(true);
             }
         }
         for item in &self.files {
             owner.check(Window::Body)?;
             let stamp = control::io(owner, item.file.as_ref().ok_or(Cause::Close)?.metadata())?;
-            if selected.dev() == stamp.dev() && selected.ino() == stamp.ino() {
+            if file_identity::same_inode(&selected, &stamp) {
                 return Ok(true);
             }
         }

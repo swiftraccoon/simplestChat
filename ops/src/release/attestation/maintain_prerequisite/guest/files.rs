@@ -1,6 +1,9 @@
 //! Original no-follow descriptors and exact role profiles.
 
 use super::{Error, Result, control::Control};
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner_links as binding;
+pub(super) use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Metadata, OpenOptions},
@@ -26,26 +29,7 @@ pub(super) fn close(file: File, control: &mut Control) -> Result<()> {
     }
     control.check()
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    (a.dev(), a.ino(), a.mode(), a.uid(), a.gid(), a.nlink())
-        == (b.dev(), b.ino(), b.mode(), b.uid(), b.gid(), b.nlink())
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && (
-            a.len(),
-            a.mtime(),
-            a.mtime_nsec(),
-            a.ctime(),
-            a.ctime_nsec(),
-        ) == (
-            b.len(),
-            b.mtime(),
-            b.mtime_nsec(),
-            b.ctime(),
-            b.ctime_nsec(),
-        )
-}
+
 pub(super) struct Original {
     pub path: PathBuf,
     pub sha256: String,
@@ -405,8 +389,7 @@ impl Original {
             )
             .map_err(|_| Error::Io)?;
             let held = self.file()?.metadata().map_err(|_| Error::Io)?;
-            if held.dev() != self.before.dev()
-                || held.ino() != self.before.ino()
+            if !file_identity::same_inode(&held, &self.before)
                 || held.nlink() != 0
                 || self.hash(control)? != self.sha256
             {

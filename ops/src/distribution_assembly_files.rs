@@ -2,6 +2,8 @@
 //! shared snapshot reader; no payload name or namespace comes from an input.
 
 use super::{Digest, Failure};
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_size_times as same;
 use crate::files::Snapshot;
 use nix::fcntl::{OFlag, open, openat};
 use nix::sys::stat::Mode;
@@ -23,19 +25,7 @@ const PREPARATION: &str = "ops-preparation.json";
 fn close(file: File) -> Result<(), Failure> {
     nix::unistd::close(file).map_err(|_| Failure::Close)
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
+
 pub(super) fn input_path(path: &Path) -> bool {
     path.is_absolute()
         && path.as_os_str().len() <= 4096

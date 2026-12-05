@@ -1,7 +1,8 @@
 //! Actual inert child fixtures for the shared Native combined-log mode.
 
 use super::*;
-use crate::{bounded_log::Log, command::Program};
+use crate::{bounded_log::Log, command::Program, tests::ran_in_private_descriptor_process};
+use simplestchat_ops::file_identity;
 use simplestchat_toolkit::replay::replay_selected;
 use std::{
     fs::{self, File, OpenOptions},
@@ -136,6 +137,9 @@ fn closed(descriptors: &[i32]) {
 
 #[tokio::test]
 async fn selected_zstd_keeps_binary_stdout_separate_and_consumes_current_input_cursor() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     let fixture = Fixture::new(concat!(
         "[ \"$#\" -eq 1 ] && [ \"$1\" = literal-argument ] || exit 1\n",
         "/bin/cat\n",
@@ -168,6 +172,9 @@ async fn selected_zstd_keeps_binary_stdout_separate_and_consumes_current_input_c
 
 #[tokio::test]
 async fn separate_mode_retires_descendants_before_finishing_both_pipe_eofs() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use std::os::unix::process::CommandExt;
     let mut unrelated = std::process::Command::new("/bin/sleep");
     unrelated.arg("30").process_group(0);
@@ -201,6 +208,9 @@ async fn separate_mode_retires_descendants_before_finishing_both_pipe_eofs() {
 
 #[tokio::test]
 async fn either_separate_stream_overflow_refuses_success_and_closes_both_logs() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for stream in [1, 2] {
         let fixture = Fixture::new(&format!(
             concat!(
@@ -214,7 +224,7 @@ async fn either_separate_stream_overflow_refuses_success_and_closes_both_logs() 
         let (command, descriptors) = fixture.separate(8, 8);
         let mut native = fixture.native(signals());
         let error = native.run(command).await.unwrap_err();
-        assert_eq!(error.code, 1);
+        assert_eq!(error.code(), 1);
         assert!(!error.message.contains("PRIVATE"));
         assert!(native.cleanup_passed());
         assert_eq!(
@@ -233,6 +243,9 @@ async fn either_separate_stream_overflow_refuses_success_and_closes_both_logs() 
 
 #[tokio::test]
 async fn separate_known_statuses_survive_unproven_retirement_and_close_input() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for code in [124, 130, 143] {
         let fixture = Fixture::new(IDLE);
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -251,7 +264,7 @@ async fn separate_known_statuses_survive_unproven_retirement_and_close_input() {
             }
         };
         let (result, ()) = tokio::join!(native.execute_with(command, &Unproven), cancel);
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(!native.cleanup_passed());
         closed(&descriptors);
     }
@@ -263,7 +276,7 @@ async fn separate_known_statuses_survive_unproven_retirement_and_close_input() {
             .execute_with(command, &UnprovenCleanup)
             .await
             .unwrap_err();
-        assert_eq!(error.code, if code == 0 { 1 } else { code });
+        assert_eq!(error.code(), if code == 0 { 1 } else { code });
         assert!(!native.cleanup_passed());
         closed(&descriptors);
     }
@@ -293,6 +306,9 @@ impl Finalizer for ChangeFinalLog {
 
 #[tokio::test]
 async fn final_sink_failure_attempts_peer_closes_and_preserves_known_primary() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for code in [0, 42, 124, 130, 143] {
         let fixture = Fixture::new(&format!(
             concat!(
@@ -321,7 +337,7 @@ async fn final_sink_failure_attempts_peer_closes_and_preserves_known_primary() {
         };
         let finalizer = ChangeFinalLog(fixture.path.join("stdout.bin"));
         let (result, ()) = tokio::join!(native.execute_with(command, &finalizer), cancel);
-        assert_eq!(result.unwrap_err().code, if code == 0 { 1 } else { code });
+        assert_eq!(result.unwrap_err().code(), if code == 0 { 1 } else { code });
         assert!(native.cleanup_passed());
         closed(&descriptors);
     }
@@ -329,6 +345,9 @@ async fn final_sink_failure_attempts_peer_closes_and_preserves_known_primary() {
 
 #[tokio::test]
 async fn paired_setup_and_spawn_refusals_settle_every_unique_owner_without_dispatch() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for failure in [
         "capture",
         "combined",
@@ -389,7 +408,7 @@ async fn paired_setup_and_spawn_refusals_settle_every_unique_owner_without_dispa
             sender.send(143).unwrap();
         }
         let mut native = fixture.native(Signals::injected(receiver));
-        assert_eq!(native.run(command).await.unwrap_err().code, expected);
+        assert_eq!(native.run(command).await.unwrap_err().code(), expected);
         assert!(!fixture.path.join("dispatched").exists());
         assert!(native.cleanup_passed());
         closed(&descriptors);
@@ -398,6 +417,9 @@ async fn paired_setup_and_spawn_refusals_settle_every_unique_owner_without_dispa
 
 #[tokio::test]
 async fn invalid_or_borrowed_input_cannot_skip_unique_peer_log_settlement() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use std::os::fd::AsRawFd;
     for kind in ["writable", "directory", "pipe", "borrowed"] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
@@ -432,7 +454,7 @@ async fn invalid_or_borrowed_input_cannot_skip_unique_peer_log_settlement() {
         }
         command.stdin = Some(input);
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 1);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 1);
         assert!(!fixture.path.join("dispatched").exists());
         closed(&descriptors);
         if let Some(input) = retained {
@@ -447,6 +469,9 @@ async fn invalid_or_borrowed_input_cannot_skip_unique_peer_log_settlement() {
 
 #[tokio::test]
 async fn unforwarded_and_borrowed_log_refusals_close_unique_input_and_sink_peers() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for borrowed in [false, true] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
         let (mut command, mut descriptors) = fixture.separate(128, 128);
@@ -475,7 +500,9 @@ async fn unforwarded_and_borrowed_log_refusals_close_unique_input_and_sink_peers
 
 #[tokio::test]
 async fn zstd_proof_is_disjoint_and_parent_stdio_clone_closes_before_body_settlement() {
-    use std::os::unix::fs::MetadataExt;
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     let fixture = Fixture::new(concat!(
         "printf ready >\"$root/ready\"\n",
         "while [ ! -e \"$root/release\" ]; do /bin/sleep 0.005; done\n",
@@ -499,7 +526,7 @@ async fn zstd_proof_is_disjoint_and_parent_stdio_clone_closes_before_body_settle
         let aliases = fs::read_dir("/dev/fd")
             .unwrap()
             .filter_map(|entry| fs::metadata(entry.ok()?.path()).ok())
-            .filter(|value| value.dev() == stamp.dev() && value.ino() == stamp.ino())
+            .filter(|value| file_identity::same_inode(value, &stamp))
             .count();
         assert_eq!(aliases, 1, "transferred stdio clone remained in the parent");
         fs::write(fixture.path.join("release"), b"release").unwrap();
@@ -523,7 +550,7 @@ async fn zstd_proof_is_disjoint_and_parent_stdio_clone_closes_before_body_settle
             command.zstd = Some(proof.clone());
         }
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 1);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 1);
         assert!(!fixture.path.join("dispatched").exists());
         closed(&descriptors);
         Arc::try_unwrap(proof).unwrap().close().unwrap();
@@ -539,6 +566,9 @@ fn manual_tools(fixture: &Fixture) -> crate::load_generator_image::tools::Tools 
 
 #[tokio::test]
 async fn manual_git_and_docker_use_retained_selection_after_path_poisoning() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     let fixture = Fixture::new(concat!(
         "[ \"$#\" -eq 1 ] && [ \"$1\" = literal-argument ] || exit 1\n",
         "printf '%s' \"${0##*/}\"\n",
@@ -597,6 +627,9 @@ async fn manual_git_and_docker_use_retained_selection_after_path_poisoning() {
 
 #[tokio::test]
 async fn manual_tool_capsules_refuse_cross_roles_and_multiple_proofs_before_dispatch() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for case in ["git-as-docker", "docker-as-git", "extra-proof", "node"] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
         let tools = manual_tools(&fixture);
@@ -624,7 +657,7 @@ async fn manual_tool_capsules_refuse_cross_roles_and_multiple_proofs_before_disp
             }
         }
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 1);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 1);
         assert!(!fixture.path.join("dispatched").exists());
         assert!(native.cleanup_passed());
         closed(&descriptors);
@@ -634,6 +667,9 @@ async fn manual_tool_capsules_refuse_cross_roles_and_multiple_proofs_before_disp
 
 #[tokio::test]
 async fn changed_manual_tool_binding_refuses_without_ambient_fallback() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     for program in [Program::Git, Program::Docker] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
         let tools = manual_tools(&fixture);
@@ -645,7 +681,7 @@ async fn changed_manual_tool_binding_refuses_without_ambient_fallback() {
         command.program = program;
         command.load_image = tools.invocation(program);
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 1);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 1);
         assert!(!fixture.path.join("dispatched").exists());
         closed(&descriptors);
         assert!(tools.finish().is_err());
@@ -706,7 +742,7 @@ async fn overflow_caps_real_file_and_retires_the_child_without_echoing_output() 
     ));
     let mut native = fixture.native(signals());
     let error = native.run(fixture.request(32)).await.unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(!error.message.contains("PRIVATE-SENTINEL"));
     assert_eq!(fixture.bytes().len(), 32);
     assert!(native.cleanup_passed());
@@ -735,10 +771,48 @@ async fn combined_timeout_and_interrupt_keep_status_after_closed_log_and_group_c
             }
         };
         let (result, ()) = tokio::join!(native.run(command), cancel);
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert_eq!(fixture.bytes(), b"private-output\n");
         assert!(native.cleanup_passed());
     }
+}
+
+#[tokio::test]
+async fn timeout_preserves_status_and_reaps_the_owned_group() {
+    use rustix::process::{Pid, test_kill_process, test_kill_process_group};
+    use std::cell::Cell;
+
+    // The deadline can expire before the fixture shell runs its first line.
+    // The supervisor owns the group PID as soon as it spawns the command.
+    struct ObservedGroup(Cell<Option<Pid>>);
+    impl Finalizer for ObservedGroup {
+        async fn finish(&self, group: &mut Group) -> (bool, Result<std::process::ExitStatus>) {
+            self.0.set(Some(group.pid()));
+            Finalize.finish(group).await
+        }
+    }
+
+    let fixture = Fixture::new("trap '' TERM\nexec /bin/sleep 30");
+    let mut native = fixture.native(signals());
+    let mut command = Command::capture(Program::Docker, &[]);
+    command.timeout = Duration::from_millis(200);
+    command.grace = Duration::from_millis(30);
+    let observed = ObservedGroup(Cell::new(None));
+    let result = tokio::time::timeout(
+        Duration::from_secs(4),
+        native.execute_with(command, &observed),
+    )
+    .await
+    .expect("command exceeded its timeout and cleanup budget");
+
+    assert_eq!(result.unwrap_err().code(), 124);
+    assert!(native.cleanup_passed());
+    let pid = observed
+        .0
+        .get()
+        .expect("the native supervisor owned a group");
+    assert_eq!(test_kill_process(pid), Err(rustix::io::Errno::SRCH));
+    assert_eq!(test_kill_process_group(pid), Err(rustix::io::Errno::SRCH));
 }
 
 struct Unproven;
@@ -776,7 +850,7 @@ async fn known_timeout_and_interrupt_survive_unproven_terminal_or_reap() {
                 }
             };
             let (result, ()) = tokio::join!(native.execute_with(command, &Unproven), cancel);
-            assert_eq!(result.unwrap_err().code, code);
+            assert_eq!(result.unwrap_err().code(), code);
             assert!(!native.cleanup_passed());
         }
     }
@@ -804,7 +878,7 @@ async fn reaped_nonzero_status_survives_unproven_cleanup_while_zero_is_refused()
                 .execute_with(command, &UnprovenCleanup)
                 .await
                 .unwrap_err();
-            assert_eq!(error.code, if code == 0 { 1 } else { code });
+            assert_eq!(error.code(), if code == 0 { 1 } else { code });
             assert!(!native.cleanup_passed());
         }
     }
@@ -812,6 +886,9 @@ async fn reaped_nonzero_status_survives_unproven_cleanup_while_zero_is_refused()
 
 #[tokio::test]
 async fn setup_spawn_and_prior_cancel_failures_finish_every_admitted_log_descriptor() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use std::os::fd::AsRawFd;
     for failure in ["mode", "role", "missing", "permission", "cancel"] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
@@ -855,7 +932,7 @@ async fn setup_spawn_and_prior_cancel_failures_finish_every_admitted_log_descrip
             sender.send(143).unwrap();
         }
         let mut native = fixture.native(Signals::injected(receiver));
-        assert_eq!(native.run(command).await.unwrap_err().code, expected);
+        assert_eq!(native.run(command).await.unwrap_err().code(), expected);
         assert!(!fixture.path.join("dispatched").exists());
         assert!(native.cleanup_passed());
         for fd in [output_fd, pipe_fds[0], pipe_fds[1]] {
@@ -896,7 +973,7 @@ async fn interruption_during_final_log_completion_cannot_return_zero() {
         close(writer);
     };
     let (result, ()) = tokio::join!(native.execute_with(command, &finalizer), cancel);
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(native.cleanup_passed());
     assert_eq!(fixture.bytes(), b"closed child\n");
 }
@@ -950,7 +1027,7 @@ async fn replay_known_interrupt_and_timeout_survive_unproven_finalization() {
             ),
             cancel
         );
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
     }
 }
 
@@ -977,7 +1054,7 @@ async fn replay_unfit_deadline_cannot_dispatch_and_pending_interrupt_has_precede
             std::time::Instant::now(),
         )
         .await;
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(!fixture.path.join("dispatched").exists());
     }
 }
@@ -1007,13 +1084,36 @@ async fn factored_replay_keeps_literal_role_bytes_and_selected_executable_proof(
             &fixture.path.join("docker"),
         )
         .await;
-        assert!(outcome.admitted && outcome.settled);
+        assert_eq!(
+            outcome.group,
+            simplestchat_toolkit::replay::ReplayGroup::Settled
+        );
         assert_eq!(outcome.result.is_ok(), !changed);
         assert_eq!(
             fs::read(fixture.path.join("replayed")).unwrap(),
             b"192.0.2.44\n"
         );
     }
+}
+
+#[tokio::test]
+async fn replay_child_failure_can_have_proven_cleanup() {
+    let fixture = Fixture::new("exit 7");
+    let outcome = replay_selected(
+        &fixture.path,
+        &fixture.environment,
+        &mut signals(),
+        b"",
+        false,
+        std::time::Instant::now() + Duration::from_secs(30),
+        &fixture.path.join("docker"),
+    )
+    .await;
+    assert_eq!(
+        outcome.group,
+        simplestchat_toolkit::replay::ReplayGroup::Settled
+    );
+    assert!(outcome.result.is_err());
 }
 
 #[tokio::test]
@@ -1029,7 +1129,11 @@ async fn factored_replay_refuses_missing_proof_or_pending_outcome_without_dispat
         &fixture.path.join("missing"),
     )
     .await;
-    assert!(!missing.admitted && !missing.settled && missing.result.is_err());
+    assert_eq!(
+        missing.group,
+        simplestchat_toolkit::replay::ReplayGroup::NotStarted
+    );
+    assert!(missing.result.is_err());
     for code in [124, 130, 143] {
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         if code != 124 {
@@ -1045,14 +1149,20 @@ async fn factored_replay_refuses_missing_proof_or_pending_outcome_without_dispat
             &fixture.path.join("docker"),
         )
         .await;
-        assert!(outcome.admitted && !outcome.settled);
-        assert_eq!(outcome.result.unwrap_err().code, code);
+        assert_eq!(
+            outcome.group,
+            simplestchat_toolkit::replay::ReplayGroup::NotStarted
+        );
+        assert_eq!(outcome.result.unwrap_err().code(), code);
         assert!(!fixture.path.join("dispatched").exists());
     }
 }
 
 #[tokio::test]
 async fn mdns_evidence_distinguishes_actual_exit124_from_observed_timeout() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use crate::mdns::tools::{FixtureTool, Role};
     for timed_out in [false, true] {
         let fixture = Fixture::new(if timed_out { IDLE } else { "exit 124" });
@@ -1064,7 +1174,7 @@ async fn mdns_evidence_distinguishes_actual_exit124_from_observed_timeout() {
             command.timeout = Duration::from_millis(250);
         }
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 124);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 124);
         let observed = proof.invocation.observed().unwrap();
         assert!(observed.settled && observed.group_closed && observed.io_closed);
         assert_eq!(observed.timed_out, timed_out);
@@ -1079,6 +1189,9 @@ async fn mdns_evidence_distinguishes_actual_exit124_from_observed_timeout() {
 
 #[tokio::test]
 async fn mdns_admission_spawn_and_final_stream_failures_never_acquire_clean_evidence() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use crate::mdns::tools::{FixtureTool, Role};
     for mode in ["missing", "role", "spawn", "stream"] {
         let fixture = Fixture::new("printf 'FINAL!'\nexit 42");
@@ -1110,7 +1223,7 @@ async fn mdns_admission_spawn_and_final_stream_failures_never_acquire_clean_evid
             native.run(command).await
         };
         assert_eq!(
-            result.unwrap_err().code,
+            result.unwrap_err().code(),
             match mode {
                 "stream" => 42,
                 "spawn" => 127,
@@ -1132,6 +1245,9 @@ async fn mdns_admission_spawn_and_final_stream_failures_never_acquire_clean_evid
 
 #[tokio::test]
 async fn mdns_proofs_refuse_extra_capsules_reuse_and_changed_selected_binding() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use crate::mdns::tools::{FixtureTool, Role};
     for mode in ["extra", "reuse", "replacement"] {
         let fixture = Fixture::new("printf unexpected >\"$root/dispatched\"");
@@ -1161,7 +1277,7 @@ async fn mdns_proofs_refuse_extra_capsules_reuse_and_changed_selected_binding() 
             .unwrap();
         }
         let mut native = fixture.native(signals());
-        assert_eq!(native.run(command).await.unwrap_err().code, 1);
+        assert_eq!(native.run(command).await.unwrap_err().code(), 1);
         assert!(!fixture.path.join("dispatched").exists());
         if mode == "reuse" {
             proof.invocation.outcome(Some(0), false, None, true);
@@ -1182,6 +1298,9 @@ async fn mdns_proofs_refuse_extra_capsules_reuse_and_changed_selected_binding() 
 
 #[tokio::test]
 async fn mdns_actual_interruption_stays_distinct_after_group_and_pipe_settlement() {
+    if ran_in_private_descriptor_process() {
+        return;
+    }
     use crate::mdns::tools::{FixtureTool, Role};
     for code in [130, 143] {
         let fixture = Fixture::new(IDLE);
@@ -1196,7 +1315,7 @@ async fn mdns_actual_interruption_stays_distinct_after_group_and_pipe_settlement
             sender.send(code).unwrap();
         };
         let (result, ()) = tokio::join!(native.run(command), cancel);
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         let evidence = proof.invocation.observed().unwrap();
         assert_eq!(evidence.interrupted, Some(code));
         assert!(!evidence.timed_out);
@@ -1207,13 +1326,12 @@ async fn mdns_actual_interruption_stays_distinct_after_group_and_pipe_settlement
 }
 
 /// Every program, in declaration order; the declaration scan below pins it.
-const PROGRAMS: [Program; 43] = [
+const PROGRAMS: [Program; 42] = [
     Program::Git,
     Program::Docker,
     Program::Curl,
     Program::Sudo,
     Program::Cargo,
-    Program::CargoAudit,
     Program::Node,
     Program::PgConfig,
     Program::DtlsPython,
@@ -1266,8 +1384,7 @@ fn release_roles_partition_exactly_the_runner_selected_programs() {
             | Program::Sudo
             | Program::Cargo
             | Program::PgConfig => (false, &[]),
-            Program::CargoAudit
-            | Program::Node
+            Program::Node
             | Program::DtlsPython
             | Program::DtlsWorker
             | Program::ComparisonGit
@@ -1417,7 +1534,7 @@ async fn only_a_source_git_proof_without_context_runs_in_the_runner_checkout() {
         } else {
             // Any other role would otherwise run in the runner's checkout
             // with the runner's unscrubbed environment.
-            assert_eq!(result.unwrap_err().code, 1, "{role:?}");
+            assert_eq!(result.unwrap_err().code(), 1, "{role:?}");
             assert!(!fixture.path.join("dispatched").exists(), "{role:?}");
         }
         assert!(native.cleanup_passed(), "{role:?}");

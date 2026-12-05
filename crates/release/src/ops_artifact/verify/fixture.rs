@@ -257,9 +257,14 @@ impl Executor for Fake {
                 bytes: finished.bytes,
                 metadata: finished.metadata,
             };
+        let (stdout, stderr) = (stdout?, stderr?);
+        if !stdout.complete || !stderr.complete {
+            proof.observed_io(None);
+            return Err(failure(1));
+        }
         proof.observed_io(Some(simplestchat_ci::bounded_log::Captures {
-            stdout: seal(stdout?),
-            stderr: seal(stderr?),
+            stdout: seal(stdout),
+            stderr: seal(stderr),
         }));
         if let Some(mutate) = &mut self.mutate {
             mutate(index);

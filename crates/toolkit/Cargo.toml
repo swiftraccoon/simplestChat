@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-toolkit"
-description = "Shared child-command, native build environment, owned process, retained executable, output replay, test environment and media address helpers"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "Process supervision, native builds and local test environments"
 
 [lints]
 workspace = true
@@ -21,11 +21,13 @@ test-hooks = []
 
 [dependencies]
 anyhow = "1.0.104"
-nix = { version = "0.31.3", default-features = false }
-rustix = { version = "1.1.5", default-features = false, features = ["fs", "process", "std"] }
-serde = { version = "1.0.229", features = ["derive"] }
+nix = { default-features = false, version = "0.31.3" }
+rustix = { default-features = false, features = ["fs", "process", "std"], version = "1.1.5" }
+serde = { features = ["derive"], version = "1.0.229" }
 serde_json = "1.0.151"
-simplestchat-ops = { path = "../../ops", default-features = false }
-tokio = { version = "1.53.3", default-features = false, features = [
-    "io-util", "macros", "net", "process", "rt", "sync", "time",
-] }
+simplestchat-ops = { default-features = false, path = "../../ops", version = "0.1.0" }
+
+[dependencies.tokio]
+default-features = false
+features = ["io-util", "macros", "net", "process", "rt", "sync", "time"]
+version = "1.53.3"

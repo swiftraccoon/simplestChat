@@ -7,6 +7,7 @@ mod qmp;
 #[path = "session.rs"]
 mod session;
 pub(super) use session::Session;
+use simplestchat_ops::file_identity;
 
 use super::{
     Error, Result,
@@ -453,15 +454,8 @@ impl MutableDisk {
         let same = |m: &Metadata| {
             m.is_file()
                 && m.uid() == rustix::process::getuid().as_raw()
-                && (m.dev(), m.ino(), m.mode(), m.uid(), m.gid(), m.nlink())
-                    == (
-                        self.before.dev(),
-                        self.before.ino(),
-                        self.before.mode(),
-                        self.before.uid(),
-                        self.before.gid(),
-                        1,
-                    )
+                && file_identity::same_inode_mode_owner(m, &self.before)
+                && m.nlink() == 1
                 && m.len() <= 17 * GIB
         };
         if !same(&held) || !same(&visible) {

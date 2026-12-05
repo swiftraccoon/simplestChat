@@ -236,13 +236,13 @@ fn a_mirror_that_is_no_aws_regional_archive_is_never_admitted() {
 fn a_refusal_names_only_the_check_that_refused() {
     let named = |check: &str| format!("Unsupported hosted Ubuntu archive profile: {check}.");
     let refused = policy::admit(b"PRIVATE").unwrap_err();
-    assert_eq!((refused.code, refused.message), (2, named("mirror list")));
+    assert_eq!((refused.code(), refused.message), (2, named("mirror list")));
     let refused = policy::sources(b"PRIVATE").unwrap_err();
-    assert_eq!((refused.code, refused.message), (2, named("sources")));
+    assert_eq!((refused.code(), refused.message), (2, named("sources")));
     let refused = policy::sources(&[0xff]).unwrap_err();
     assert_eq!(refused.message, named("sources"));
     let refused = policy::os_release(b"PRIVATE").unwrap_err();
-    assert_eq!((refused.code, refused.message), (2, named("os-release")));
+    assert_eq!((refused.code(), refused.message), (2, named("os-release")));
     let refused = policy::os_release(&[0xff]).unwrap_err();
     assert_eq!(refused.message, named("os-release"));
     let refused = policy::host(&Environment::new(), "Linux", "x86_64", 0).unwrap_err();
@@ -251,7 +251,7 @@ fn a_refusal_names_only_the_check_that_refused() {
         "Hosted Ubuntu mirror preparation refused. \
          Unsupported hosted Ubuntu archive profile: host."
     );
-    assert_eq!((refused.code, refused.message), (2, named("host")));
+    assert_eq!((refused.code(), refused.message), (2, named("host")));
 }
 
 #[test]

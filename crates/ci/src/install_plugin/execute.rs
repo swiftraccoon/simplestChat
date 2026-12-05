@@ -122,10 +122,10 @@ pub(super) async fn install(context: &Context, runner: &mut impl Executor) -> Re
     let result = primary.and(cleanup);
     if let Err(error) = &result {
         report.failure = Some(stage);
-        report.exit_code = error.code;
+        report.exit_code = error.code();
     } else if let Err(error) = runner.ready().await {
         report.failure = Some("finalize");
-        report.exit_code = error.code;
+        report.exit_code = error.code();
         reporter.write(&report)?;
         return Err(error);
     } else {

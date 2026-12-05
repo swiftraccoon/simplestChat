@@ -48,7 +48,7 @@ async fn inspection(
     let observed = capture.finish(proof.seals());
     let pending = executor.ready().await;
     let fence = time.now();
-    result.map_err(|e| fail(e.code, "fixture_container_inspection"))?;
+    result.map_err(|e| fail(e.code(), "fixture_container_inspection"))?;
     let bytes = observed?;
     pending?;
     fence?;

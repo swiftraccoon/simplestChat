@@ -5,6 +5,9 @@ use super::plan::{self, Plan};
 use crate::release_controller::files::Directory;
 use rustix::fs::{AtFlags, Mode, OFlags};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as stamp;
 use simplestchat_toolkit::{
     executable as selected,
     tooling::{Environment, Result},
@@ -28,20 +31,6 @@ pub(super) fn io<T>(value: std::io::Result<T>) -> Result<T> {
 }
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| plan::failure(1))
-}
-pub(super) fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn stamp(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 
 pub(super) struct Scope {
@@ -291,7 +280,7 @@ impl Scope {
             Ok(_) => {}
         }
         self.check()?;
-        if !crate::audit_rust::files::remove_contents_bounded(self.file(), 0, &mut 0, 100_000, 64) {
+        if !crate::remove_contents::remove_contents_bounded(self.file(), 0, &mut 0, 100_000, 64) {
             return Err(plan::failure(1));
         }
         self.check()?;
@@ -537,8 +526,7 @@ pub(super) fn copy_baseline(plan: &Plan, baseline: &Arc<Scope>) -> Result<String
                 rustix::fs::fchmod(&output, Mode::from_bits_truncate(0o755))
                     .map_err(|_| plan::failure(1))?;
                 let out = io(output.metadata())?;
-                if created.dev() != out.dev()
-                    || created.ino() != out.ino()
+                if !file_identity::same_inode(&created, &out)
                     || created.uid() != out.uid()
                     || created.gid() != out.gid()
                     || out.mode() & 0o7777 != 0o755

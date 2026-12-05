@@ -33,7 +33,7 @@ impl Check {
     fn of(name: &'static str, started: Instant, result: &Result<Vec<u8>>) -> Self {
         let (status, failure) = match result {
             Ok(_) => (Some(0), None),
-            Err(error) if error.is_child_exit() => (Some(error.code), None),
+            Err(error) if error.is_child_exit() => (Some(error.code()), None),
             Err(error) => (None, Some(error.message.clone())),
         };
         Self {

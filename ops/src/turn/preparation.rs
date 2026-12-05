@@ -3,6 +3,7 @@
 //! machine with its three listeners free, and its shared secret is made
 //! once and from then on only checked.
 
+use crate::file_identity;
 use crate::host::fault::{Fault, Result, require};
 use crate::host::{global_ipv4, hexadecimal};
 use nix::fcntl::OFlag;
@@ -134,10 +135,7 @@ fn retain(path: &Path, metadata: &std::fs::Metadata, owner: u32) -> Result<()> {
         .open(path)
         .map_err(|_| refused(UNSAFE))?;
     let opened = file.metadata()?;
-    require(
-        opened.dev() == metadata.dev() && opened.ino() == metadata.ino(),
-        UNSAFE,
-    )?;
+    require(file_identity::same_inode(&opened, metadata), UNSAFE)?;
     let mut text = Vec::with_capacity(DIGITS + 1);
     file.take(DIGITS as u64 + 1).read_to_end(&mut text)?;
     let digits = std::str::from_utf8(&text).is_ok_and(|text| hexadecimal(text, DIGITS));

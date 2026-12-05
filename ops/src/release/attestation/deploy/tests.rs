@@ -401,3 +401,18 @@ fn caddy_readonly_owner_and_persistent_mode_change_refuse_without_adopting_the_i
     assert!(first_closed.0 > 0 && second_closed.0 > 0);
     assert_eq!((first_closed.1, second_closed.1), (0, 0));
 }
+
+#[test]
+fn relay_credentials_are_redacted_in_nested_debug_output() {
+    let relay = super::Relay {
+        domain: "relay.example".into(),
+        secret: "f".repeat(64),
+        address: None,
+    };
+    let secret = relay.secret.clone();
+    let config = Some(relay);
+    for debug in [format!("{config:?}"), format!("{config:#?}")] {
+        assert!(debug.contains("Relay"));
+        assert!(!debug.contains(&secret));
+    }
+}

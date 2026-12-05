@@ -12,10 +12,9 @@ browser mappings are in [coding-standard.md](coding-standard.md). Existing
 TypeScript, Python, Ansible and browser/scanner boundaries remain as described
 there; this Rust checklist does not turn those ecosystems into Rust libraries.
 
-Every row starts **pending**. No existing crate or module is certified by this
-inventory, and this adoption performs no retrospective audit. The user has
-reserved that audit for later. Actual affected decisions and their evidence
-belong in a change's review record or linked component documentation.
+Every row records the **pending** state at the October 22, 2026 adoption.
+Record subsequent decisions and their revision-specific evidence in the
+affected change or component documentation.
 
 ## Review procedure
 

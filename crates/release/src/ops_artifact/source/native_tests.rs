@@ -289,7 +289,7 @@ async fn destination_change_and_known_command_failure_never_publish_observation(
             mutation: Some((fixture.output.join("source/run"), b"CHANGED".to_vec())),
         };
         assert_eq!(
-            setup.run(&request, &mut fake).await.unwrap_err().code,
+            setup.run(&request, &mut fake).await.unwrap_err().code(),
             if failed { 127 } else { 1 }
         );
         assert!(!fixture.output.join("source-observation.json").exists());
@@ -317,17 +317,17 @@ async fn git_hash_binding_missing_proof_pending_signal_and_unsupported_flags_fai
             .run(Command::capture(Program::OpsGit, &["--version"]))
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert_eq!(
-        setup.run(&request, &mut native).await.unwrap_err().code,
+        setup.run(&request, &mut native).await.unwrap_err().code(),
         129
     );
     assert!(native.cleanup_passed());
     tx.send(143).unwrap();
     assert_eq!(
-        setup.run(&request, &mut native).await.unwrap_err().code,
+        setup.run(&request, &mut native).await.unwrap_err().code(),
         143
     );
     drop(native);
@@ -492,7 +492,10 @@ async fn real_git_nested_tree_corruption_cannot_relabel_replacement_blob_as_sele
     let setup = Setup::new(&request);
     let (_tx, signals) = make_signals();
     let mut native = Native::new(&setup.run.path, &setup.environment, signals);
-    assert_eq!(setup.run(&request, &mut native).await.unwrap_err().code, 1);
+    assert_eq!(
+        setup.run(&request, &mut native).await.unwrap_err().code(),
+        1
+    );
     assert!(native.cleanup_passed());
     drop(native);
     assert!(!fixture.output.join("source").exists());
@@ -539,7 +542,7 @@ async fn retained_git_stamp_and_closed_role_cannot_be_replaced_or_reused() {
     let mut native = Native::new(&setup.run.path, &setup.environment, signals);
     let mut wrong = Command::capture(Program::Git, &["--version"]);
     wrong.release = Some(git.clone());
-    assert_eq!(native.run(wrong).await.unwrap_err().code, 1);
+    assert_eq!(native.run(wrong).await.unwrap_err().code(), 1);
     assert!(native.cleanup_passed());
     drop(native);
     // Installed aliases are allowed, but changing that observed link count
@@ -628,7 +631,7 @@ async fn final_close_replay_late_signal_deadline_and_settlement_fence_zero() {
         )
         .await
         .unwrap_err()
-        .code,
+        .code(),
         100
     );
     assert_eq!(finish.calls, 0);
@@ -648,7 +651,7 @@ async fn final_close_replay_late_signal_deadline_and_settlement_fence_zero() {
         complete(Ok(b"{}".to_vec()), Ok(()), &budget, &mut finish, &deadline)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         130
     );
     finish.replay_failure = None;
@@ -658,7 +661,7 @@ async fn final_close_replay_late_signal_deadline_and_settlement_fence_zero() {
         complete(Ok(b"{}".to_vec()), Ok(()), &budget, &mut finish, &deadline)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         143
     );
     finish.interrupt = None;
@@ -675,7 +678,7 @@ async fn final_close_replay_late_signal_deadline_and_settlement_fence_zero() {
         complete(Ok(b"{}".to_vec()), Ok(()), &budget, &mut finish, &deadline)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
     assert_eq!(budget.count(), 0);

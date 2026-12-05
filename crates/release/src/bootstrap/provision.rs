@@ -3,16 +3,15 @@
 //! credential.
 
 use super::command::{Environment, ansible_environment};
-use super::files::{local_path, metadata, write_new, write_record};
+use super::files::{local_path, metadata, with_credentials, write_new, write_record};
 use super::secrets::{Terminal, password_value};
 use super::ssh::Target;
 use super::{Refusal, Result, require};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::fs::DirBuilder;
-use std::io::Read;
 use std::os::unix::fs::DirBuilderExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// What one provisioning run was asked for.
 pub(super) struct Request<'a> {
@@ -69,36 +68,6 @@ pub(super) fn site_command(
     ])
 }
 
-/// A private directory beside the identity that holds the sudo password for
-/// one playbook run and is removed when the run ends.
-struct Become(PathBuf);
-
-impl Become {
-    fn create(parent: &Path, password: &str) -> Result<Self> {
-        let mut random = [0u8; 8];
-        let mut source = std::fs::File::open("/dev/urandom").map_err(metadata)?;
-        source.read_exact(&mut random).map_err(metadata)?;
-        let suffix = random.iter().map(|byte| format!("{byte:02x}"));
-        let name = format!(".simplestchat-become-{}", suffix.collect::<String>());
-        let directory = parent.join(name);
-        let mut builder = DirBuilder::new();
-        builder.mode(0o700).create(&directory).map_err(metadata)?;
-        let held = Self(directory);
-        write_new(&held.password(), format!("{password}\n").as_bytes())?;
-        Ok(held)
-    }
-
-    fn password(&self) -> PathBuf {
-        self.0.join("password")
-    }
-}
-
-impl Drop for Become {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Runs `site.yml` against a private snapshot of the validated host.
 pub(super) fn provision(
     playbook: &dyn Playbook,
@@ -123,26 +92,32 @@ pub(super) fn provision(
     let evidence = request.output.join("provision");
     let mut builder = DirBuilder::new();
     builder.mode(0o700).create(&evidence).map_err(metadata)?;
-    let mut held = None;
-    if facts["passwordlessSudo"] != true {
-        let prompt = "Sudo password: ";
-        let named = request.become_password_file;
-        let source = named.map(|named| local_path(named, request.home, request.current));
-        let source = source.transpose()?;
-        let password = password_value(source.as_deref(), prompt, request.root, terminal)?;
-        let private = target
-            .identity
-            .parent()
-            .ok_or(Refusal("invalid_private_parent"))?;
-        let sudo = Become::create(private, password.expose())?;
-        let file = sudo.password().display().to_string();
-        argv.extend(["--become-password-file".to_owned(), file]);
-        held = Some(sudo);
-    }
     let environment = ansible_environment(request.root, request.home);
-    let status = playbook.run(&argv, &environment, &evidence);
-    drop(held);
-    require(status? == 0, "provisioning_failed_inspect_host")
+    let run = |argv: &[String]| {
+        let status = playbook.run(argv, &environment, &evidence)?;
+        require(status == 0, "provisioning_failed_inspect_host")
+    };
+    if facts["passwordlessSudo"] == true {
+        return run(&argv);
+    }
+    let prompt = "Sudo password: ";
+    let named = request.become_password_file;
+    let source = named.map(|named| local_path(named, request.home, request.current));
+    let source = source.transpose()?;
+    let password = password_value(source.as_deref(), prompt, request.root, terminal)?;
+    let private = target
+        .identity
+        .parent()
+        .ok_or(Refusal("invalid_private_parent"))?;
+    with_credentials(private, "become", |directory| {
+        let file = directory.join("password");
+        write_new(&file, format!("{}\n", password.expose()).as_bytes())?;
+        argv.extend([
+            "--become-password-file".to_owned(),
+            file.display().to_string(),
+        ]);
+        run(&argv)
+    })
 }
 
 #[cfg(test)]
@@ -152,6 +127,7 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::os::unix::fs::MetadataExt;
+    use std::path::PathBuf;
 
     const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 

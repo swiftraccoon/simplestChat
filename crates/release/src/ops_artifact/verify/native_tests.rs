@@ -250,7 +250,7 @@ async fn real_nonzero_gh_status_wins_even_with_valid_json_and_closed_original_se
     drop(native);
     drop(proof);
     finish(output, tools);
-    assert_eq!(call.result.unwrap_err().code, 42);
+    assert_eq!(call.result.unwrap_err().code(), 42);
     assert_eq!(data.unwrap(), JSON);
     assert!(clean);
     assert_eq!(fixture.runs(), b"A");
@@ -287,7 +287,7 @@ async fn either_actual_stream_overflow_cannot_produce_a_positive_original_captur
         drop(native);
         drop(proof);
         finish(output, tools);
-        assert_eq!(call.result.unwrap_err().code, 1);
+        assert_eq!(call.result.unwrap_err().code(), 1);
         assert!(call.captures.is_err());
         assert!(clean);
         assert_eq!(fixture.runs(), b"A");
@@ -311,7 +311,7 @@ async fn wrong_program_and_changed_arguments_refuse_before_dispatch_but_finish_p
         drop(native);
         drop(proof);
         finish(output, tools);
-        assert_eq!(call.result.unwrap_err().code, 1);
+        assert_eq!(call.result.unwrap_err().code(), 1);
         // Empty seals prove both unique log finalizers ran on rejection; they
         // do not imply the body ran or verification succeeded.
         let capture = call.captures.unwrap();
@@ -360,7 +360,7 @@ async fn invocation_reuse_refuses_a_second_dispatch_and_invalidates_old_observat
     finish(output, tools);
     assert!(first.result.is_ok());
     assert_eq!(first_data.unwrap(), JSON);
-    assert_eq!(second.result.unwrap_err().code, 1);
+    assert_eq!(second.result.unwrap_err().code(), 1);
     assert!(second.captures.is_err());
     assert!(observed.is_err());
     assert!(clean);
@@ -432,7 +432,7 @@ async fn unarmed_or_expired_after_capture_dispatch_guards_finish_both_logs_witho
         drop(native);
         drop(proof);
         finish(output, tools);
-        assert_eq!(result.unwrap_err().code, if expired { 124 } else { 1 });
+        assert_eq!(result.unwrap_err().code(), if expired { 124 } else { 1 });
         let captured = captured.unwrap();
         assert_eq!((captured.stdout.bytes, captured.stderr.bytes), (0, 0));
         assert!(clean);

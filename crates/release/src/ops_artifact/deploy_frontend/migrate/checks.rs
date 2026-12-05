@@ -19,7 +19,7 @@ pub(super) fn refusal(code: &'static str) -> Failure {
 /// deadline uses did not run out of time.
 pub(super) fn class(error: &Failure) -> &str {
     let code = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_';
-    match error.code {
+    match error.code() {
         130 | 143 => "interrupted",
         _ if !error.message.is_empty() && error.message.bytes().all(code) => &error.message,
         124 if !error.is_child_exit() => "migration_deadline_exceeded",

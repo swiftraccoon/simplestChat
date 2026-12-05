@@ -6,6 +6,9 @@ use super::{
 };
 use rustix::fs::{Mode, OFlags};
 use serde::{Serialize, de::DeserializeOwned};
+use simplestchat_ops::file_identity;
+use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     ffi::OsString,
@@ -22,21 +25,6 @@ const FLAGS: OFlags = OFlags::RDONLY
 const RECORD: u64 = 16 * 1024;
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| plan::failure())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
 }
 pub(super) fn identity(file: &File) -> Result<Binding> {
     let value = file.metadata().map_err(|_| plan::failure())?;
@@ -79,7 +67,7 @@ impl Directory {
     pub fn contains_identity(&self, metadata: &Metadata) -> bool {
         self.before
             .iter()
-            .any(|m| m.dev() == metadata.dev() && m.ino() == metadata.ino())
+            .any(|m| file_identity::same_inode(m, metadata))
     }
     pub fn binding(&self) -> NamespaceBinding {
         NamespaceBinding {

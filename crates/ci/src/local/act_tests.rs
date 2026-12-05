@@ -265,7 +265,7 @@ async fn a_command_over_its_limit_is_stopped() {
     runner.limit = Some(Duration::from_millis(200));
     let started = Instant::now();
     let failure = runner.capture("slow", [""; 0]).await.unwrap_err();
-    assert_eq!(failure.code, 124);
+    assert_eq!(failure.code(), 124);
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 

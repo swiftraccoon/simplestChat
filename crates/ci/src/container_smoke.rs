@@ -93,7 +93,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
         }
         Err(error) => {
             eprintln!("Container smoke failed: {}", error.message);
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

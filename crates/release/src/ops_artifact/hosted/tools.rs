@@ -227,15 +227,15 @@ impl Tools {
         let selected: Result<()> = (|| {
             value.git = Some(Arc::new(
                 executable::select(caller, environment, OsStr::new("git"))
-                    .map_err(|e| failure(e.code))?,
+                    .map_err(|e| failure(e.code()))?,
             ));
             value.curl = Some(Arc::new(
                 executable::select(caller, environment, OsStr::new("curl"))
-                    .map_err(|e| failure(e.code))?,
+                    .map_err(|e| failure(e.code()))?,
             ));
             value.dpkg = Some(Arc::new(
                 executable::select(caller, environment, OsStr::new("dpkg-deb"))
-                    .map_err(|e| failure(e.code))?,
+                    .map_err(|e| failure(e.code()))?,
             ));
             Ok(())
         })();

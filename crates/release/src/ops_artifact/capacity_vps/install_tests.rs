@@ -591,7 +591,7 @@ impl Verified {
             &fixture.checkpoint,
         )
         .err()
-        .map(|failure| (failure.code, failure.message))
+        .map(|failure| (failure.code(), failure.message))
     }
 }
 
@@ -600,7 +600,7 @@ fn the_verifier_receipt_and_predicate_must_name_this_run_and_its_own_fresh_attem
     let verified = Verified::new();
     let receipt = verified.receipt();
     assert_eq!(verified.admitted(&receipt), None);
-    let refused = Some(super::failure(1)).map(|failure| (failure.code, failure.message));
+    let refused = Some(super::failure(1)).map(|failure| (failure.code(), failure.message));
     let mut rows: Vec<(&str, Value)> = Vec::new();
     let mut changed = |name: &'static str, change: &dyn Fn(&mut Value)| {
         let mut receipt = receipt.clone();

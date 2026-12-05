@@ -364,7 +364,7 @@ async fn nonzero_timeout_and_interrupt_keep_raw_status_separate_from_failure() {
         let mut executor = Native::new(&fixture.root, &env, Signals::injected(receiver));
         let error = executor.run(fixture.command(&proof, 0)).await.unwrap_err();
         signal.await.unwrap();
-        assert_eq!(error.code, [23, 124, 143][case]);
+        assert_eq!(error.code(), [23, 124, 143][case]);
         let observed = proof.exit().unwrap();
         assert!(observed.settled && executor.cleanup_passed());
         assert_ne!(observed.status, Some(0));
@@ -395,7 +395,8 @@ async fn timeout_that_triggers_a_zero_exit_is_not_normal_body_completion() {
     let mut executor = Native::new(&fixture.root, &env, Signals::new().unwrap());
     let error = executor.run(fixture.command(&proof, 0)).await.unwrap_err();
     assert_eq!(
-        error.code, 124,
+        error.code(),
+        124,
         "the original timeout remains authoritative"
     );
     assert!(fixture.root.join("child-ready").is_file());
@@ -495,7 +496,7 @@ async fn custody_lost_after_earlier_admissions_refuses_the_first_child_effect() 
             .run(fixture.command(&proof, 0))
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert!(custody.checks.load(Ordering::SeqCst) >= 7);
@@ -533,7 +534,7 @@ async fn post_child_custody_refusal_keeps_actual_zero_and_completed_stream_evide
             .run(fixture.command(&proof, 0))
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert!(fixture.root.join("first-effect").is_file());

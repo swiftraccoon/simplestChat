@@ -86,7 +86,7 @@ impl Observations {
     pub fn get(&self, name: &str) -> Result<bool> {
         self.values.get(name).copied().ok_or(Error::Input)
     }
-    pub fn as_value(&self) -> Value {
+    pub fn to_value(&self) -> Value {
         json!(self.values)
     }
     pub fn validate_success(&self, scenario: &str) -> Result<()> {

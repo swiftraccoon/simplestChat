@@ -5,6 +5,8 @@
 //! cursor is internally RAII-closed (its API does not report close errors).
 
 use super::Failure;
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_size_times as same;
 use nix::{
     fcntl::{OFlag, open, openat},
     sys::stat::Mode,
@@ -17,7 +19,6 @@ use std::{
     ffi::OsString,
     fs::{File, Metadata},
     io::Read,
-    os::unix::fs::MetadataExt,
     path::{Component, Path},
 };
 
@@ -54,21 +55,6 @@ const FIXED: [&str; 16] = [
     "load_tests/src/capacity.rs",
 ];
 
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
 fn close(file: File) -> Result<(), Failure> {
     nix::unistd::close(file).map_err(|_| Failure::Close)
 }

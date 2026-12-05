@@ -21,7 +21,6 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 
 mod apt_mirror;
-mod audit_rust;
 mod automation;
 pub mod bounded_log;
 mod browser_suite;
@@ -57,11 +56,11 @@ mod release_checks;
 mod release_controller;
 #[cfg(feature = "release-http-policy")]
 mod release_http_policy;
+mod remove_contents;
 mod required;
 mod retention;
 mod rpm_diagnostic;
 mod runner;
-mod selected_executable;
 mod session_soak;
 #[cfg(test)]
 mod tests;
@@ -95,7 +94,6 @@ Commands:
   apt-mirror    Prefer official archives in the fixed root/hosted Ubuntu profile.
   rpm-diagnostic --root ABSOLUTE_SCAN_OUTPUT --output ABSOLUTE_NEW_DIRECTORY
                 Encrypt one failed image's RPM database for the configured recipient.
-  audit-rust    Install verified audit tooling and apply the advisory policy.
   release-checks --http-policy-binary ABSOLUTE_FEATURE_BINARY
                 Discover Chromium and run the disposable release checks.
   release-fixture --disposable-host [OPTIONS]
@@ -541,12 +539,6 @@ pub fn run(root: &Path, arguments: &[String]) -> Result<ExitCode> {
         .is_some_and(|argument| argument == "npm-path")
     {
         return npm_path::run(&arguments[1..]);
-    }
-    if arguments
-        .first()
-        .is_some_and(|argument| argument == "audit-rust")
-    {
-        return audit_rust::run(root, &arguments[1..]);
     }
     if let Some(plugin) = arguments
         .first()

@@ -301,7 +301,7 @@ impl<'a, E: Executor, C: Clock> Core<'a, E, C> {
         let settled = super::process::settle_unforwarded(command).await;
         match settled {
             Ok(()) => Err(error),
-            Err(_) => Err(Failure::new(error.code, scope.log_failure())),
+            Err(_) => Err(Failure::new(error.code(), scope.log_failure())),
         }
     }
     pub fn identity_sha256(&self) -> String {

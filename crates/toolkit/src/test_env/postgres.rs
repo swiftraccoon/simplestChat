@@ -128,7 +128,8 @@ impl Cluster {
             .await?;
             if writable.status != 0 {
                 return Err(Stop::usage(
-                    "The postgres account cannot access its cluster; use a traversable RUNNER_TEMP/TMPDIR parent.",
+                    "The postgres account cannot access its cluster; use a traversable \
+                        RUNNER_TEMP/TMPDIR parent.",
                 )
                 .into());
             }
@@ -281,7 +282,8 @@ impl Cluster {
             // start leaves that gap unproven, even if every status says 3.
             if !self.start_confirmed {
                 eprintln!(
-                    "Owned PostgreSQL startup is unproven; detached daemon closure cannot be confirmed."
+                    "Owned PostgreSQL startup is unproven; detached daemon closure cannot be \
+                        confirmed."
                 );
                 worsen(&mut status);
             }
@@ -289,7 +291,8 @@ impl Cluster {
                 let before = self.state(None).await;
                 if before.is_err() {
                     eprintln!(
-                        "Owned PostgreSQL shutdown status is unproven; attempting its exact data-directory stop."
+                        "Owned PostgreSQL shutdown status is unproven; attempting its exact \
+                            data-directory stop."
                     );
                     worsen(&mut status);
                 }
@@ -305,7 +308,8 @@ impl Cluster {
                         .await;
                     if !matches!(fast, Ok(0)) {
                         eprintln!(
-                            "Fast shutdown failed; stopping only the owned test cluster immediately."
+                            "Fast shutdown failed; stopping only the owned test cluster \
+                                immediately."
                         );
                         worsen(&mut status);
                         let immediate = self

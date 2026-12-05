@@ -162,6 +162,9 @@ async fn a_retained_foreign_writer_has_bounded_incomplete_eof_without_a_reader_t
 #[tokio::test]
 async fn invalid_output_admission_closes_the_received_descriptor() {
     use std::os::fd::AsRawFd;
+    if crate::tests::ran_in_private_descriptor_process() {
+        return;
+    }
     for nonempty in [false, true] {
         let fixture = Fixture::new();
         let mut output = fixture.file();
@@ -277,4 +280,18 @@ async fn small_unboxed_log_future_keeps_pending_pipe_bytes_through_later_polls()
         .collect();
     assert_eq!(done.sha256, expected);
     assert_eq!(progress.lock().unwrap().bytes, done.bytes);
+}
+
+#[tokio::test]
+async fn debug_shows_limits_and_failure_while_keeping_contents_private() {
+    let fixture = Fixture::new();
+    let log = Log::start(fixture.file(), 80).unwrap();
+    let mut writer = log.writer().unwrap();
+    writer.write_all(b"private log sample").unwrap();
+    close(writer).unwrap();
+    let printed = format!("{log:?}");
+    assert!(printed.contains("maximum: 80"));
+    assert!(printed.contains("failed: false"));
+    assert!(!printed.contains("private log sample"));
+    assert!(log.finish().await.unwrap().complete);
 }

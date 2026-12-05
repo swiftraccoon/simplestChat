@@ -122,7 +122,7 @@ async fn metadata_timeout_and_signals_preserve_primary_after_owned_group_and_log
         let observed = serde_json::to_value(artifacts.first_adapter_failure()).unwrap();
         let closed = artifacts.finish();
         closed.unwrap();
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert!(!error.message.contains("PRIVATE_METADATA"));
         assert!(settled);
         assert_eq!(retained, b"PRIVATE_METADATA\n");
@@ -158,7 +158,7 @@ async fn metadata_overflow_and_spawn_failure_never_produce_a_partial_successful_
         .run(command(64 * 1024))
         .await
         .unwrap_err();
-        assert_eq!(error.code, if overflow { 1 } else { 127 });
+        assert_eq!(error.code(), if overflow { 1 } else { 127 });
         assert!(!error.message.contains("PRIVATE_METADATA"));
         assert!(native.cleanup_passed());
         assert_eq!(

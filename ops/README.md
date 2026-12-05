@@ -3281,9 +3281,9 @@ preparation must finish with more than that debt remaining; slow/cold preparatio
 can refuse before interruption. Stage work and retained evidence may already
 exist when that happens. Local finalization has its own original reserve; no
 child, retry or second lock acquisition restarts the deadline. Blocked OS I/O,
-reap and close are outside a hard wall-clock guarantee. The globally accepted
-`--quiet-seconds` option preserves the reference behavior: maintenance does not
-wait for quiet rooms.
+reap and close are outside a hard wall-clock guarantee. Maintenance proceeds without waiting for
+quiet rooms. The deploy command
+accepts `--quiet-seconds` for its room observation.
 
 The passive `maintenanceEvidence` fields record original-owner elapsed
 nanoseconds for backup publication, first stop dispatch, unlock and guarded

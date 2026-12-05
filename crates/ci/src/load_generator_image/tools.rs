@@ -43,13 +43,13 @@ pub(crate) struct Tools {
 impl Tools {
     pub fn select(root: &Path, environment: &Environment) -> Result<Self> {
         let git = executable::select(root, environment, OsStr::new("git"))
-            .map_err(|error| Failure::new(error.code, "Load image tool selection failed."))?;
+            .map_err(|error| Failure::new(error.code(), "Load image tool selection failed."))?;
         let docker = match executable::select(root, environment, OsStr::new("docker")) {
             Ok(value) => value,
             Err(error) => {
                 let _ = git.close();
                 return Err(Failure::new(
-                    error.code,
+                    error.code(),
                     "Load image tool selection failed.",
                 ));
             }
@@ -60,7 +60,7 @@ impl Tools {
                 let _ = git.close();
                 let _ = docker.close();
                 return Err(Failure::new(
-                    error.code,
+                    error.code(),
                     "Load image tool selection failed.",
                 ));
             }

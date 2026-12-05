@@ -157,7 +157,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> Result<ExitCode> {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(failure) => {
             eprintln!("{}", failure.message);
-            Ok(ExitCode::from(failure.code))
+            Ok(ExitCode::from(failure.code()))
         }
     }
 }

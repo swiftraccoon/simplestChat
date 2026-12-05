@@ -414,7 +414,7 @@ impl Fixture {
         );
         let arguments = args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>();
         let result = run_with_env(&self.root, &arguments, environment, signals).await;
-        let code = result.unwrap_or_else(|error| error.code);
+        let code = result.unwrap_or_else(|error| error.code());
         let events = fs::read_to_string(&self.log)
             .unwrap()
             .lines()

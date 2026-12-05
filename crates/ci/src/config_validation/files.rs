@@ -5,6 +5,8 @@ use crate::release_controller::files::Directory;
 use rustix::fs::{Mode, OFlags};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     cell::Cell,
@@ -31,20 +33,6 @@ fn encode(bytes: impl AsRef<[u8]>) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 fn private(directory: &Directory) -> Result<()> {
     directory.verify().map_err(|_| failure())?;
@@ -302,8 +290,8 @@ impl Artifacts {
             self.first_adapter_failure.set(Some(AdapterFailure {
                 command,
                 stage,
-                code: error.code,
-                child_exit_code: error.is_child_exit().then_some(error.code),
+                code: error.code(),
+                child_exit_code: error.is_child_exit().then_some(error.code()),
             }));
         }
         result

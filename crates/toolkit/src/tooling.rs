@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::io;
+use std::num::NonZeroU8;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -16,7 +17,7 @@ pub type Result<T> = std::result::Result<T, Failure>;
 /// An actionable refusal or child failure, with its original shell status.
 #[derive(Debug)]
 pub struct Failure {
-    pub code: u8,
+    code: NonZeroU8,
     pub message: String,
     kind: FailureKind,
 }
@@ -30,7 +31,7 @@ enum FailureKind {
 impl Failure {
     pub fn new(code: u8, message: impl Into<String>) -> Self {
         Self {
-            code,
+            code: NonZeroU8::new(code).unwrap_or(NonZeroU8::MIN),
             message: message.into(),
             kind: FailureKind::Other,
         }
@@ -39,11 +40,19 @@ impl Failure {
     /// A reaped child returned a nonzero shell status. This does not classify
     /// timeouts, interruption, launch errors or failed cleanup as child exits.
     pub fn child_exit(code: u8) -> Self {
+        let Some(code) = NonZeroU8::new(code) else {
+            return Self::new(1, "A successful status cannot describe a child failure.");
+        };
         Self {
             code,
             message: "Production image command failed.".into(),
             kind: FailureKind::ChildExit,
         }
+    }
+
+    /// A shell failure status. A zero supplied by an erroneous caller becomes 1.
+    pub fn code(&self) -> u8 {
+        self.code.get()
     }
 
     pub fn is_child_exit(&self) -> bool {
@@ -306,4 +315,19 @@ pub fn require_native_archives(inputs: &NativeInputs) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Failure;
+
+    #[test]
+    fn a_failure_always_has_a_nonzero_shell_status() {
+        for code in 0..=u8::MAX {
+            assert_eq!(Failure::new(code, "refused").code(), code.max(1));
+            let child = Failure::child_exit(code);
+            assert_eq!(child.code(), code.max(1));
+            assert_eq!(child.is_child_exit(), code != 0);
+        }
+    }
 }

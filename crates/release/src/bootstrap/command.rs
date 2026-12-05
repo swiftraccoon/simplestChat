@@ -8,13 +8,11 @@ use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The most combined output a captured command may produce.
@@ -74,28 +72,102 @@ fn command(argv: &[String], cwd: &Path, environment: &Environment) -> Command {
     command
 }
 
-/// Stops the child's whole group and reaps the child.
-fn stop(child: &mut Child) {
-    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
-    let _ = child.wait();
-}
-
-/// Waits for the child until `deadline` or until `halt` is raised; `None`
-/// means it was stopped.
-fn wait(child: &mut Child, deadline: Instant, halt: &AtomicBool) -> Option<i32> {
+/// Signal before reaping, so a reused group identity can never be signalled.
+/// A Darwin zombie-only group refuses the signal, then disappears on reap.
+pub(super) fn retire(child: &mut Child) -> Result<i32> {
+    let failed = Refusal("controller_command_failed");
+    let pid = Pid::from_child(child);
+    simplestchat_ops::owned_process::exited_now(pid).map_err(|_| failed)?;
+    let killed = kill_process_group(pid, Signal::KILL);
+    let end = Instant::now() + Duration::from_secs(5);
     loop {
         match child.try_wait() {
-            // A signalled child has no code; no caller treats it as success.
-            Ok(Some(status)) => return Some(status.code().unwrap_or(-1)),
-            Ok(None) if Instant::now() < deadline && !halt.load(Ordering::Relaxed) => {
-                std::thread::sleep(Duration::from_millis(20));
+            Ok(Some(status)) => {
+                match killed {
+                    Ok(()) | Err(rustix::io::Errno::SRCH) => {}
+                    #[cfg(target_os = "macos")]
+                    Err(rustix::io::Errno::PERM)
+                        if rustix::process::test_kill_process_group(pid)
+                            == Err(rustix::io::Errno::SRCH) => {}
+                    Err(_) => return Err(failed),
+                }
+                return Ok(status.code().unwrap_or(-1));
             }
-            _ => {
-                stop(child);
-                return None;
-            }
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(5)),
+            Err(error) if error.kind() == ErrorKind::Interrupted && Instant::now() < end => {}
+            _ => return Err(failed),
         }
     }
+}
+
+enum Completion {
+    Finished,
+    TimedOut,
+    Limited,
+    Failed,
+}
+
+struct Observation {
+    pid: u32,
+    status: Option<i32>,
+    completion: Completion,
+}
+
+/// Drain the combined pipe and observe the leader without consuming its PID.
+/// A writer that outlives the leader is still subject to the same deadline.
+fn observed(
+    argv: &[String],
+    cwd: &Path,
+    environment: &Environment,
+    deadline: Instant,
+    mut room: u64,
+    output: &mut impl Write,
+) -> std::io::Result<Observation> {
+    let (mut reader, writer) = std::io::pipe()?;
+    let flags = rustix::fs::fcntl_getfl(&reader)?;
+    rustix::fs::fcntl_setfl(&reader, flags | rustix::fs::OFlags::NONBLOCK)?;
+    let mut command = command(argv, cwd, environment);
+    command.stdout(writer.try_clone()?).stderr(writer);
+    let mut child = command.spawn()?;
+    let pid = Pid::from_child(&child);
+    drop(command);
+    let mut buffer = [0u8; 8192];
+    let completion = loop {
+        if Instant::now() >= deadline {
+            break Completion::TimedOut;
+        }
+        match reader.read(&mut buffer) {
+            Ok(0) => match simplestchat_ops::owned_process::exited_now(pid) {
+                Ok(true) => break Completion::Finished,
+                Ok(false) => {}
+                Err(_) => break Completion::Failed,
+            },
+            Ok(read) => {
+                let count = read as u64;
+                if count > room {
+                    break Completion::Limited;
+                }
+                if output.write_all(&buffer[..read]).is_err() {
+                    break Completion::Failed;
+                }
+                room -= count;
+                continue;
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => break Completion::Failed,
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let reaped = retire(&mut child);
+    let status = reaped
+        .ok()
+        .filter(|_| matches!(completion, Completion::Finished));
+    Ok(Observation {
+        pid: child.id(),
+        status,
+        completion,
+    })
 }
 
 /// Runs `argv` and returns its status with its combined, trimmed output.
@@ -107,33 +179,19 @@ pub(super) fn capture(
     environment: &Environment,
     timeout: Duration,
 ) -> Result<Finished> {
-    let failed = |_: std::io::Error| Refusal("controller_command_failed");
-    let (mut reader, writer) = std::io::pipe().map_err(failed)?;
-    let mut command = command(argv, cwd, environment);
-    command.stdout(writer.try_clone().map_err(failed)?);
-    command.stderr(writer);
-    let mut child = command.spawn().map_err(failed)?;
-    // The reader sees the end of output only once no writer remains here.
-    drop(command);
-    let collector = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let limit = u64::try_from(MAX_CAPTURE + 1).unwrap();
-        let read = (&mut reader).take(limit).read_to_end(&mut bytes);
-        read.map(|_| bytes)
-    });
-    let status = wait(
-        &mut child,
-        Instant::now() + timeout,
-        &AtomicBool::new(false),
-    );
-    let bytes = collector
-        .join()
-        .map_err(|_| Refusal("controller_command_failed"))?;
-    let bytes = bytes.map_err(failed)?;
-    let status = status.ok_or(Refusal("controller_command_failed"))?;
-    if bytes.len() > MAX_CAPTURE {
-        return Err(Refusal("controller_command_failed"));
-    }
+    let deadline = Instant::now() + timeout;
+    let mut bytes = Vec::new();
+    let refused = Refusal("controller_command_failed");
+    let child = observed(
+        argv,
+        cwd,
+        environment,
+        deadline,
+        MAX_CAPTURE as u64,
+        &mut bytes,
+    )
+    .map_err(|_| refused)?;
+    let status = child.status.ok_or(refused)?;
     let text = String::from_utf8(bytes);
     let text = text.map_err(|_| Refusal("controller_command_failed"))?;
     let text = text.trim().to_owned();
@@ -158,39 +216,19 @@ pub(super) fn logged(
     let mut log = options.open(log).map_err(metadata)?;
     let recorded = json!({"argv": argv, "timeoutSeconds": timeout.as_secs()});
     write_record(&directory.join(format!("{name}.command.json")), &recorded)?;
-    let (mut reader, writer) = std::io::pipe().map_err(metadata)?;
-    let mut command = command(argv, cwd, environment);
-    command.stdout(writer.try_clone().map_err(metadata)?);
-    command.stderr(writer);
     let started = Instant::now();
-    let mut child = command.spawn().map_err(metadata)?;
-    // The reader sees the end of output only once no writer remains here.
-    drop(command);
-    let limited = Arc::new(AtomicBool::new(false));
-    let exceeded = Arc::clone(&limited);
-    let copier = std::thread::spawn(move || {
-        let (mut buffer, mut written) = ([0u8; 8192], 0u64);
-        while let Ok(read @ 1..) = reader.read(&mut buffer) {
-            written += u64::try_from(read).unwrap_or(u64::MAX);
-            if written > MAX_LOG || log.write_all(&buffer[..read]).is_err() {
-                exceeded.store(true, Ordering::Relaxed);
-                break;
-            }
-        }
-    });
-    let pid = child.id();
-    let status = wait(&mut child, started + timeout, &limited);
-    let copied = copier.join();
-    let limited = limited.load(Ordering::Relaxed) || copied.is_err();
+    let child =
+        observed(argv, cwd, environment, started + timeout, MAX_LOG, &mut log).map_err(metadata)?;
+    let closed = nix::unistd::close(log);
+    let status = child.status.filter(|_| closed.is_ok());
     let outcome = json!({
-        "pid": pid,
+        "pid": child.pid,
         "exitStatus": status,
-        "timedOut": status.is_none() && !limited,
-        "outputLimited": limited,
+        "timedOut": matches!(child.completion, Completion::TimedOut),
+        "outputLimited": matches!(child.completion, Completion::Limited),
         "elapsedSeconds": started.elapsed().as_secs_f64(),
     });
     write_record(&directory.join(format!("{name}.outcome.json")), &outcome)?;
-    let status = status.filter(|_| !limited);
     status.ok_or(Refusal("provisioning_interrupted_inspect_host"))
 }
 
@@ -247,6 +285,30 @@ mod tests {
         let noisy = shell("head -c 3000000 /dev/zero | tr '\\0' x");
         let noisy = capture(&noisy, &scratch.0, &environment(), Duration::from_secs(30));
         assert_eq!(noisy.unwrap_err(), Refusal("controller_command_failed"));
+    }
+
+    #[test]
+    fn a_descendant_that_keeps_the_pipe_open_cannot_outlive_the_capture_deadline() {
+        let scratch = Scratch::new();
+        let argv = shell("sleep 20 & exit 0");
+        let timeout = Duration::from_millis(150);
+        let started = Instant::now();
+        assert_eq!(
+            capture(&argv, &scratch.0, &environment(), timeout).unwrap_err(),
+            Refusal("controller_command_failed")
+        );
+        assert_eq!(
+            logged(
+                &argv,
+                &scratch.0,
+                &environment(),
+                timeout,
+                &scratch.0,
+                "held"
+            ),
+            Err(Refusal("provisioning_interrupted_inspect_host"))
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     /// Evidence keeps the command, its outcome and its whole output in

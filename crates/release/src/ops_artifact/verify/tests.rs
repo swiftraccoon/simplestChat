@@ -70,7 +70,11 @@ async fn every_selected_claim_mismatch_refuses_before_binary_or_output_admission
         fixture.save_request();
         fs::remove_file(fixture.input.join("simplestchat-ops")).unwrap();
         let mut fake = Fake::new(&fixture, Arc::new(Clock::new()));
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1, "{key}");
+        assert_eq!(
+            run(&fixture, &mut fake).await.unwrap_err().code(),
+            1,
+            "{key}"
+        );
         assert_eq!(fake.calls, 0);
         assert!(!fixture.output.exists());
     }
@@ -87,7 +91,7 @@ async fn token_only_admission_excludes_ambient_credentials_and_anonymous_keyring
             .environment
             .insert("GITHUB_TOKEN".into(), "PRIVATE-AMBIENT".into());
         let mut fake = Fake::new(&fixture, Arc::new(Clock::new()));
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
         assert_eq!(fake.calls, 0);
         assert!(!fixture.output.exists());
     }
@@ -149,7 +153,7 @@ async fn fake_successful_exit_does_not_replace_certificate_subject_or_api_policy
         let mut output: Value = serde_json::from_slice(&fake.outputs[index]).unwrap();
         *output.pointer_mut(pointer).unwrap() = replacement;
         fake.outputs[index] = bytes(&output);
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
         assert_eq!(fake.calls, 4);
         assert!(!fixture.output.join("simplestchat-ops").exists());
         assert!(fake.replay.is_empty());
@@ -176,7 +180,7 @@ async fn nonzero_cli_remains_primary_over_valid_json_late_cancel_and_final_close
                 }
             }));
             let error = run(&fixture, &mut fake).await.unwrap_err();
-            assert_eq!(error.code, code);
+            assert_eq!(error.code(), code);
             assert_eq!(error.message, message);
             assert!(error.is_child_exit());
             assert_eq!(fake.calls, index + 1);
@@ -190,7 +194,7 @@ async fn observed_overall_deadline_prevents_next_dispatch_and_replay() {
     let fixture = Fixture::new(0);
     let mut fake = Fake::new(&fixture, Arc::new(Clock::new()));
     fake.advance_on_call = Some((0, Duration::from_secs(601)));
-    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 124);
+    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 124);
     assert_eq!(fake.calls, 1);
     assert!(fake.replay.is_empty());
 }
@@ -206,7 +210,7 @@ fn complete_schedule_accounts_unused_aggregate_hash_once_and_admits_exact_tail()
     context.admit().unwrap();
     context.command(0).unwrap();
     clock.advance(Duration::from_nanos(1));
-    assert_eq!(context.command(0).unwrap_err().code, 124);
+    assert_eq!(context.command(0).unwrap_err().code(), 124);
 }
 
 #[tokio::test]
@@ -214,7 +218,7 @@ async fn setup_deadline_refusal_settles_both_logs_without_dispatch() {
     let fixture = Fixture::new(0);
     let mut fake = Fake::new(&fixture, Arc::new(Clock::new()));
     fake.late_setup = Some(fixture.output.join("gh-0.stdout"));
-    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 124);
+    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 124);
     assert_eq!(fake.calls, 0);
     assert!(fake.replay.is_empty());
     assert_eq!(
@@ -244,11 +248,22 @@ async fn saved_observation_precedes_final_replay_signal_deadline_and_cleanup_fen
         fake.replay_cancel = cancel;
         fake.replay_advance = Duration::from_secs(advance);
         fake.replay_unproven = unproven;
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, expected);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), expected);
         assert_eq!(fake.calls, 4);
         assert_eq!(
             fs::read(fixture.output.join("verification-observation.json")).unwrap(),
             fake.replay
         );
+    }
+}
+
+#[tokio::test]
+async fn gh_version_refuses_a_nul_or_oversized_response_before_api_dispatch() {
+    for bytes in super::super::gh_version::invalid_responses() {
+        let fixture = Fixture::new(0);
+        let mut fake = Fake::new(&fixture, Arc::new(Clock::new()));
+        fake.outputs[0] = bytes;
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
+        assert_eq!(fake.calls, 1);
     }
 }

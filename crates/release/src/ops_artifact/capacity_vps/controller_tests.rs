@@ -797,7 +797,7 @@ async fn quality_failure_archives_and_concludes_but_never_becomes_a_passing_meas
             .run(fixture.options(&[]), &mut remote)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert!(remote.concluded);
@@ -817,7 +817,7 @@ async fn lost_start_ack_keeps_durable_uncertainty_and_never_retries_or_concludes
             .run(fixture.options(&[]), &mut remote)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert_eq!(remote.actions, vec![Action::Preflight, Action::Start]);
@@ -835,7 +835,7 @@ async fn explicit_recovery_adopts_saved_runtime_and_preserves_unknown_or_clean_f
         let selected =
             fixture.options(&["--recover", &"1".repeat(32), "--runtime-seconds", "7200"]);
         assert_eq!(
-            fixture.run(selected, &mut remote).await.unwrap_err().code,
+            fixture.run(selected, &mut remote).await.unwrap_err().code(),
             1
         );
         assert_eq!(
@@ -866,7 +866,7 @@ async fn missing_outcome_and_lost_conclusion_ack_keep_failure_evidence() {
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert!(
@@ -920,7 +920,7 @@ async fn collection_with_another_installed_executable_is_refused_with_a_fixed_me
         )
         .await
         .unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert_eq!(
         error.message,
         "The Ops executable installed on the private VPS is not the one this run's selected \
@@ -938,7 +938,7 @@ async fn failed_build_never_starts_a_workload_and_equal_semantics_do_not_replace
             .run(fixture.options(&["--build-images"]), &mut remote)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert_eq!(
@@ -954,7 +954,7 @@ async fn failed_build_never_starts_a_workload_and_equal_semantics_do_not_replace
             .run(fixture.options(&[]), &mut remote)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert!(!remote.actions.contains(&Action::Archive));
@@ -973,7 +973,7 @@ async fn replay_cannot_hide_changed_source_inventory_or_untracked_git_content() 
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert_eq!(remote.reports.len(), 1);
@@ -991,7 +991,7 @@ async fn subordinate_signal_like_exit_is_not_an_owner_cancellation() {
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         let fixture = Fixture::new();
@@ -1002,7 +1002,7 @@ async fn subordinate_signal_like_exit_is_not_an_owner_cancellation() {
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             code
         );
     }
@@ -1019,7 +1019,7 @@ async fn every_later_dispatch_retains_opaque_acquisition_and_verified_applicatio
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert_eq!(remote.actions, vec![Action::Preflight, Action::Start]);
@@ -1036,7 +1036,7 @@ async fn the_verified_application_is_held_unchanged_through_the_final_check() {
         .run(fixture.options(&[]), &mut remote)
         .await
         .unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     // The host concluded; only the controller's last check refuses.
     assert!(remote.concluded && remote.mutate_during_final_git.is_none());
     assert_eq!(remote.actions.last(), Some(&Action::Conclude));
@@ -1049,7 +1049,7 @@ async fn lookup_and_reports_preserve_original_private_workload_bytes_and_numeric
     let mut saved = fixture.options(&[]).request(&"1".repeat(32)).unwrap();
     saved.pop();
     saved.extend_from_slice(
-        br#", "private":Infinity,"large":9007199254740993,"signedZero":-0,"decimal":1.00}  "#,
+        br#", "private":3.125e-7,"large":9007199254740993,"signedZero":-0,"decimal":1.00}  "#,
     );
     let original = saved.clone();
     remote.saved = Some(saved);
@@ -1062,7 +1062,7 @@ async fn lookup_and_reports_preserve_original_private_workload_bytes_and_numeric
         .unwrap();
     assert_eq!(remote.status_requests, vec![original]);
     let report = fixture.report();
-    for token in ["Infinity", "9007199254740993", "-0", "1.00"] {
+    for token in ["3.125e-7", "9007199254740993", "-0", "1.00"] {
         assert!(report.contains(token));
     }
 }
@@ -1079,7 +1079,7 @@ async fn malformed_or_overflowing_status_and_damaged_archive_cannot_authorize_co
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert!(!remote.concluded);
@@ -1107,7 +1107,7 @@ async fn a_valid_response_and_sealed_output_do_not_replace_original_frame_consum
             .run(fixture.options(&[]), &mut remote)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert_eq!(remote.actions, vec![Action::Preflight]);
@@ -1127,7 +1127,7 @@ async fn successful_return_and_json_never_replace_status_capture_or_peer_settlem
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert_eq!(remote.actions, vec![Action::Preflight]);
@@ -1147,7 +1147,7 @@ async fn late_replay_and_unsettled_executor_cleanup_still_retire_all_local_file_
                 .run(fixture.options(&[]), &mut remote)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             if fault == 0 { 143 } else { 1 }
         );
         assert!(remote.concluded);

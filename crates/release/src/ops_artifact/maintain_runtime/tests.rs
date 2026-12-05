@@ -826,17 +826,17 @@ fn install_diagnostics_keep_only_an_observed_child_status() {
     }
 }
 #[test]
-fn native_catalog_keeps_the_frozen_guest_roster_and_thirty_eight_migrations() {
+fn native_catalog_keeps_the_frozen_guest_roster_and_current_migrations() {
     // The digest freezes the guest roster as it was last compared, less the two
     // files of the lobby-seeding helper and the two of the runtime-profile
     // validator the launcher no longer runs.
     let roster = catalog::guest_sources().into_iter().collect::<Vec<_>>();
     assert_eq!(
         files::hex(&Sha256::digest(roster.join("\n"))),
-        "c741d8374e9a9c0b49394f8f630c85cac90510beeea02f2f9c2fee5b30043145"
+        "5f9b1007fed677e5aa95e432127312ec696ee74e434a538c0f134e74216ca662"
     );
-    assert_eq!(catalog::MIGRATIONS.len(), 38);
-    assert_eq!(catalog::guest_sources().len(), 50);
+    assert_eq!(catalog::MIGRATIONS.len(), 40);
+    assert_eq!(catalog::guest_sources().len(), 52);
     let sources = catalog::sources();
     assert!(!sources.iter().any(|name| name.contains("private")));
     // No step of the flows runs, ships or imports repository Python.
@@ -913,7 +913,7 @@ fn whole_host_entry_binds_its_fixed_operation_without_extending_rendered_data_ro
     ] {
         assert!(sources.contains(file), "{file}");
     }
-    assert_eq!(catalog::guest_sources().len(), 50);
+    assert_eq!(catalog::guest_sources().len(), 52);
     assert!(
         !catalog::guest_sources()
             .iter()

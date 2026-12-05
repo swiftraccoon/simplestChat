@@ -9,6 +9,7 @@ use crate::{
     command::{Command, Program},
     release_controller::files::Directory,
 };
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::{
     executable::{self, Executable},
     tooling::{Environment, Result},
@@ -25,19 +26,6 @@ use std::{
     time::Instant,
 };
 
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
-}
 struct Tool {
     proof: Executable,
     file: File,
@@ -772,7 +760,7 @@ mod tests {
         let request = command(&tree, false, "late");
         let proof = tools.invocation(&request).unwrap();
         tools.time.set(Duration::from_secs(1115));
-        assert_eq!(proof.begin(&request).unwrap_err().code, 124);
+        assert_eq!(proof.begin(&request).unwrap_err().code(), 124);
         process::settle_unforwarded(request).await.unwrap();
         drop(proof);
         tools.finish().unwrap();
@@ -799,7 +787,7 @@ mod tests {
             assert!(adapter.cleanup_passed());
             failure
         };
-        assert_eq!(failure.code, 42);
+        assert_eq!(failure.code(), 42);
         drop(native);
         assert_eq!(
             fs::read_to_string(tree.path.join("native.out")).unwrap(),
@@ -872,7 +860,7 @@ esac
             assert!(native.cleanup_passed());
             drop(native);
             if replace {
-                assert_eq!(result.unwrap_err().code, 1);
+                assert_eq!(result.unwrap_err().code(), 1);
                 assert!(!tree.path.join("inert-executed").exists());
                 assert!(fs::read(tree.path.join("curl.out")).unwrap().is_empty());
                 assert!(lease.finish().is_err());
@@ -998,14 +986,14 @@ esac
                 &seals.stdout,
             );
             if mutate {
-                assert_eq!(readback.unwrap_err().code, 1);
+                assert_eq!(readback.unwrap_err().code(), 1);
             } else {
                 assert_eq!(readback.unwrap(), b"owned-metadata\n");
             }
             if status == 0 {
                 result.unwrap();
             } else {
-                assert_eq!(result.unwrap_err().code, status);
+                assert_eq!(result.unwrap_err().code(), status);
             }
             drop(logs_permit);
             tools.finish().unwrap();
@@ -1076,7 +1064,7 @@ esac
             };
             assert!(native.cleanup_passed());
             drop(native);
-            assert_eq!(result.err().map_or(0, |e| e.code), expected);
+            assert_eq!(result.err().map_or(0, |e| e.code()), expected);
             assert_eq!(
                 fs::read(tree.path.join("settled.out")).unwrap(),
                 b"settled\n"
@@ -1151,21 +1139,26 @@ esac
                 .await
                 .unwrap_err();
             assert!(native.cleanup_passed());
-            assert_eq!(proof.retryable(error.code), retry, "{mode}: {}", error.code);
+            assert_eq!(
+                proof.retryable(error.code()),
+                retry,
+                "{mode}: {}",
+                error.code()
+            );
             if mode == "timeout" || mode == "exit124" {
-                assert_eq!(error.code, 124);
+                assert_eq!(error.code(), 124);
             }
             assert!(!proof.retryable(0));
             assert!(!proof.retryable(130));
             assert!(!proof.retryable(143));
             if mode == "exit7" {
                 proof.outcome(true, Some(7), false, None, true);
-                assert!(!proof.retryable(error.code));
+                assert!(!proof.retryable(error.code()));
             }
             drop(native);
             let closed = lease.finish();
             assert_eq!(closed.is_ok(), mode != "preflight");
-            assert!(!proof.retryable(error.code));
+            assert!(!proof.retryable(error.code()));
             drop(proof);
             drop(lease);
             tools.finish().unwrap();
@@ -1227,7 +1220,7 @@ esac
                 .run(request)
                 .await
                 .unwrap_err();
-            assert_eq!(error.code, 1, "{role:?}");
+            assert_eq!(error.code(), 1, "{role:?}");
             assert!(native.cleanup_passed(), "{role:?}");
             drop(native);
             assert!(!proof.1.load(Ordering::SeqCst), "{role:?}");

@@ -2,6 +2,8 @@
 
 use super::{Error, Result, control::Control};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use std::{
     fs::{self, File, Metadata, OpenOptions},
     io::Write,
@@ -15,16 +17,7 @@ use std::{
 pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    (a.dev(), a.ino(), a.mode(), a.uid(), a.gid()) == (b.dev(), b.ino(), b.mode(), b.uid(), b.gid())
-}
+
 pub(super) struct Original {
     pub path: PathBuf,
     pub sha256: String,

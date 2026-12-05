@@ -60,7 +60,7 @@ async fn embedding_reserves_the_complete_verifier_and_outer_tail_before_file_acc
         )
         .await;
         if seconds == 644 {
-            assert_eq!(result.unwrap_err().code, 124);
+            assert_eq!(result.unwrap_err().code(), 124);
             assert_eq!(fake.calls, 0);
             assert!(!fixture.output.exists());
         } else {
@@ -90,7 +90,7 @@ async fn embedding_preserves_verification_deadline_and_existing_cancellation_own
         &mut fake,
     )
     .await;
-    assert_eq!(result.unwrap_err().code, 124);
+    assert_eq!(result.unwrap_err().code(), 124);
     assert_eq!(fake.calls, 1);
     assert!(fake.replay.is_empty());
     assert!(!fixture.output.join("simplestchat-ops").exists());

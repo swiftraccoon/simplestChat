@@ -11,6 +11,31 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
+/// Once an FD is closed, another libtest worker can immediately reuse its number.
+/// Re-run descriptor ownership checks alone so they observe their own process table.
+pub(super) fn ran_in_private_descriptor_process() -> bool {
+    let worker = std::thread::current();
+    let test = worker.name().expect("named libtest worker");
+    let args = ["--exact", test, "--test-threads=1", "--format=pretty"];
+    if std::env::args_os()
+        .skip(1)
+        .eq(args.map(std::ffi::OsStr::new))
+    {
+        return false;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(args)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+        "descriptor test {test} failed or was not selected:\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
 /// The tracked files every fixture checkout starts with, besides the workflow.
 const FIXTURE_FILES: [&str; 12] = [
     "src/main.rs",
@@ -162,7 +187,20 @@ impl Fixture {
         root.canonicalize().unwrap()
     }
 
-    fn checkout(context: Context, tape: Option<RefCell<Tape>>, workflow: &[u8]) -> Self {
+    fn checkout(mut context: Context, tape: Option<RefCell<Tape>>, workflow: &[u8]) -> Self {
+        // Only the fixture's index and files may affect its Git inventories. Keep
+        // the build environment being fingerprinted, including the real HOME.
+        context
+            .environment
+            .retain(|key, _| !key.starts_with("GIT_"));
+        context.environment.extend([
+            ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
+            ("GIT_CONFIG_SYSTEM".into(), "/dev/null".into()),
+            (
+                "XDG_CONFIG_HOME".into(),
+                context.root.join(".git").to_string_lossy().into_owned(),
+            ),
+        ]);
         let fixture = Self { context, tape };
         fixture.git(&["init", "--quiet"]);
         for name in FIXTURE_FILES {
@@ -1924,3 +1962,19 @@ fn every_recorded_closure_is_the_rust_one() {
 
 #[path = "reference_tests.rs"]
 mod reference;
+
+#[test]
+fn rust_test_key_includes_the_embedded_configuration_guide() {
+    let fixture = Fixture::new();
+    let guide = "docs/configuration.md";
+    let other = "docs/performance.md";
+    fixture.write(guide, b"documented default");
+    fixture.write(other, b"unrelated guide");
+    fixture.git(&["add", "."]);
+    let key = || fingerprint::key(&fixture.context, Scope::RustTest).unwrap();
+    let original = key();
+    fixture.write(other, b"new unrelated guide");
+    assert_eq!(key(), original);
+    fixture.write(guide, b"changed documented default");
+    assert_ne!(key(), original);
+}

@@ -139,8 +139,8 @@ fn fixed_adapter_failure_keeps_original_role_status_and_no_private_payload() {
     let report = serde_json::json!({"first": artifacts.first_adapter_failure(),
         "last": artifacts.last_command()});
     let closed = artifacts.finish();
-    assert_eq!(primary.unwrap_err().code, 124);
-    assert_eq!(secondary.unwrap_err().code, 42);
+    assert_eq!(primary.unwrap_err().code(), 124);
+    assert_eq!(secondary.unwrap_err().code(), 42);
     closed.unwrap();
     assert_eq!(report["first"]["command"]["role"], "daemon");
     assert_eq!(report["first"]["command"]["logOrdinal"], 0);
@@ -168,7 +168,7 @@ fn actual_child_status_is_optional_and_unknown_roles_never_echo_arguments() {
     );
     let report = serde_json::to_value(artifacts.first_adapter_failure()).unwrap();
     let closed = artifacts.finish();
-    assert_eq!(result.unwrap_err().code, 124);
+    assert_eq!(result.unwrap_err().code(), 124);
     closed.unwrap();
     assert_eq!(report["command"]["role"], "unclassified");
     assert_eq!(report["childExitCode"], 124);

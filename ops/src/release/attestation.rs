@@ -4,6 +4,7 @@ mod bindings;
 pub(super) mod control;
 pub(crate) use control::signals::Signals as CompletionFlags;
 mod files;
+mod pipes;
 pub mod prepare;
 pub mod verify;
 

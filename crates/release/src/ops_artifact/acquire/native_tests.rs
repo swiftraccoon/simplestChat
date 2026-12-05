@@ -191,7 +191,7 @@ async fn actual_nonzero_cli_with_valid_output_remains_primary_and_all_peers_reti
     let fixture = Fixture::new(0);
     install(&fixture, "printf '{\"value\":1}\\n'\nexit 42");
     let (result, read, clean) = one(&fixture, 0, false, true, false, false).await;
-    assert_eq!(result.unwrap_err().code, 42);
+    assert_eq!(result.unwrap_err().code(), 42);
     assert_eq!(read.unwrap(), b"{\"value\":1}\n");
     assert!(clean);
     assert_eq!(fs::read(fixture.root.join("did-run")).unwrap(), b"x");
@@ -203,7 +203,7 @@ async fn actual_finished_same_length_mutation_refuses_the_first_capture_read() {
     install(&fixture, "printf '{\"value\":1}\\n'");
     let (result, read, clean) = one(&fixture, 0, false, true, false, true).await;
     assert!(result.is_ok());
-    assert_eq!(read.unwrap_err().code, 1);
+    assert_eq!(read.unwrap_err().code(), 1);
     assert!(clean);
 }
 
@@ -217,7 +217,7 @@ async fn actual_unarmed_changed_argv_and_wrong_log_cap_refuse_before_any_executi
         let fixture = Fixture::new(0);
         install(&fixture, "printf unexpected");
         let (result, _, clean) = one(&fixture, 0, changed, armed, cap, false).await;
-        assert_eq!(result.unwrap_err().code, 1);
+        assert_eq!(result.unwrap_err().code(), 1);
         assert!(clean);
         assert!(!fixture.root.join("did-run").exists());
     }
@@ -236,7 +236,7 @@ async fn actual_bounded_pipe_overflow_cannot_produce_an_admitted_capture_seal() 
         ),
     );
     let (result, read, clean) = one(&fixture, 0, false, true, false, false).await;
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert!(read.is_err());
     assert!(clean);
 }

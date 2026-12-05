@@ -108,7 +108,7 @@ async fn mode_adoption(directory: bool, executable: bool, mode: u32) {
         injected: false,
     };
     let result = execute::produce(&request, &run, &mut runner, &deadline).await;
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert!(runner.injected);
     assert_eq!(
         fs::metadata(&runner.selected).unwrap().permissions().mode() & 0o7777,
@@ -278,7 +278,7 @@ async fn external_metadata_manifest_refuses_build_and_does_not_publish_unsigned_
     };
     let result = execute::produce(&request, &run, &mut runner, &deadline).await;
     assert_eq!(runner.calls.len(), 4);
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert!(!fixture.output.join("unsigned").exists());
     run.finish().unwrap();
     assert_eq!(budget.count(), 0);
@@ -302,7 +302,7 @@ async fn known_build_failure_preserves_status_and_settles_private_log() {
         replay_code: None,
     };
     let result = execute::produce(&request, &run, &mut runner, &deadline).await;
-    assert_eq!(result.unwrap_err().code, 100);
+    assert_eq!(result.unwrap_err().code(), 100);
     assert!(runner.cleanup_passed());
     assert!(!fixture.output.join("unsigned").exists());
     run.finish().unwrap();
@@ -327,7 +327,7 @@ async fn early_signal_admits_no_cli() {
         replay_code: None,
     };
     let result = execute::produce(&request, &run, &mut runner, &deadline).await;
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(runner.calls.is_empty());
     run.finish().unwrap();
     assert_eq!(budget.count(), 0);
@@ -358,7 +358,7 @@ async fn final_namespace_close_failure_prevents_public_replay() {
         execute::complete(Ok(observation), run, &mut runner, &deadline)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
     assert!(runner.replayed.is_empty());
@@ -389,7 +389,7 @@ async fn extra_destination_entry_before_directory_stamp_starts_no_cli() {
         injected: false,
     };
     let result = execute::produce(&request, &run, &mut runner, &deadline).await;
-    assert_eq!(result.unwrap_err().code, 1);
+    assert_eq!(result.unwrap_err().code(), 1);
     assert!(runner.injected);
     assert!(runner.directory.join("extra").is_file());
     assert!(runner.inner.calls.is_empty());
@@ -423,7 +423,7 @@ async fn closed_result_replay_failure_and_expired_final_clock_cannot_return_zero
             clock.0.set(clock.now() + TOTAL);
         }
         let result = execute::complete(Ok(observation), run, &mut runner, &deadline).await;
-        assert_eq!(result.unwrap_err().code, if timeout { 124 } else { 130 });
+        assert_eq!(result.unwrap_err().code(), if timeout { 124 } else { 130 });
         assert_eq!(runner.replayed.is_empty(), timeout);
         assert_eq!(budget.count(), 0);
     }

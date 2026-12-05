@@ -219,10 +219,13 @@ fn one_revision_labeled_immutable_image_feeds_all_smokes_and_export() {
         "${{ runner.temp }}/container-smoke"
     );
     assert!(lacks(smoke, &["if"]));
-    assert!(
-        checkout_file("build/test-container.sh")
-            .contains("${PRODUCTION_IMAGE:-simplestchat-ci:production}")
+    assert!(deployment.at(BUILD) < deployment.at(VERIFY));
+    assert!(deployment.at(VERIFY) < deployment.at(SMOKE));
+    assert_eq!(
+        run(smoke),
+        "cargo run --locked -q -p simplestchat-ci -- container-smoke"
     );
+    assert!(run(deployment.step(EXPORT)).contains("--image-id \"${PRODUCTION_IMAGE}\""));
     assert_eq!(deployment.step(INTEGRATION)["run"], RUN_COMMAND);
 }
 

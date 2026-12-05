@@ -1,5 +1,6 @@
 //! One owned negative-only inspection service. No response precedes the real stop.
 use super::*;
+use crate::file_identity::same_inode_mode_owner_links as binding;
 use std::{
     fs::{self, File, Metadata},
     io::{Read, Write},
@@ -21,16 +22,7 @@ const FORMAT: &str = concat!(
     "\"restarts\":{{.RestartCount}},",
     "\"configHash\":{{json (index .Config.Labels \"com.docker.compose.config-hash\")}}}",
 );
-fn binding(meta: &Metadata) -> (u64, u64, u32, u32, u32, u64) {
-    (
-        meta.dev(),
-        meta.ino(),
-        meta.mode(),
-        meta.uid(),
-        meta.gid(),
-        meta.nlink(),
-    )
-}
+
 fn full_stamp(meta: &Metadata) -> Result<Value> {
     let nanos = |seconds: i64, fraction: i64| {
         seconds
@@ -318,9 +310,11 @@ impl Injector {
         let root = self.root.as_ref().ok_or(Error::Close)?;
         let expected = self.root_stamp.as_ref().ok_or(Error::Close)?;
         require(
-            binding(expected) == binding(&root.metadata().map_err(|_| Error::Io)?)
-                && binding(expected)
-                    == binding(&fs::symlink_metadata(ROOT).map_err(|_| Error::Io)?),
+            binding(expected, &root.metadata().map_err(|_| Error::Io)?)
+                && binding(
+                    expected,
+                    &fs::symlink_metadata(ROOT).map_err(|_| Error::Io)?,
+                ),
         )?;
         let expected = self.socket_stamp.as_ref().ok_or(Error::Close)?;
         let visible = fs::symlink_metadata(SOCKET).map_err(|_| Error::Io)?;
@@ -329,7 +323,7 @@ impl Injector {
                 && visible.uid() == 0
                 && visible.gid() == 0
                 && visible.mode() & 0o7777 == 0o600
-                && binding(expected) == binding(&visible),
+                && binding(expected, &visible),
         )
     }
     fn record(&self, ctx: &mut Context, path: &Path, bytes: &[u8]) -> Result<String> {
@@ -590,7 +584,7 @@ impl Injector {
         {
             let unlinked = (|| {
                 let visible = fs::symlink_metadata(SOCKET).map_err(|_| Error::Io)?;
-                require(binding(expected) == binding(&visible))?;
+                require(binding(expected, &visible))?;
                 fs::remove_file(SOCKET).map_err(|_| Error::Io)?;
                 self.root
                     .as_ref()

@@ -567,7 +567,7 @@ async fn every_smoke_assertion_failure_still_retires_its_owned_resources() {
         let result = execute::run(&fixture.context, ENDPOINT, &mut fake, &mut clock)
             .await
             .unwrap();
-        assert_eq!(result.result.unwrap_err().code, 1, "{bad}");
+        assert_eq!(result.result.unwrap_err().code(), 1, "{bad}");
         assert!(!fake.containers.contains_key(DBID), "{bad}");
         assert!(!fake.containers.contains_key(APPID), "{bad}");
         assert_eq!(fixture.summary()["engineCleanupPassed"], true, "{bad}");
@@ -596,7 +596,7 @@ async fn lost_create_response_is_recovered_but_current_absence_cannot_prove_an_i
         )
         .await
         .unwrap();
-        assert_eq!(result.result.unwrap_err().code, 37);
+        assert_eq!(result.result.unwrap_err().code(), 37);
         assert_eq!(
             fixture.summary()["engineCleanupPassed"],
             bad == "db-create-lost"
@@ -645,7 +645,7 @@ async fn cleanup_errors_interrupts_and_unproven_cli_closure_cannot_pass_zero() {
         )
         .await
         .unwrap();
-        assert_eq!(result.result.unwrap_err().code, expected);
+        assert_eq!(result.result.unwrap_err().code(), expected);
         assert!(fake.removed.iter().any(|id| id == DBID));
     }
     let fixture = Fixture::new();
@@ -738,7 +738,7 @@ async fn late_success_after_command_or_final_close_deadline_cannot_return_zero()
             .await
             .unwrap();
         assert_eq!(
-            result.result.unwrap_err().code,
+            result.result.unwrap_err().code(),
             if phase == "known-failure" { 22 } else { 124 },
             "{phase}"
         );
@@ -865,7 +865,7 @@ async fn fixed_database_digest_is_resolved_before_intent_and_cold_pull_uses_rema
         )
         .await
         .unwrap();
-        assert_eq!(outcome.result.unwrap_err().code, code);
+        assert_eq!(outcome.result.unwrap_err().code(), code);
         assert!(!fake.commands.iter().any(|command| {
             Fake::strings(command)
                 .get(2)
@@ -910,6 +910,9 @@ impl Clock for AdmissionClock {
 #[tokio::test]
 async fn preforward_engine_budget_and_interrupt_failures_explicitly_settle_admitted_logs() {
     use std::os::fd::AsRawFd;
+    if crate::tests::ran_in_private_descriptor_process() {
+        return;
+    }
     for (phase, expected) in [("engine", 1), ("budget", 124), ("interrupt", 143)] {
         let fixture = Fixture::new();
         let artifacts = files::Artifacts::new(&fixture.context).unwrap();
@@ -927,23 +930,23 @@ async fn preforward_engine_budget_and_interrupt_failures_explicitly_settle_admit
             .await
             .unwrap();
         match phase {
-            "engine" => engine.runner.identity = "changed".into(),
+            "engine" => engine.core.runner.identity = "changed".into(),
             "budget" => {
                 values
                     .borrow_mut()
                     .extend([Duration::ZERO, Duration::ZERO, plan::WATCHDOG])
             }
-            "interrupt" => engine.runner.interrupted = Some(143),
+            "interrupt" => engine.core.runner.interrupted = Some(143),
             _ => unreachable!(),
         }
-        assert_eq!(engine.run(command).await.unwrap_err().code, expected);
+        assert_eq!(engine.run(command).await.unwrap_err().code(), expected);
         for fd in [output, pipes[0], pipes[1]] {
             assert!(
                 !std::path::Path::new(&format!("/dev/fd/{fd}")).exists(),
                 "{phase}"
             );
         }
-        assert!(!engine.runner.commands.iter().any(|command| {
+        assert!(!engine.core.runner.commands.iter().any(|command| {
             Fake::strings(command)
                 .iter()
                 .any(|value| value == "never-forwarded")
@@ -978,16 +981,16 @@ async fn every_dispatch_reserves_grace_and_complete_cross_platform_settlement_al
                 ))
                 .await;
             if remaining == 25 {
-                assert_eq!(result.unwrap_err().code, 124);
+                assert_eq!(result.unwrap_err().code(), 124);
                 assert_eq!(
-                    engine.runner.commands.len(),
+                    engine.core.runner.commands.len(),
                     1,
                     "no preflight or body may dispatch"
                 );
             } else {
                 assert!(result.is_ok());
-                assert_eq!(engine.runner.commands.len(), 3);
-                for command in &engine.runner.commands[1..] {
+                assert_eq!(engine.core.runner.commands.len(), 3);
+                for command in &engine.core.runner.commands[1..] {
                     assert_eq!(command.timeout, Duration::from_secs(1));
                     assert_eq!(command.grace, Duration::from_secs(5));
                     assert!(

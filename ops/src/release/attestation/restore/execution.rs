@@ -6,6 +6,7 @@ use super::super::{
     stage::{python_byte_strip, python_strip},
 };
 use super::{Access, CommandOutput, Executor, Invocation, Options, Outcome, Role, policy};
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use crate::{
     json::Json,
     release::{manifest::Manifest, workload::Lease},
@@ -54,17 +55,6 @@ fn encoded(value: &impl Serialize) -> Result<Vec<u8>> {
 }
 fn args(values: &[&str]) -> Vec<OsString> {
     values.iter().map(OsString::from).collect()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 fn cause_name(cause: Cause) -> &'static str {
     match cause {

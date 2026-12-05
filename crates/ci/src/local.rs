@@ -18,10 +18,11 @@ use anyhow::Result;
 use engine::text;
 use options::Options;
 use process::{Runner, Signals};
+use simplestchat_ops::file_identity;
 use simplestchat_toolkit::tooling::{Environment, Failure};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -51,7 +52,7 @@ impl OwnedDirectory {
     fn current(&self) -> simplestchat_toolkit::tooling::Result<()> {
         let actual = fs::symlink_metadata(&self.path).map_err(io_failure)?;
         let owned = self.handle.metadata().map_err(io_failure)?;
-        if actual.is_dir() && actual.dev() == owned.dev() && actual.ino() == owned.ino() {
+        if actual.is_dir() && file_identity::same_inode(&actual, &owned) {
             Ok(())
         } else {
             Err(Failure::new(
@@ -109,7 +110,7 @@ pub(crate) fn run(root: &Path, arguments: &[String]) -> Result<ExitCode> {
         Ok(status) => status,
         Err(error) => {
             eprintln!("{}", error.message);
-            error.code
+            error.code()
         }
     };
     Ok(ExitCode::from(status))
@@ -142,7 +143,8 @@ async fn run_with_env(
     {
         return Err(Failure::new(
             2,
-            "Full CI requires a clean committed checkout. Commit local changes first; no push is needed.",
+            "Full CI requires a clean committed checkout. Commit local changes first; no push \
+                is needed.",
         ));
     }
     let base_ref = if let Some(base) = options.base.as_ref().filter(|base| !base.is_empty()) {
@@ -222,7 +224,7 @@ async fn run_with_env(
         Ok(()) => 0,
         Err(error) => {
             eprintln!("{}", error.message);
-            error.code
+            error.code()
         }
     };
     if let Some(signal) = runner.pending_signal().await {
@@ -233,7 +235,7 @@ async fn run_with_env(
     {
         eprintln!("{}", error.message);
         status = if engine::interrupted(&error) {
-            error.code
+            error.code()
         } else {
             1
         };
@@ -320,7 +322,8 @@ async fn owned(
         if !clean {
             return Err(Failure::new(
                 2,
-                "The candidate changed during CI; this result does not validate the current source.",
+                "The candidate changed during CI; this result does not validate the current \
+                    source.",
             ));
         }
         evidence::validate(context, &output.path)?;
@@ -368,7 +371,8 @@ fn act_arguments(
     );
     let mut container = format!(
         "--privileged --cgroupns=private --cpus=3 --memory=16g --pids-limit=2048 \
-         --add-host=host.docker.internal:{gateway} --mount type=volume,target=/var/lib/local-ci-docker \
+         --add-host=host.docker.internal:{gateway} --mount type=volume,\
+         target=/var/lib/local-ci-docker \
          --mount {}",
         quote(&mount)
     );

@@ -150,7 +150,7 @@ async fn cancellation_and_deadline_keep_the_same_file_worker_joined_until_checke
         let result = tokio::time::timeout(Duration::from_secs(2), &mut operation).await;
         assert!(pending);
         assert!(still_owned && not_closed_early);
-        assert_eq!(result.unwrap().unwrap_err().code, code);
+        assert_eq!(result.unwrap().unwrap_err().code(), code);
         assert!(closed.load(Ordering::SeqCst));
         assert_eq!(budget.count(), 0);
     }

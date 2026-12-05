@@ -64,7 +64,7 @@ pub(super) fn run(arguments: &[String]) -> std::process::ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{}", error.message);
-            ExitCode::from(error.code)
+            ExitCode::from(error.code())
         }
     }
 }

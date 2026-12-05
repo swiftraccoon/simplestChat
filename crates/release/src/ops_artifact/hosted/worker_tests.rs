@@ -103,7 +103,7 @@ async fn cancellation_and_deadline_keep_parent_responsive_until_same_worker_file
                             _ => break failure(1),
                         }
                     };
-                    let _ = noticed_tx.send(error.code);
+                    let _ = noticed_tx.send(error.code());
                     let _ = release_rx.recv_timeout(WATCHDOG);
                     Err(error)
                 } else {

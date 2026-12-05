@@ -244,7 +244,7 @@ async fn request<E: Executor, C: Clock, O: Observations>(
         let proof = c.benchmark.clone();
         let response = core.run(c).await;
         let retryable = response.as_ref().is_err_and(|e| {
-            proof.as_ref().is_some_and(|p| p.retryable(e.code)) && core.runner.cleanup_passed()
+            proof.as_ref().is_some_and(|p| p.retryable(e.code())) && core.runner.cleanup_passed()
         });
         let pending = pending(core.runner, time, false).await;
         let binding = lease.check(&p);
@@ -641,7 +641,7 @@ pub(super) async fn run<E: Executor, O: Observations>(
         first(&mut primary, Err(failure(1)));
     }
     first(&mut primary, time.fence(true));
-    let status = primary.as_ref().map_or(0, |e| e.code);
+    let status = primary.as_ref().map_or(0, |e| e.code());
     first(
         &mut primary,
         output.json(
@@ -801,11 +801,11 @@ mod tests {
                 boundaries[failed] = Err(failure(1));
                 let [post, token, namespace] = boundaries;
                 let result = finish_probe(Err(failure(code)), true, post, token, namespace);
-                assert_eq!(result.err().unwrap().code, code);
+                assert_eq!(result.err().unwrap().code(), code);
             }
             let unavailable = finish_probe(Err(failure(code)), true, Ok(()), Ok(()), Ok(()));
             assert!(matches!(unavailable, Ok(Probe::Unavailable(_))));
-            assert_eq!(unavailable.unwrap().required().unwrap_err().code, code);
+            assert_eq!(unavailable.unwrap().required().unwrap_err().code(), code);
         }
         assert!(finish_probe(Err(failure(1)), false, Ok(()), Ok(()), Ok(())).is_err());
         assert!(finish_probe(Ok(vec![]), false, Ok(()), Ok(()), Err(failure(1))).is_err());

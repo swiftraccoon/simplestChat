@@ -419,11 +419,11 @@ fn real_suffix_drained_after_body_refusal_never_reaches_the_original_bulk_sink()
         let mut observed = Observation::new();
         observed.pid = Some(group.child().id());
         match ChildStdout::from_std(stdout) {
-            Ok(pipe) => streams.stdout = Some(pipe),
+            Ok(pipe) => streams.pipes.stdout = Some(pipe),
             Err(_) => owner.record(Cause::Io),
         }
         match ChildStderr::from_std(stderr) {
-            Ok(pipe) => streams.stderr = Some(pipe),
+            Ok(pipe) => streams.pipes.stderr = Some(pipe),
             Err(_) => owner.record(Cause::Io),
         }
         let faults = Faults::default();

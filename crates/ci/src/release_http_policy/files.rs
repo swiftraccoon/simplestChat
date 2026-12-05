@@ -12,6 +12,8 @@ use crate::{
 };
 use rustix::fs::{AtFlags, Mode, OFlags};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use std::{
     fs::{File, Metadata},
     io::{Read, Seek, SeekFrom},
@@ -29,19 +31,6 @@ pub(super) fn number<T: TryInto<u64>>(value: T) -> Result<u64> {
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| fail(1, "http_policy_close"))
 }
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
-}
 pub(super) struct Reader {
     file: File,
     initial: Metadata,
@@ -53,11 +42,7 @@ impl Reader {
             .metadata()
             .map_err(|_| fail(1, "fixture_container_inspection"))?;
         if !same(&before, &seal.metadata)
-            || before.dev() != self.initial.dev()
-            || before.ino() != self.initial.ino()
-            || before.mode() != self.initial.mode()
-            || before.uid() != self.initial.uid()
-            || before.gid() != self.initial.gid()
+            || !file_identity::same_inode_mode_owner(&before, &self.initial)
             || before.nlink() != 0
             || before.len() != seal.bytes
             || seal.bytes > maximum
@@ -167,11 +152,7 @@ impl Scratch {
                 let after = reader
                     .metadata()
                     .map_err(|_| fail(1, "http_policy_capture"))?;
-                if after.dev() != initial.dev()
-                    || after.ino() != initial.ino()
-                    || after.mode() != initial.mode()
-                    || after.uid() != initial.uid()
-                    || after.gid() != initial.gid()
+                if !file_identity::same_inode_mode_owner(&after, &initial)
                     || after.len() != 0
                     || after.nlink() != 0
                     || after.mtime() != initial.mtime()

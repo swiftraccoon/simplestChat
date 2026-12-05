@@ -1,6 +1,9 @@
 //! Fixed-root descriptor-relative files with explicit all-peer finalization.
 
 use super::{Failure, Result, control::Owner};
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner as binding;
+pub(super) use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use rustix::fs::{AtFlags, FileType, Mode, OFlags};
 use sha2::{Digest, Sha256};
 use std::{
@@ -29,20 +32,6 @@ pub(super) fn io<T>(result: std::io::Result<T>) -> Result<T> {
 }
 fn sys<T>(result: rustix::io::Result<T>) -> Result<T> {
     result.map_err(|_| Failure::Io)
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
 }
 
 #[derive(Clone, Default)]
@@ -665,18 +654,15 @@ impl Fs {
             ))?;
             let created = self.entries[id].before.clone();
             let after = io(self.file(id).metadata())?;
-            if !binding(&created, &after)
-                || created.nlink() != 1
-                || after.nlink() != 1
-                || created.len() != after.len()
-                || (created.mtime(), created.mtime_nsec()) != (after.mtime(), after.mtime_nsec())
+            if created.nlink() != 1
+                || !file_identity::same_inode_mode_owner_links_size_mtime(&created, &after)
             {
                 return Err(Failure::Changed);
             }
             // All aliases follow this owned rename. A closed writer retains no
             // stale claim to the temporary name after successful publication.
             for entry in &mut self.entries {
-                if entry.before.dev() == created.dev() && entry.before.ino() == created.ino() {
+                if file_identity::same_inode(&entry.before, &created) {
                     entry.name = name.clone();
                     entry.before = after.clone();
                 }
@@ -686,14 +672,12 @@ impl Fs {
                 let after = io(self.file(old).metadata())?;
                 if before.nlink() != 1
                     || after.nlink() != 0
-                    || !binding(&before, &after)
-                    || before.len() != after.len()
-                    || (before.mtime(), before.mtime_nsec()) != (after.mtime(), after.mtime_nsec())
+                    || !file_identity::same_inode_mode_owner_size_mtime(&before, &after)
                 {
                     return Err(Failure::Changed);
                 }
                 for entry in &mut self.entries {
-                    if entry.before.dev() == before.dev() && entry.before.ino() == before.ino() {
+                    if file_identity::same_inode(&entry.before, &before) {
                         entry.retired = true;
                         entry.before = after.clone();
                     }
@@ -881,10 +865,7 @@ impl Fs {
         let transition = after.and_then(|after| {
             if before.nlink() != 1
                 || after.nlink() != 0
-                || !binding(&before, &after)
-                || before.len() != after.len()
-                || before.mtime() != after.mtime()
-                || before.mtime_nsec() != after.mtime_nsec()
+                || !file_identity::same_inode_mode_owner_size_mtime(&before, &after)
                 || !self.absent(parent, &name)?
             {
                 return Err(Failure::Changed);
@@ -892,7 +873,7 @@ impl Fs {
             // The executed-image descriptor aliases this same inode. Update
             // only this known link/ctime transition for all retained aliases.
             for entry in &mut self.entries {
-                if entry.before.dev() == before.dev() && entry.before.ino() == before.ino() {
+                if file_identity::same_inode(&entry.before, &before) {
                     entry.before = after.clone();
                     entry.retired = true;
                 }

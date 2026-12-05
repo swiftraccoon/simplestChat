@@ -3,6 +3,9 @@
 
 use super::{failure, io};
 use rustix::fs::{AtFlags, Mode, OFlags};
+use simplestchat_ops::file_identity;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     fs::{File, Metadata},
@@ -68,20 +71,6 @@ impl Drop for Permit {
     }
 }
 
-pub(super) fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
 pub(super) fn path(value: &Path) -> bool {
     value.is_absolute()
         && value.as_os_str().len() <= 4096
@@ -227,7 +216,7 @@ impl ChainWitness {
             other
                 .stamps
                 .iter()
-                .any(|ancestor| leaf.dev() == ancestor.dev() && leaf.ino() == ancestor.ino())
+                .any(|ancestor| file_identity::same_inode(leaf, ancestor))
         })
     }
     pub fn reopen(&self, budget: &Budget) -> Result<Chain> {

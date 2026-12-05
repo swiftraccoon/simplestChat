@@ -152,7 +152,7 @@ async fn actual_command_exit_spawn_refusals_and_private_capture_fail_closed() {
         .run(Command::capture(Program::Docker, &["fixture"]))
         .await
         .unwrap_err();
-    assert_eq!(error.code, 42);
+    assert_eq!(error.code(), 42);
     assert!(!error.message.contains("PRIVATE-SENTINEL"));
     fs::set_permissions(
         fixture.root.join("fake commands/docker"),
@@ -164,7 +164,7 @@ async fn actual_command_exit_spawn_refusals_and_private_capture_fail_closed() {
             .run(Command::capture(Program::Docker, &["fixture"]))
             .await
             .unwrap_err()
-            .code,
+            .code(),
         126
     );
     fs::remove_file(fixture.root.join("fake commands/docker")).unwrap();
@@ -182,14 +182,14 @@ async fn actual_command_exit_spawn_refusals_and_private_capture_fail_closed() {
             .run(Command::capture(Program::Docker, &["fixture"]))
             .await
             .unwrap_err()
-            .code,
+            .code(),
         127
     );
 }
 
 #[tokio::test]
-async fn timeout_and_interrupt_preserve_status_and_retire_owned_group() {
-    for code in [124, 130, 143] {
+async fn interrupts_preserve_status_and_retire_owned_group() {
+    for code in [130, 143] {
         let mut fixture = Fixture::new();
         executable(
             &mut fixture,
@@ -212,18 +212,13 @@ while :; do /bin/sleep 0.01; done
         let mut request = Command::capture(Program::Docker, &["fixture"]);
         request.grace = Duration::from_millis(30);
         request.timeout = Duration::from_secs(3);
-        if code == 124 {
-            request.timeout = Duration::from_millis(200);
-        }
         let signal = async {
             wait(&fixture.root.join("ready")).await;
-            if code != 124 {
-                sender.send(code).unwrap();
-            }
+            sender.send(code).unwrap();
         };
         let started = Instant::now();
         let (result, ()) = tokio::join!(native.run(request), signal);
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(started.elapsed() < Duration::from_secs(4));
         let pid: i32 = fs::read_to_string(fixture.root.join("ready"))
             .unwrap()
@@ -233,29 +228,27 @@ while :; do /bin/sleep 0.01; done
             rustix::process::test_kill_process(rustix::process::Pid::from_raw(pid).unwrap())
                 .is_err()
         );
-        if code != 124 {
-            assert_eq!(
-                native
-                    .run(Command::capture(Program::Docker, &["blocked"]))
-                    .await
-                    .unwrap_err()
-                    .code,
-                code
-            );
-            let mut cleanup = Command::capture(Program::Docker, &["cleanup"]);
-            cleanup.cleanup = true;
-            cleanup.timeout = Duration::from_secs(3);
-            cleanup.grace = Duration::from_millis(20);
-            native.run(cleanup).await.unwrap();
-            assert!(fixture.root.join("cleanup-ready").exists());
-            assert_eq!(
-                fs::read_to_string(fixture.root.join("events"))
-                    .unwrap()
-                    .lines()
-                    .count(),
-                2
-            );
-        }
+        assert_eq!(
+            native
+                .run(Command::capture(Program::Docker, &["blocked"]))
+                .await
+                .unwrap_err()
+                .code(),
+            code
+        );
+        let mut cleanup = Command::capture(Program::Docker, &["cleanup"]);
+        cleanup.cleanup = true;
+        cleanup.timeout = Duration::from_secs(3);
+        cleanup.grace = Duration::from_millis(20);
+        native.run(cleanup).await.unwrap();
+        assert!(fixture.root.join("cleanup-ready").exists());
+        assert_eq!(
+            fs::read_to_string(fixture.root.join("events"))
+                .unwrap()
+                .lines()
+                .count(),
+            2
+        );
     }
 }
 
@@ -280,7 +273,7 @@ while :; do /bin/sleep 0.01; done
     command.capture = Some(16);
     command.grace = Duration::from_millis(30);
     let error = native.run(command).await.unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(!error.message.contains("PRIVATE-SENTINEL"));
     let pid: i32 = fs::read_to_string(fixture.root.join("ready"))
         .unwrap()
@@ -405,7 +398,7 @@ fi
         sender.send(143).unwrap();
     };
     let (result, ()) = tokio::join!(execute::verify(&fixture.context, &mut native), cancel);
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(!fixture.root.join("container.json").exists());
     assert_eq!(fixture.output(), "EXISTING=value\n");
     let events: Vec<Value> = fs::read_to_string(fixture.root.join("events"))

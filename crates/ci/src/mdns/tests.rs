@@ -365,7 +365,7 @@ async fn failed_reads_and_unknown_labels_skip_only_launch_and_preserve_probe_ord
                 .await
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             1
         );
         assert!(!e.calls.contains(&Role::Launch));
@@ -393,7 +393,7 @@ async fn actual_exit124_is_not_a_timeout_and_cleanup_uncertainty_cannot_pass() {
                 .await
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             expected
         );
         assert_eq!(f.report()["passed"], false);
@@ -414,7 +414,7 @@ async fn remaining_body_admission_refuses_before_next_spawn_and_keeps_prior_fail
             .await
             .err()
             .unwrap();
-        assert_eq!(error.code, if code == 0 { 124 } else { 1 });
+        assert_eq!(error.code(), if code == 0 { 124 } else { 1 });
         assert!(!e.calls.contains(&Role::Compiler));
         assert_eq!(f.report()["passed"], false);
         f.no_temporary();
@@ -514,7 +514,7 @@ async fn local_observer_timeout_keeps_later_diagnostics_when_budget_and_cleanup_
             .await
             .err()
             .unwrap()
-            .code,
+            .code(),
         124
     );
     assert!(e.calls.contains(&Role::Logs));
@@ -536,7 +536,7 @@ async fn generated_probe_replacement_before_tool_selection_never_dispatches() {
     .await
     .err()
     .unwrap();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(!e.calls.contains(&Role::Probe));
     assert_eq!(f.report()["passed"], false);
 }
@@ -551,7 +551,7 @@ async fn a_late_ready_fence_cannot_accept_a_successful_last_read() {
             .await
             .err()
             .unwrap()
-            .code,
+            .code(),
         124
     );
     assert_eq!(e.calls.last(), Some(&Role::Logs));
@@ -569,7 +569,7 @@ async fn local_json_replay_follows_cleanup_and_preserves_failed_report_status() 
         let status = execute::run(&f.config, &mut e, &f.clock, &f.paths)
             .await
             .err()
-            .map_or(0, |e| e.code);
+            .map_or(0, |e| e.code());
         assert_eq!(status, if code == 0 { 0 } else { 1 });
         f.no_temporary();
         assert_eq!(
@@ -603,7 +603,7 @@ fn raw_capture_parent_cannot_equal_or_descend_from_the_physical_upload_tree() {
             config::Config::read(&f.root, &f.root, &["snapshot".into()], &env, "macos")
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             2
         );
     }
@@ -639,7 +639,7 @@ async fn known_policy_failure_precedes_late_cleanup_cancellation() {
                 .await
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             1
         );
         assert_eq!(e.cancel, 143);

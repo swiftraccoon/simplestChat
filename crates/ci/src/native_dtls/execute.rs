@@ -116,12 +116,12 @@ pub(super) async fn execute_with_clock(
 ) -> Result<()> {
     let mut worker = None;
     let mut primary: Result<()> = async {
-        runner.ready().await.map_err(|v| failure(v.code))?;
+        runner.ready().await.map_err(|v| failure(v.code()))?;
         remaining(deadline, clock)?;
         tools.validate()?;
         owned.prepare(context)?;
         for stage in 0..3 {
-            runner.ready().await.map_err(|v| failure(v.code))?;
+            runner.ready().await.map_err(|v| failure(v.code()))?;
             remaining(deadline, clock)?;
             tools.validate()?;
             owned.check()?;
@@ -138,7 +138,7 @@ pub(super) async fn execute_with_clock(
                     clock,
                 )?)
                 .await
-                .map_err(|v| failure(v.code))?;
+                .map_err(|v| failure(v.code()))?;
             tools.validate()?;
             owned.check()?;
         }
@@ -146,7 +146,7 @@ pub(super) async fn execute_with_clock(
             &owned.read_log("dtls.log")?,
             &owned.read_log("orderly-close.log")?,
         )?;
-        runner.ready().await.map_err(|v| failure(v.code))?;
+        runner.ready().await.map_err(|v| failure(v.code()))?;
         if clock.now() >= deadline {
             return Err(failure(124));
         }
@@ -181,7 +181,7 @@ pub(super) async fn execute_with_clock(
             let replay = runner
                 .replay(&bytes, result.is_err(), deadline)
                 .await
-                .map_err(|v| failure(v.code));
+                .map_err(|v| failure(v.code()));
             result = result.and(replay);
         }
         Err(error) => {
@@ -196,7 +196,7 @@ pub(super) async fn execute_with_clock(
     let binding = parent.binding();
     result = result.and(cleanup);
     if result.is_ok() {
-        result = runner.ready().await.map_err(|v| failure(v.code));
+        result = runner.ready().await.map_err(|v| failure(v.code()));
     }
     if result.is_ok() && clock.now() >= deadline {
         result = Err(failure(124));
@@ -216,7 +216,7 @@ pub(super) async fn execute_with_clock(
     let closed = parent.finish().map_err(|_| failure(1));
     result = result.and(closed);
     if result.is_ok() {
-        result = runner.ready().await.map_err(|v| failure(v.code));
+        result = runner.ready().await.map_err(|v| failure(v.code()));
     }
     if result.is_ok() && clock.now() >= deadline {
         result = Err(failure(124));

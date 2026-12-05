@@ -260,7 +260,10 @@ fn excluded_tracked_and_untracked_dependencies_refuse_before_save_or_install() {
             &unpublished,
         )
         .unwrap_err();
-        assert!(error.to_string().contains("ci_backend_dep_unkeyed"));
+        assert!(
+            error.to_string().contains("ci_backend_dep_unkeyed"),
+            "save {extra}: {error}"
+        );
         assert!(!unpublished.exists());
         fixture.backend();
         let directory = fixture.context.root.join("browser-cache");
@@ -285,7 +288,10 @@ fn excluded_tracked_and_untracked_dependencies_refuse_before_save_or_install() {
             &directory,
         )
         .unwrap_err();
-        assert!(error.to_string().contains("ci_backend_dep_unkeyed"));
+        assert!(
+            error.to_string().contains("ci_backend_dep_unkeyed"),
+            "verify {extra}: {error}"
+        );
         assert_no_binaries(&fixture);
     }
 }

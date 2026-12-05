@@ -48,7 +48,7 @@ pub(super) fn infrastructure_sources() -> BTreeSet<String> {
     .map(str::to_owned)
     .collect()
 }
-pub(super) const MIGRATIONS: [&str; 38] = [
+pub(super) const MIGRATIONS: [&str; 40] = [
     "001_create_users.sql",
     "002_create_sessions.sql",
     "003_create_rooms.sql",
@@ -87,6 +87,8 @@ pub(super) const MIGRATIONS: [&str; 38] = [
     "036_validate_role_numbering.sql",
     "037_users_avatar_digest.sql",
     "038_session_access_tokens.sql",
+    "039_require_chat_revision.sql",
+    "040_validate_chat_revision.sql",
 ];
 pub(super) fn guest_sources() -> BTreeSet<String> {
     let mut names = BTreeSet::new();

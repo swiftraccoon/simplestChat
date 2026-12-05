@@ -1,15 +1,13 @@
 //! Inert framing/original/FD tests; no mount, Docker, privileged context or exec.
 use super::context::{Config, Fence, Original};
 use super::*;
+use crate::file_identity;
 use std::{
     fs,
     io::Write,
     os::{
         fd::IntoRawFd,
-        unix::{
-            fs::{MetadataExt, PermissionsExt},
-            net::UnixStream,
-        },
+        unix::{fs::PermissionsExt, net::UnixStream},
     },
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -206,7 +204,7 @@ fn original_replacement_and_inherited_close_keep_the_actual_parent_file() {
     let inherited_close = inherited.close();
     // Parallel tests may immediately reuse this numeric FD for a different file.
     let still_original = fs::metadata(format!("/proc/self/fd/{duplicate}"))
-        .is_ok_and(|now| now.dev() == expected.dev() && now.ino() == expected.ino());
+        .is_ok_and(|now| file_identity::same_inode(&now, &expected));
     let parent_metadata = parent.metadata();
     let parent_close = nix::unistd::close(parent);
     fs::remove_file(path).unwrap();

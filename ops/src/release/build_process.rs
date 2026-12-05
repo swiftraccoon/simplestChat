@@ -4,6 +4,7 @@
 //! absolute body deadline. This private adapter creates no selection authority.
 
 use super::control::{Failure, Owner, Result};
+use crate::file_identity;
 use crate::owned_process::{self, Group};
 use sha2::{Digest, Sha256};
 use std::{
@@ -400,9 +401,7 @@ async fn run_with(owner: &mut Owner, invocation: Invocation, faults: Faults) -> 
             log_admission(archive)?;
             let archive_metadata = archive.metadata().map_err(|_| Failure::Io)?;
             let log_metadata = log.metadata().map_err(|_| Failure::Io)?;
-            if archive_metadata.dev() == log_metadata.dev()
-                && archive_metadata.ino() == log_metadata.ino()
-            {
+            if file_identity::same_inode(&archive_metadata, &log_metadata) {
                 return Err(Failure::Input);
             }
         }

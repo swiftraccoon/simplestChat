@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-ops"
-description = "Bounded local operations policy and unsigned artifact tools"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "Bounded local operations policy and unsigned artifact tools"
 
 [lints]
 workspace = true
@@ -16,32 +16,44 @@ default = []
 maintain-guest = ["dep:asn1-rs", "dep:openssl", "dep:x509-parser", "rustix/mount"]
 
 [dependencies]
-asn1-rs = { version = "=0.7.2", default-features = false, features = ["bigint"], optional = true }
-chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
+asn1-rs = { default-features = false, features = ["bigint"], optional = true, version = "=0.7.2" }
+chrono = { default-features = false, features = ["std"], version = "0.4.45" }
+flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.10" }
 getrandom = "=0.4.3"
 httparse = "=1.10.1"
-nix = { version = "0.31.3", default-features = false, features = ["fs", "process", "signal"] }
-object = { version = "=0.40.0", default-features = false, features = ["read_core", "elf", "std"] }
-openssl = { version = "=0.10.81", optional = true }
+nix = { default-features = false, features = ["fs", "process", "signal"], version = "0.31.3" }
+object = { default-features = false, features = ["read_core", "elf", "std"], version = "=0.40.0" }
+openssl = { optional = true, version = "=0.10.81" }
 rawzip = "=0.5.2"
 regex-syntax = "0.8.11"
-rustix = { version = "1.1.5", default-features = false, features = [
-    "event", "fs", "net", "process", "rand", "std", "system", "time",
-] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = { version = "1.0.151", features = ["raw_value"] }
+serde = { features = ["derive"], version = "1.0.229" }
+serde_json = { features = ["raw_value"], version = "1.0.151" }
 sha2 = "0.11.0"
-signal-hook = { version = "=0.4.5", default-features = false }
-simplestchat-load-test = { path = "../load_tests", default-features = false, features = ["capacity-runtime"] }
-simplestchat-lobby-seed = { path = "../crates/lobby-seed" }
-tar = { version = "=0.4.46", default-features = false }
-x509-parser = { version = "=0.18.1", default-features = false, optional = true }
+signal-hook = { default-features = false, version = "=0.4.5" }
+simplestchat-lobby-seed = { path = "../crates/lobby-seed", version = "0.1.0" }
+tar = { default-features = false, version = "=0.4.46" }
+x509-parser = { default-features = false, optional = true, version = "=0.18.1" }
 
-tokio = { version = "1.53.2", default-features = false, features = [
-    "io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time",
-] }
+[dependencies.rustix]
+default-features = false
+features = ["event", "fs", "net", "process", "rand", "std", "system", "time"]
+version = "1.1.5"
+
+[dependencies.simplestchat-load-test]
+default-features = false
+features = ["capacity-runtime"]
+path = "../load_tests"
+version = "0.1.0"
+
+[dependencies.tokio]
+default-features = false
+features = ["io-util", "macros", "process", "rt-multi-thread", "signal", "sync", "time"]
+version = "1.53.2"
 
 [dev-dependencies]
 # The recorded seeding transactions and the scripted backend that replays them.
-simplestchat-lobby-seed = { path = "../crates/lobby-seed", features = ["testing"] }
+
+[dev-dependencies.simplestchat-lobby-seed]
+features = ["testing"]
+path = "../crates/lobby-seed"
+version = "0.1.0"

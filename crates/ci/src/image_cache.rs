@@ -55,7 +55,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
             eprintln!("Image database cache output failed.");
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

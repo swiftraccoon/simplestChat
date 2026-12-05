@@ -25,7 +25,6 @@ impl Options {
         let mut reserve = None;
         let mut candidate = None;
         let mut upgrade = None;
-        let mut quiet = None;
         let mut at = 0;
         while at < arguments.len() {
             let word = arguments[at].to_str().ok_or(())?;
@@ -60,9 +59,6 @@ impl Options {
                 "--timeout-seconds" if whole.is_none() => whole = Some(number()?),
                 "--finalization-seconds" if reserve.is_none() => reserve = Some(number()?),
                 "--candidate-env" if candidate.is_none() => candidate = Some(PathBuf::from(value)),
-                // The frozen maintain route accepts this common option but does
-                // not wait for quiet rooms. Preserve that deliberate behavior.
-                "--quiet-seconds" if quiet.is_none() => quiet = Some(number()?),
                 _ => return Err(()),
             }
             at += 1;
@@ -78,7 +74,6 @@ impl Options {
             || whole > Duration::from_secs(1800)
             || reserve.is_zero()
             || reserve >= whole
-            || quiet.unwrap_or(0) > 600
             || candidate
                 .as_ref()
                 .is_some_and(|p| !super::files::canonical(p))
@@ -242,13 +237,11 @@ mod tests {
     }
 
     #[test]
-    fn reviewed_inputs_and_legacy_quiet_option_do_not_add_another_clock() {
+    fn maintenance_accepts_only_its_own_controls() {
         let parsed = Options::parse(&arguments(&[
             "--candidate-env",
             "/private/candidate.env",
             "--browser-assets-upgrade",
-            "--quiet-seconds",
-            "600",
         ]))
         .unwrap();
         assert_eq!(parsed.revision, "a".repeat(40));
@@ -272,6 +265,8 @@ mod tests {
             vec!["--browser-assets-upgrade", "--no-browser-assets-upgrade"],
             vec!["--candidate-env", "relative"],
             vec!["--candidate-env", "/private/../candidate"],
+            vec!["--quiet-seconds", "0"],
+            vec!["--quiet-seconds", "600"],
             vec!["--quiet-seconds", "601"],
             vec!["--quiet-seconds", "-1"],
             vec!["--quiet-seconds", "18446744073709551616"],

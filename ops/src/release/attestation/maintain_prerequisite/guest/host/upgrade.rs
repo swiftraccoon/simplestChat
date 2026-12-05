@@ -7,6 +7,7 @@ use super::super::{
     process::Commands,
     protocol,
 };
+use crate::file_identity;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -90,7 +91,7 @@ async fn perform(
     let same = (|| {
         let running = executable.metadata().map_err(|_| Error::Io)?;
         let selected = binary.file()?.metadata().map_err(|_| Error::Io)?;
-        require(running.dev() == selected.dev() && running.ino() == selected.ino())
+        require(file_identity::same_inode(&running, &selected))
     })();
     if let Err(e) = same {
         control.record(e);
@@ -231,13 +232,7 @@ fn private_directory(control: &mut Control) -> Result<()> {
         }
         let visible = fs::symlink_metadata(ROOT).map_err(|_| Error::Io)?;
         // Creating the known direct child changes parent times, not authority.
-        require(
-            visible.dev() == held.dev()
-                && visible.ino() == held.ino()
-                && visible.mode() == held.mode()
-                && visible.uid() == held.uid()
-                && visible.gid() == held.gid(),
-        )?;
+        require(file_identity::same_inode_mode_owner(&visible, &held))?;
         parent.sync_all().map_err(|_| Error::Io)?;
         control.check()
     })();

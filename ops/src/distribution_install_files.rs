@@ -6,6 +6,7 @@ use super::{
     control::{Owner, Phase},
     request::{self, Pin},
 };
+use crate::file_identity;
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags};
 use sha2::{Digest, Sha256};
 use std::{
@@ -39,12 +40,9 @@ pub(super) fn sha(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    identity(a, b)
-        && a.mode() == b.mode()
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
+    a.is_file() == b.is_file()
+        && a.is_dir() == b.is_dir()
+        && crate::file_identity::same_inode_mode_owner_links_size_times(a, b)
 }
 fn identity(a: &Metadata, b: &Metadata) -> bool {
     a.dev() == b.dev()
@@ -55,11 +53,9 @@ fn identity(a: &Metadata, b: &Metadata) -> bool {
         && a.is_dir() == b.is_dir()
 }
 fn changed_time_only(a: &Metadata, b: &Metadata) -> bool {
-    identity(a, b)
-        && a.mode() == b.mode()
-        && a.len() == b.len()
-        && a.nlink() == b.nlink()
-        && (a.mtime(), a.mtime_nsec()) == (b.mtime(), b.mtime_nsec())
+    a.is_file() == b.is_file()
+        && a.is_dir() == b.is_dir()
+        && crate::file_identity::same_inode_mode_owner_links_size_mtime(a, b)
 }
 
 #[cfg(test)]
@@ -453,7 +449,7 @@ impl Tree {
             let mut parent = entry.parent;
             loop {
                 let candidate = &self.directories[parent].before;
-                if original.dev() == candidate.dev() && original.ino() == candidate.ino() {
+                if file_identity::same_inode(original, candidate) {
                     return Err(Failure::Unproven);
                 }
                 if parent == 0 {
@@ -864,11 +860,10 @@ impl Tree {
         self.entries[previous].active = false;
         let stamp = io(self.file(previous).metadata())?;
         let before = &self.entries[previous].before;
-        if !identity(before, &stamp)
-            || before.mode() != stamp.mode()
-            || before.len() != stamp.len()
+        if before.is_file() != stamp.is_file()
+            || before.is_dir() != stamp.is_dir()
+            || !file_identity::same_inode_mode_owner_size_mtime(before, &stamp)
             || stamp.nlink() != 0
-            || (before.mtime(), before.mtime_nsec()) != (stamp.mtime(), stamp.mtime_nsec())
         {
             return Err(Failure::Unproven);
         }
@@ -918,11 +913,10 @@ impl Tree {
         self.entries[id].active = false;
         let after = io(self.file(id).metadata())?;
         let before = &self.entries[id].before;
-        if !identity(before, &after)
-            || before.mode() != after.mode()
-            || before.len() != after.len()
+        if before.is_file() != after.is_file()
+            || before.is_dir() != after.is_dir()
+            || !file_identity::same_inode_mode_owner_size_mtime(before, &after)
             || after.nlink() != 0
-            || (before.mtime(), before.mtime_nsec()) != (after.mtime(), after.mtime_nsec())
         {
             return Err(Failure::Unproven);
         }

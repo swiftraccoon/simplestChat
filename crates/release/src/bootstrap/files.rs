@@ -4,13 +4,52 @@
 use super::{Refusal, Result, require};
 use rustix::fs::OFlags;
 use serde_json::Value;
-use std::fs::{File, OpenOptions};
+use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 /// The largest private file the controller reads.
 pub(super) const MAX_PRIVATE_BYTES: u64 = 65536;
+
+/// Hold a fresh private directory across credential creation and use, and
+/// surface removal failure even when the command itself already failed.
+pub(super) fn with_credentials<T>(
+    parent: &Path,
+    purpose: &str,
+    work: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
+    struct Directory(Option<PathBuf>);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            if let Some(path) = &self.0 {
+                let _ = std::fs::remove_dir_all(path);
+            }
+        }
+    }
+
+    let mut random = [0u8; 8];
+    File::open("/dev/urandom")
+        .and_then(|mut source| source.read_exact(&mut random))
+        .map_err(metadata)?;
+    let suffix = u64::from_be_bytes(random);
+    let path = parent.join(format!(".simplestchat-{purpose}-{suffix:016x}"));
+    DirBuilder::new()
+        .mode(0o700)
+        .create(&path)
+        .map_err(metadata)?;
+    let mut held = Directory(Some(path));
+    let path = held.0.as_ref().expect("owned credential directory");
+    let result = work(path);
+    if std::fs::remove_dir_all(path).is_err() {
+        if result.is_err() {
+            let _ = writeln!(std::io::stderr().lock(), "credential_cleanup_failed");
+        }
+        return result.and(Err(Refusal("credential_cleanup_failed")));
+    }
+    held.0 = None;
+    result
+}
 
 /// A local failure that is not one of the named refusals.
 pub(super) fn metadata<T>(_: T) -> Refusal {
@@ -163,6 +202,27 @@ pub(super) mod tests {
 
     fn code<T: std::fmt::Debug>(result: Result<T>) -> &'static str {
         result.unwrap_err().0
+    }
+
+    #[test]
+    fn credential_cleanup_is_checked_after_setup_and_command_failures() {
+        let scratch = Scratch::new();
+        let result: Result<()> = with_credentials(&scratch.0, "fixture", |path| {
+            write_new(&path.join("password"), b"private")?;
+            Err(Refusal("command_failed"))
+        });
+        assert_eq!(result, Err(Refusal("command_failed")));
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);
+
+        for original in [Ok(()), Err(Refusal("command_failed"))] {
+            let expected = original.and(Err(Refusal("credential_cleanup_failed")));
+            let result = with_credentials(&scratch.0, "fixture", |path| {
+                std::fs::remove_dir(path).unwrap();
+                std::fs::write(path, b"file").unwrap();
+                original
+            });
+            assert_eq!(result, expected);
+        }
     }
 
     /// From `test_private_files_reject_permissions_symlinks_and_checkout`.

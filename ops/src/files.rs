@@ -2,6 +2,8 @@
 //! detects replacement and in-place modification, not a lock against later writes.
 
 use crate::Error;
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner_size_times as same;
 use nix::fcntl::{OFlag, open, openat};
 use nix::sys::stat::Mode;
 use std::ffi::OsString;
@@ -14,19 +16,6 @@ const FLAGS: OFlag = OFlag::O_RDONLY
     .union(OFlag::O_NOFOLLOW)
     .union(OFlag::O_NONBLOCK)
     .union(OFlag::O_CLOEXEC);
-
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.len() == b.len()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
-}
 
 /// One regular file and every directory used to reach it remain owned until
 /// `finish`. The immutable initial length bounds streaming and seeking callers;
@@ -356,8 +345,7 @@ impl Snapshot {
                         &mut checkpoint,
                     )?;
                     Ok(observed.is_dir()
-                        && retained.dev() == observed.dev()
-                        && retained.ino() == observed.ino()
+                        && file_identity::same_inode(&retained, &observed)
                         && retained.mode() == observed.mode())
                 }
             })();

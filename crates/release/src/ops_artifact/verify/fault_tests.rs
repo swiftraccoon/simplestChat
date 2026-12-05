@@ -1,5 +1,6 @@
 use super::super::namespace::{Budget, Chain};
 use super::{fixture::*, *};
+use simplestchat_ops::file_identity;
 use std::{
     fs,
     os::unix::fs::{PermissionsExt, symlink},
@@ -88,7 +89,7 @@ async fn changed_payload_or_staged_metadata_can_never_be_adopted_as_new_baseline
             )
             .await
             .unwrap_err()
-            .code,
+            .code(),
             1
         );
         assert_eq!(budget.count(), 0);
@@ -169,7 +170,7 @@ async fn hash_admission_uses_one_current_sample_and_runs_nothing_after_entry() {
         })
         .await
         .unwrap_err()
-        .code,
+        .code(),
         124
     );
     assert_eq!(calls.load(Ordering::SeqCst), 0);
@@ -239,14 +240,13 @@ fn original_leaf_identity_detects_physical_ancestor_overlap_on_every_filesystem(
 
 #[tokio::test]
 async fn case_alias_inside_original_source_refuses_before_output_creation_or_dispatch() {
-    use std::os::unix::fs::MetadataExt;
     let mut fixture = Fixture::new(0);
     let alias = fixture.root.join("INPUT");
     let Ok(alias_stamp) = fs::metadata(&alias) else {
         return;
     };
     let original = fs::metadata(&fixture.input).unwrap();
-    if (alias_stamp.dev(), alias_stamp.ino()) != (original.dev(), original.ino()) {
+    if !file_identity::same_inode(&alias_stamp, &original) {
         return;
     }
     let output = alias.join("forbidden-output");
@@ -268,7 +268,7 @@ async fn case_alias_inside_original_source_refuses_before_output_creation_or_dis
         )
         .await
         .unwrap_err()
-        .code,
+        .code(),
         1
     );
     assert!(!output.exists());

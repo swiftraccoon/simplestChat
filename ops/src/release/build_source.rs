@@ -5,6 +5,7 @@ use super::{
     files::{self, Dir, Held, Output, same},
     options::hex,
 };
+use crate::file_identity;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -159,20 +160,12 @@ impl Alias {
         for part in &self.parts {
             let stamp = part.path.symlink_metadata().map_err(|_| Failure::Changed)?;
             let before = &part.stamp;
-            let identity = stamp.file_type() == before.file_type()
-                && stamp.dev() == before.dev()
-                && stamp.ino() == before.ino()
-                && stamp.mode() == before.mode()
-                && stamp.uid() == before.uid()
-                && stamp.gid() == before.gid();
-            let contents = before.is_dir()
-                || (stamp.len() == before.len()
-                    && stamp.nlink() == before.nlink()
-                    && stamp.mtime() == before.mtime()
-                    && stamp.mtime_nsec() == before.mtime_nsec()
-                    && stamp.ctime() == before.ctime()
-                    && stamp.ctime_nsec() == before.ctime_nsec());
-            if !identity || !contents {
+            let stable = if before.is_dir() {
+                file_identity::same_inode_mode_owner(&stamp, before)
+            } else {
+                file_identity::same_inode_mode_owner_links_size_times(&stamp, before)
+            };
+            if stamp.file_type() != before.file_type() || !stable {
                 return Err(Failure::Changed);
             }
             if let Some(target) = &part.link
@@ -584,20 +577,12 @@ impl Tree {
     fn directory_identity(before: &Metadata, after: &Metadata) -> bool {
         before.is_dir()
             && after.is_dir()
-            && before.dev() == after.dev()
-            && before.ino() == after.ino()
-            && before.mode() == after.mode()
-            && before.uid() == after.uid()
-            && before.gid() == after.gid()
+            && crate::file_identity::same_inode_mode_owner(before, after)
     }
     fn directory_seal(before: &Metadata, after: &Metadata) -> bool {
-        Self::directory_identity(before, after)
-            && before.len() == after.len()
-            && before.nlink() == after.nlink()
-            && before.mtime() == after.mtime()
-            && before.mtime_nsec() == after.mtime_nsec()
-            && before.ctime() == after.ctime()
-            && before.ctime_nsec() == after.ctime_nsec()
+        before.is_dir()
+            && after.is_dir()
+            && crate::file_identity::same_inode_mode_owner_links_size_times(before, after)
     }
     /// Only our journaled extraction creates may refresh directory growth fields.
     /// Identity, owner and mode never change. Later namespace changes are negative;
@@ -874,11 +859,7 @@ impl Tree {
                     };
                     let observed = directory.descriptor().metadata().map_err(|_| Failure::Io);
                     let matches = observed.as_ref().is_ok_and(|stamp| {
-                        stamp.dev() == entry.stamp.dev()
-                            && stamp.ino() == entry.stamp.ino()
-                            && stamp.mode() == entry.stamp.mode()
-                            && stamp.uid() == entry.stamp.uid()
-                            && stamp.gid() == entry.stamp.gid()
+                        file_identity::same_inode_mode_owner(stamp, &entry.stamp)
                     });
                     if !matches {
                         let _ = directory.finish();

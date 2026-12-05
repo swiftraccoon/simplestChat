@@ -4,6 +4,7 @@ use super::super::{
     control::{self, Cause, Owner, Result, Window},
     files::{Dir, Retained},
 };
+use crate::file_identity;
 use std::{
     collections::{BTreeMap, VecDeque},
     ffi::{OsStr, OsString},
@@ -113,18 +114,12 @@ impl Alias {
             owner.check(window)?;
             let now = control::io(owner, part.path.symlink_metadata())?;
             let old = &part.stamp;
-            let same = now.file_type() == old.file_type()
-                && now.dev() == old.dev()
-                && now.ino() == old.ino()
-                && now.mode() == old.mode()
-                && now.uid() == old.uid()
-                && now.gid() == old.gid()
-                && (old.is_dir()
-                    || (now.len() == old.len()
-                        && now.nlink() == old.nlink()
-                        && (now.mtime(), now.mtime_nsec(), now.ctime(), now.ctime_nsec())
-                            == (old.mtime(), old.mtime_nsec(), old.ctime(), old.ctime_nsec())));
-            if !same {
+            let same = if old.is_dir() {
+                file_identity::same_inode_mode_owner(&now, old)
+            } else {
+                file_identity::same_inode_mode_owner_links_size_times(&now, old)
+            };
+            if now.file_type() != old.file_type() || !same {
                 return control::failed(owner, Cause::Changed);
             }
             if let Some(target) = &part.link

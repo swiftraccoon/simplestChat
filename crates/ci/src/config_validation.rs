@@ -89,8 +89,8 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
     match result {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
-            eprintln!("Configuration validation failed (status {}).", error.code);
-            Ok(ExitCode::from(error.code))
+            eprintln!("Configuration validation failed (status {}).", error.code());
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

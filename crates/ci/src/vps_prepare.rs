@@ -5,21 +5,19 @@
 use super::{Executor, Native, OwnedIo, Preparation, executable, owner};
 use crate::command::{Command, Program, ReleaseProof, ReleaseRole};
 use rustix::process::Signal;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::{
     owned_process::{Group, exited, exited_now},
     replay::{Finalize, Finalizer},
     tooling::{self, Failure, Result},
 };
 use std::{
-    fs::{File, Metadata},
+    fs::File,
     future::Future,
     io::Read,
     os::{
         fd::OwnedFd,
-        unix::{
-            fs::MetadataExt,
-            process::{CommandExt, ExitStatusExt},
-        },
+        unix::process::{CommandExt, ExitStatusExt},
     },
     process::Stdio,
     sync::Arc,
@@ -327,19 +325,6 @@ async fn send(sender: &Sender, bytes: &[u8]) -> Result<()> {
         }
     }
     Ok(())
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
 }
 async fn frame(sender: &Sender, input: &File) -> Result<()> {
     let before = input.metadata().map_err(|_| failure(1))?;

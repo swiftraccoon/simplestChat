@@ -11,6 +11,7 @@
 pub mod backup;
 pub mod capacity_vps;
 pub mod distribution;
+pub use simplestchat_load_test::file_identity;
 mod files;
 mod host;
 mod json;

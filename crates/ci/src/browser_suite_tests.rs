@@ -230,7 +230,7 @@ fn invalid_invocation_and_artifact_roots_refuse_before_a_child_starts() {
             plan(Suite::AuthLifecycle, &environment, CHANNEL, None)
                 .err()
                 .unwrap()
-                .code,
+                .code(),
             2
         );
     }
@@ -238,7 +238,7 @@ fn invalid_invocation_and_artifact_roots_refuse_before_a_child_starts() {
         plan(Suite::Presentation, &fixture.environment, CHANNEL, None)
             .err()
             .unwrap()
-            .code,
+            .code(),
         1
     );
     assert!(fixture.events().is_empty());
@@ -297,7 +297,7 @@ async fn native_detector_retires_its_query_before_cancelled_browser_preparation_
         ),
         cancel
     );
-    assert_eq!(result.err().unwrap().code, 143);
+    assert_eq!(result.err().unwrap().code(), 143);
     assert_eq!(
         fs::read_to_string(fixture.root.join("query-retired")).unwrap(),
         "observed"
@@ -347,7 +347,7 @@ async fn first_browser_failure_signal_or_launch_error_preserves_status_and_stops
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert_eq!(fixture.events().len(), 1);
     }
     for missing in [false, true] {
@@ -365,7 +365,7 @@ async fn first_browser_failure_signal_or_launch_error_preserves_status_and_stops
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, if missing { 127 } else { 126 });
+        assert_eq!(error.code(), if missing { 127 } else { 126 });
         assert!(fixture.events().is_empty());
     }
 }
@@ -405,7 +405,7 @@ while :; do sleep 0.01; done
             execute(&fixture.root, &invocations, &mut signals, CLEANUP_GRACE),
             cancel
         );
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(fixture.root.join("cleanup").exists());
         assert_eq!(fixture.events().len(), 1);
         if code == 143 {
@@ -455,7 +455,7 @@ exit 0
             cancel
         );
         if hang {
-            assert_eq!(result.unwrap_err().code, 143);
+            assert_eq!(result.unwrap_err().code(), 143);
         } else {
             result.unwrap();
         }
@@ -501,7 +501,7 @@ async fn address_resolution_is_once_for_media_never_for_account_suites_and_failu
     .await
     .err()
     .unwrap();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(fixture.events().is_empty());
 }
 
@@ -539,7 +539,7 @@ async fn detector_receives_the_same_signal_and_pending_signals_cannot_launch_a_b
         ),
         cancel
     );
-    assert_eq!(result.err().unwrap().code, 143);
+    assert_eq!(result.err().unwrap().code(), 143);
     assert!(released.load(Ordering::Relaxed));
     assert!(fixture.events().is_empty());
 
@@ -553,6 +553,6 @@ async fn detector_receives_the_same_signal_and_pending_signals_cannot_launch_a_b
     )
     .await
     .unwrap_err();
-    assert_eq!(error.code, 130);
+    assert_eq!(error.code(), 130);
     assert!(fixture.events().is_empty());
 }

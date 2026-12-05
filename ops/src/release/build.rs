@@ -19,6 +19,7 @@ mod process;
 #[path = "build_source.rs"]
 mod source;
 
+use crate::file_identity;
 use control::{Failure, Owner, Result};
 use files::{Dir, Output};
 use guard::Guards;
@@ -169,11 +170,7 @@ impl Socket {
             .symlink_metadata()
             .map_err(|_| Failure::Changed)?;
         if !stamp.file_type().is_socket()
-            || stamp.dev() != self.stamp.dev()
-            || stamp.ino() != self.stamp.ino()
-            || stamp.mode() != self.stamp.mode()
-            || stamp.uid() != self.stamp.uid()
-            || stamp.gid() != self.stamp.gid()
+            || !file_identity::same_inode_mode_owner(&stamp, &self.stamp)
             || stamp.ctime() != self.stamp.ctime()
             || stamp.ctime_nsec() != self.stamp.ctime_nsec()
         {

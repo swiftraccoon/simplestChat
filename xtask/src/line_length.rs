@@ -2,9 +2,9 @@
 //!
 //! rustfmt wraps every statement it can; a statement it cannot wrap (a string
 //! literal longer than the line) is left as is and silently exceeds the
-//! width. This check counts such lines in production code and refuses to let
-//! the count grow. `--update` records the current count so a cleanup can
-//! lower the allowance in the same commit.
+//! width. This check scans first-party `src` trees, excluding `tests.rs`,
+//! `*_tests.rs` and top-level inline `#[cfg(test)]` modules. Other test-support
+//! files in those trees participate. `--update` can only lower the allowance.
 
 use anyhow::{Context, Result, bail};
 use std::fs;
@@ -32,12 +32,6 @@ pub(crate) fn run(root: &Path, arguments: &[String]) -> Result<()> {
     }
     offenders.sort();
     let count = offenders.len();
-    if update {
-        fs::write(&allowance_path, format!("{count}\n"))
-            .with_context(|| format!("writing {}", allowance_path.display()))?;
-        println!("line-length: allowance set to {count}");
-        return Ok(());
-    }
     let allowance: usize = fs::read_to_string(&allowance_path)
         .with_context(|| format!("reading {}", allowance_path.display()))?
         .trim()
@@ -48,10 +42,16 @@ pub(crate) fn run(root: &Path, arguments: &[String]) -> Result<()> {
             eprintln!("{offender}");
         }
         bail!(
-            "{count} production lines exceed {MAX_WIDTH} columns; the allowance is {allowance}. \
+            "{count} checked Rust lines exceed {MAX_WIDTH} columns; the allowance is {allowance}. \
              Move long SQL and messages into multi-line literals, or lower the debt and run \
              `cargo run -q -p xtask -- line-length --update`"
         );
+    }
+    if update {
+        fs::write(&allowance_path, format!("{count}\n"))
+            .with_context(|| format!("writing {}", allowance_path.display()))?;
+        println!("line-length: allowance set to {count}");
+        return Ok(());
     }
     println!("line-length: {count} over-length lines within the allowance of {allowance}");
     Ok(())
@@ -72,8 +72,7 @@ fn crate_sources(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(sources)
 }
 
-/// Production code only: test-only files (`*_tests.rs`) and inline `mod tests`
-/// blocks introduced by `#[cfg(test)]` are excluded, like the review metrics.
+/// Scan the conventional source inventory described in the module documentation.
 fn collect(directory: &Path, root: &Path, offenders: &mut Vec<String>) -> Result<()> {
     let mut entries: Vec<PathBuf> = fs::read_dir(directory)
         .with_context(|| format!("reading {}", directory.display()))?
@@ -88,7 +87,7 @@ fn collect(directory: &Path, root: &Path, offenders: &mut Vec<String>) -> Result
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if !name.ends_with(".rs") || name.ends_with("_tests.rs") {
+        if !name.ends_with(".rs") || name == "tests.rs" || name.ends_with("_tests.rs") {
             continue;
         }
         let text =
@@ -199,7 +198,7 @@ mod tests {
         let source = fixture.0.join("ops/src/release/manifest.rs");
         fs::write(&source, "x".repeat(MAX_WIDTH + 1)).unwrap();
         let error = run(&fixture.0, &[]).unwrap_err().to_string();
-        assert!(error.contains("1 production lines"));
+        assert!(error.contains("1 checked Rust lines"));
         assert_eq!(
             fs::read_to_string(fixture.0.join(ALLOWANCE_FILE)).unwrap(),
             "0\n"
@@ -211,6 +210,19 @@ mod tests {
         )
         .unwrap();
         run(&fixture.0, &[]).unwrap();
+    }
+
+    #[test]
+    fn an_update_cannot_raise_the_allowance_or_count_test_modules() {
+        let fixture = fixture("no growth");
+        fs::write(fixture.0.join("src/tests.rs"), "x".repeat(140)).unwrap();
+        run(&fixture.0, &[]).unwrap();
+        fs::write(fixture.0.join("src/app.rs"), "x".repeat(140)).unwrap();
+        assert!(run(&fixture.0, &["--update".into()]).is_err());
+        assert_eq!(
+            fs::read_to_string(fixture.0.join(ALLOWANCE_FILE)).unwrap(),
+            "0\n"
+        );
     }
 
     #[test]
@@ -233,6 +245,6 @@ mod tests {
         run(&fixture.0, &[]).unwrap();
         fs::write(toolkit.join("src/lib.rs"), &long).unwrap();
         let error = run(&fixture.0, &[]).unwrap_err().to_string();
-        assert!(error.contains("1 production lines"), "{error}");
+        assert!(error.contains("1 checked Rust lines"), "{error}");
     }
 }

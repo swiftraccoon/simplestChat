@@ -217,7 +217,7 @@ impl<'a> Progress<'a> {
                 kind.name(),
                 ordinal,
                 total,
-                error.code,
+                error.code(),
                 self.owner.observed_elapsed().as_millis()
             ),
             false,
@@ -259,7 +259,7 @@ impl<'a> Progress<'a> {
         if self.refused.is_none()
             && let Err(error) = result
         {
-            self.refused = Some((self.phase, error.code));
+            self.refused = Some((self.phase, error.code()));
         }
     }
     /// Call only after existing owned finalizers and completion/replay fences.
@@ -270,7 +270,7 @@ impl<'a> Progress<'a> {
         }
         self.refused(result);
         self.enter(Phase::Finalization);
-        let status = result.as_ref().err().map_or(0, |error| error.code);
+        let status = result.as_ref().err().map_or(0, |error| error.code());
         let refused = self
             .refused
             .filter(|(_, code)| *code == status)

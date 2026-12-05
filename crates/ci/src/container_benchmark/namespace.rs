@@ -6,12 +6,14 @@ use super::{
 };
 use crate::release_controller::files::Directory;
 use rustix::fs::{Mode, OFlags};
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as stamped;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     ffi::OsString,
     fs::{File, Metadata},
     io::Read,
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
+    os::fd::AsRawFd,
     path::{Component, Path, PathBuf},
     sync::Mutex,
 };
@@ -24,22 +26,7 @@ pub(super) const LIMIT: u64 = 64 * 1024;
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure(1))
 }
-pub(super) fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn stamped(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
-}
+
 pub(super) fn count(path: &Path) -> Result<usize> {
     let count = path.components().count();
     if !path.is_absolute()

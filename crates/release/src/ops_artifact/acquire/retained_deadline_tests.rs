@@ -34,10 +34,10 @@ fn local_transfer_admits_exact_remaining_debt_and_refuses_one_nanosecond_late() 
             assert_eq!(context.end().duration_since(start), debt);
             assert_eq!(end.duration_since(start), plan::CAPS[4]);
             assert_eq!(context.end().duration_since(end), debt - plan::CAPS[4]);
-            assert_eq!(context.retained_transfer_window().unwrap_err().code, 1);
+            assert_eq!(context.retained_transfer_window().unwrap_err().code(), 1);
         } else {
-            assert_eq!(result.unwrap_err().code, 124);
-            assert_eq!(context.complete_retained_transfer().unwrap_err().code, 1);
+            assert_eq!(result.unwrap_err().code(), 124);
+            assert_eq!(context.complete_retained_transfer().unwrap_err().code(), 1);
         }
     }
 }
@@ -76,7 +76,7 @@ async fn pause_between_admission_and_worker_cannot_extend_the_original_deadline(
         Ok(())
     })
     .await;
-    assert_eq!(result.unwrap_err().code, 124);
+    assert_eq!(result.unwrap_err().code(), 124);
     assert!(!effected.load(Ordering::SeqCst));
     assert_eq!(executor.calls, 0, "no gh role represents a local transfer");
 }

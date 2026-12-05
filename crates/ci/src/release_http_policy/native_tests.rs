@@ -33,7 +33,7 @@ async fn native_keeps_actual_failure_status_and_both_finished_capture_seals() {
         drop(proof);
         let tool = tools.finish();
         let scratch = scratch.finish();
-        assert_eq!(result.map_or_else(|e| e.code, |_| 0), code);
+        assert_eq!(result.map_or_else(|e| e.code(), |_| 0), code);
         assert!(clean);
         assert_eq!(bytes.unwrap(), b"fixed-output");
         tool.unwrap();
@@ -137,7 +137,7 @@ async fn signals_and_the_actual_five_second_timeout_keep_the_same_group_until_re
         drop(proof);
         let tool = tools.finish();
         let scratch = scratch.finish();
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(clean);
         sealed.unwrap();
         tool.unwrap();

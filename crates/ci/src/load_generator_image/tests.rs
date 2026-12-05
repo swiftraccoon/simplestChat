@@ -88,7 +88,7 @@ async fn known_build_status_survives_every_cleanup_attempt_and_forbids_publicati
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert_eq!(fake.calls.iter().filter(|c| c.cleanup).count(), 27);
         assert!(!fixture.root.join("temporary/loadtest-image").exists());
     }
@@ -137,7 +137,7 @@ async fn foreign_bindings_lost_creation_roundtrip_and_final_fences_cannot_pass()
         )
         .await
         .unwrap_err()
-        .code,
+        .code(),
         124
     );
     assert!(!fixture.root.join("temporary/loadtest-image").exists());
@@ -163,7 +163,7 @@ async fn shared_virtual_clock_refuses_dispatch_and_clips_build_with_the_full_tai
         context: &fixture.context,
         tools: &tools,
     };
-    assert_eq!(capture.run(command).await.unwrap_err().code, 124);
+    assert_eq!(capture.run(command).await.unwrap_err().code(), 124);
     assert!(fake.calls.is_empty());
     tools.finish().unwrap();
     files.finish().unwrap();
@@ -213,7 +213,7 @@ async fn hash_worker_is_joined_and_closed_after_known_cancellation_and_keeps_pri
         Err::<(), _>(plan::failure())
     })
     .await;
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(finished.load(Ordering::SeqCst));
     assert!(closed.load(Ordering::SeqCst));
     let mut fake = fixture.fake();
@@ -221,7 +221,7 @@ async fn hash_worker_is_joined_and_closed_after_known_cancellation_and_keeps_pri
         Err::<(), _>(Failure::new(42, "known worker error"))
     })
     .await;
-    assert_eq!(result.unwrap_err().code, 42);
+    assert_eq!(result.unwrap_err().code(), 42);
 }
 
 #[tokio::test]
@@ -282,7 +282,7 @@ async fn cancellation_lost_builder_response_and_changed_references_never_publish
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, code, "{fault}");
+        assert_eq!(error.code(), code, "{fault}");
         assert!(!fixture.root.join("temporary/loadtest-image").exists());
         if matches!(fault, "bootstrap-empty" | "replace-after-rm") {
             assert!(
@@ -331,7 +331,7 @@ fn joined_worker_result_precedes_only_later_observed_cancellation() {
             Err(Failure::new(143, "later cancellation")),
             Err(plan::expired()),
         );
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
     }
     assert_eq!(
         hash::conclude(
@@ -341,7 +341,7 @@ fn joined_worker_result_precedes_only_later_observed_cancellation() {
             Ok(())
         )
         .unwrap_err()
-        .code,
+        .code(),
         130
     );
     assert_eq!(
@@ -352,13 +352,13 @@ fn joined_worker_result_precedes_only_later_observed_cancellation() {
             Err(plan::expired())
         )
         .unwrap_err()
-        .code,
+        .code(),
         143
     );
     assert_eq!(
         hash::conclude(Ok(()), Ok(()), Ok(()), Err(plan::expired()))
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
 }
@@ -409,7 +409,7 @@ fn missing_selected_tools_keep_127_without_exposing_private_paths() {
             Ok(_) => panic!("missing tool accepted"),
             Err(error) => error,
         };
-        assert_eq!(error.code, 127);
+        assert_eq!(error.code(), 127);
         assert!(!error.message.contains(fixture.root.to_str().unwrap()));
         assert!(!error.message.contains("Node"));
     }

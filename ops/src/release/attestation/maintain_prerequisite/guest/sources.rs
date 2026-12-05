@@ -1,6 +1,7 @@
 //! Fixed source roles imported from one exact shallow bundle; no interpreted helpers.
 
 use super::{BUNDLE, Context, Error, INSTALLED, Result, files};
+use crate::file_identity;
 use std::{
     collections::BTreeSet,
     fs::{self, OpenOptions},
@@ -10,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-pub(super) const MIGRATIONS: [&str; 38] = [
+pub(super) const MIGRATIONS: [&str; 40] = [
     "001_create_users.sql",
     "002_create_sessions.sql",
     "003_create_rooms.sql",
@@ -49,6 +50,8 @@ pub(super) const MIGRATIONS: [&str; 38] = [
     "036_validate_role_numbering.sql",
     "037_users_avatar_digest.sql",
     "038_session_access_tokens.sql",
+    "039_require_chat_revision.sql",
+    "040_validate_chat_revision.sql",
 ];
 pub(super) const DIRECT_SOURCES: [&str; 4] = [
     "Caddyfile",
@@ -320,19 +323,7 @@ pub(super) fn socket_check(ctx: &mut Context) -> Result<()> {
     if let Some((path, before)) = &ctx.socket {
         let visible = fs::symlink_metadata(path).map_err(|_| Error::Changed)?;
         if fs::canonicalize("/var/run/docker.sock").map_err(|_| Error::Changed)? != *path
-            || (
-                visible.dev(),
-                visible.ino(),
-                visible.mode(),
-                visible.uid(),
-                visible.gid(),
-            ) != (
-                before.dev(),
-                before.ino(),
-                before.mode(),
-                before.uid(),
-                before.gid(),
-            )
+            || !file_identity::same_inode_mode_owner(&visible, before)
         {
             return Err(Error::Changed);
         }

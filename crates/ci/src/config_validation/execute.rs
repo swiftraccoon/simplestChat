@@ -287,7 +287,7 @@ pub(super) async fn run<E: Executor, C: Clock>(
         Err(plan::failure())
     };
     let primary = primary.and(pending).and(source).and(settled);
-    evidence.status_before_publication = primary.as_ref().err().map_or(0, |error| error.code);
+    evidence.status_before_publication = primary.as_ref().err().map_or(0, |error| error.code());
     evidence.last_command = artifacts.last_command();
     evidence.first_adapter_failure = artifacts.first_adapter_failure();
     // Facts observed before publication do not certify the later directory

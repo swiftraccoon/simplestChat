@@ -294,7 +294,7 @@ fn each_overlapped_failure_keeps_its_own_status_and_never_hides_the_other() {
     ] {
         let f = Fixture::new();
         let (result, commands) = run(&f, mode);
-        assert_eq!(result.unwrap_err().code, code, "{mode}");
+        assert_eq!(result.unwrap_err().code(), code, "{mode}");
         assert_eq!(commands.len(), count, "{mode}");
         let summary = f.context.temporary.join("release-checks/summary.json");
         match passed {
@@ -385,7 +385,7 @@ fn path_selection_keeps_first_executable_symlink_relative_and_empty_entries() {
     assert_eq!(proof.validate().unwrap(), f.root.join("node"));
     proof.close().unwrap();
     env.insert("PATH".into(), first.join("absent").into_os_string());
-    assert_eq!(files::node(&f.root, &env).unwrap_err().code, 127);
+    assert_eq!(files::node(&f.root, &env).unwrap_err().code(), 127);
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn contexts_arguments_and_exhausted_budget_fail_before_any_workload() {
     assert_eq!(
         plan::discover(Arc::clone(&proof), Instant::now() + Duration::from_secs(19))
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
     Arc::try_unwrap(proof).unwrap().close().unwrap();

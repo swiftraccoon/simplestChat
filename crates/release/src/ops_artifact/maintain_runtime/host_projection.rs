@@ -455,7 +455,7 @@ mod tests {
         for scenario in options::HOST_CASES {
             let (receipt, request) = fixture_case(scenario);
             assert_eq!(request.as_object().unwrap().len(), 17);
-            assert_eq!(request["sourcePins"].as_object().unwrap().len(), 50);
+            assert_eq!(request["sourcePins"].as_object().unwrap().len(), 52);
             assert_eq!(receipt.as_object().unwrap().len(), 19);
             assert_eq!(receipt["observations"].as_object().unwrap().len(), 28);
             assert_eq!(receipt["upgradeEvidence"].as_object().unwrap().len(), 3);

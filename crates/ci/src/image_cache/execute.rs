@@ -34,7 +34,7 @@ pub(super) async fn execute(
             Ok(bytes) => bytes,
             Err(error) if operation == Operation::Hint => {
                 runner.ready().await?;
-                if matches!(error.code, 130 | 143) || !runner.cleanup_passed() {
+                if matches!(error.code(), 130 | 143) || !runner.cleanup_passed() {
                     return Err(error);
                 }
                 writeln!(warnings, "{WARNING}")

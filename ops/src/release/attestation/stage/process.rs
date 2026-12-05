@@ -4,6 +4,8 @@
 //! establishes neither source selection nor cryptographic verification.
 
 use super::super::control::{Cause, Owner, Result, Window};
+use super::super::pipes::{Pipes, ReadLimit};
+use crate::file_identity;
 use crate::owned_process::{self, Group};
 use sha2::{Digest, Sha256};
 use std::{
@@ -14,7 +16,7 @@ use std::{
     os::{
         fd::OwnedFd,
         unix::{
-            fs::{FileExt, MetadataExt},
+            fs::FileExt,
             process::{CommandExt, ExitStatusExt},
         },
     },
@@ -22,10 +24,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use tokio::{
-    io::AsyncReadExt,
-    process::{ChildStderr, ChildStdout},
-};
+use tokio::process::{ChildStderr, ChildStdout};
 
 pub(super) const OUT_LIMIT: u64 = 2 * 1024 * 1024;
 pub(super) const ERR_LIMIT: u64 = 2 * 1024 * 1024;
@@ -216,12 +215,7 @@ impl Faults {
     }
 }
 struct Streams {
-    stdout: Option<ChildStdout>,
-    stderr: Option<ChildStderr>,
-    out_stopped: bool,
-    err_stopped: bool,
-    out_buffer: Vec<u8>,
-    err_buffer: Vec<u8>,
+    pipes: Pipes,
     out_hash: Sha256,
     err_hash: Sha256,
     captured: Vec<u8>,
@@ -244,12 +238,7 @@ impl Streams {
             bulk_hash: Sha256::new(),
             stderr_pending: 0,
             stderr_sink_hash: Sha256::new(),
-            stdout: None,
-            stderr: None,
-            out_stopped: false,
-            err_stopped: false,
-            out_buffer: vec![0; 65536],
-            err_buffer: vec![0; 65536],
+            pipes: Pipes::new(),
             out_hash: Sha256::new(),
             err_hash: Sha256::new(),
             captured: Vec::new(),
@@ -260,8 +249,8 @@ impl Streams {
         observed.stdout_eof && observed.stderr_eof
     }
     fn readable(&self, observed: &Observation) -> bool {
-        (self.stdout.is_some() && !self.out_stopped && !observed.stdout_eof)
-            || (self.stderr.is_some() && !self.err_stopped && !observed.stderr_eof)
+        self.pipes
+            .readable(observed.stdout_eof, observed.stderr_eof)
     }
     fn accept(&mut self, stdout: bool, bytes: &[u8], observed: &mut Observation) -> Result<()> {
         let (count, limit, hash) = if stdout {
@@ -290,10 +279,10 @@ impl Streams {
         if *count > limit {
             if stdout {
                 observed.stdout_limited = true;
-                self.out_stopped = true;
+                self.pipes.out_stopped = true;
             } else {
                 observed.stderr_limited = true;
-                self.err_stopped = true;
+                self.pipes.err_stopped = true;
             }
             Err(Cause::Bounds)
         } else {
@@ -301,68 +290,24 @@ impl Streams {
         }
     }
     async fn read_one(&mut self, observed: &mut Observation, faults: &Faults) -> Result<()> {
-        let out = self.stdout.is_some() && !self.out_stopped && !observed.stdout_eof;
-        let err = self.stderr.is_some() && !self.err_stopped && !observed.stderr_eof;
-        if out && faults.read(true) {
-            self.out_stopped = true;
-            return Err(Cause::Io);
-        }
-        if err && faults.read(false) {
-            self.err_stopped = true;
-            return Err(Cause::Io);
-        }
-        let out_max = (self.out_limit.saturating_sub(observed.stdout_bytes) + 1)
-            .min(self.out_buffer.len() as u64) as usize;
-        let err_max = (ERR_LIMIT.saturating_sub(observed.stderr_bytes) + 1)
-            .min(self.err_buffer.len() as u64) as usize;
-        let event = {
-            // The same nonempty allocations remain in this owner throughout a
-            // losing/cancelled read future. Only disjoint borrows cross await.
-            let (stdout, stderr) = (&mut self.stdout, &mut self.stderr);
-            let (out_buffer, err_buffer) = (&mut self.out_buffer, &mut self.err_buffer);
-            tokio::select! {
-                read = async { stdout.as_mut().expect("admitted stdout")
-                    .read(&mut out_buffer[..out_max]).await }, if out => Some((true, read)),
-                read = async { stderr.as_mut().expect("admitted stderr")
-                    .read(&mut err_buffer[..err_max]).await }, if err => Some((false, read)),
-                _ = tokio::time::sleep(Duration::from_millis(5)) => None,
-            }
+        let stdout = ReadLimit {
+            eof: &mut observed.stdout_eof,
+            remaining: self.out_limit.saturating_sub(observed.stdout_bytes),
         };
-        match event {
-            Some((stdout, Ok(0))) => {
-                if stdout {
-                    observed.stdout_eof = true;
-                } else {
-                    observed.stderr_eof = true;
-                }
-                Ok(())
-            }
-            Some((stdout, Ok(count))) => {
-                let mut buffer = if stdout {
-                    std::mem::take(&mut self.out_buffer)
-                } else {
-                    std::mem::take(&mut self.err_buffer)
-                };
-                let result = self.accept(stdout, &buffer[..count], observed);
-                // No await occurs while either allocation is absent.
-                if stdout {
-                    std::mem::swap(&mut self.out_buffer, &mut buffer);
-                } else {
-                    std::mem::swap(&mut self.err_buffer, &mut buffer);
-                }
-                result
-            }
-            Some((_, Err(error))) if error.kind() == std::io::ErrorKind::Interrupted => Ok(()),
-            Some((stdout, Err(_))) => {
-                if stdout {
-                    self.out_stopped = true;
-                } else {
-                    self.err_stopped = true;
-                }
-                Err(Cause::Io)
-            }
-            None => Ok(()),
-        }
+        let stderr = ReadLimit {
+            eof: &mut observed.stderr_eof,
+            remaining: ERR_LIMIT.saturating_sub(observed.stderr_bytes),
+        };
+        let Some(chunk) = self
+            .pipes
+            .read(stdout, stderr, |out| faults.read(out))
+            .await?
+        else {
+            return Ok(());
+        };
+        let result = self.accept(chunk.stdout, &chunk.buffer[..chunk.count], observed);
+        self.pipes.recycle(chunk);
+        result
     }
     fn commit(
         &mut self,
@@ -394,7 +339,7 @@ impl Streams {
             };
             let result = sink
                 .file
-                .write_at(&self.out_buffer[offset..finish], observed.bulk_bytes);
+                .write_at(&self.pipes.out_buffer[offset..finish], observed.bulk_bytes);
             let written = match result {
                 Ok(0) => {
                     owner.record(Cause::Io);
@@ -408,7 +353,7 @@ impl Streams {
                 }
             };
             self.bulk_hash
-                .update(&self.out_buffer[offset..offset + written]);
+                .update(&self.pipes.out_buffer[offset..offset + written]);
             offset += written;
             observed.bulk_bytes += written as u64;
             owner.final_work()?;
@@ -444,9 +389,10 @@ impl Streams {
             } else {
                 finish
             };
-            let result = sink
-                .file
-                .write_at(&self.err_buffer[offset..finish], observed.stderr_sink_bytes);
+            let result = sink.file.write_at(
+                &self.pipes.err_buffer[offset..finish],
+                observed.stderr_sink_bytes,
+            );
             let written = match result {
                 Ok(0) => {
                     owner.record(Cause::Io);
@@ -460,7 +406,7 @@ impl Streams {
                 }
             };
             self.stderr_sink_hash
-                .update(&self.err_buffer[offset..offset + written]);
+                .update(&self.pipes.err_buffer[offset..offset + written]);
             offset += written;
             observed.stderr_sink_bytes += written as u64;
             owner.final_work()?;
@@ -471,21 +417,14 @@ impl Streams {
         Ok(())
     }
     fn close(&mut self, owner: &mut Owner, observed: &mut Observation, faults: &Faults) {
-        if let Some(pipe) = self.stdout.take() {
+        let [out, err] = self.pipes.close(|stream| faults.close(stream));
+        if let Some(closed) = out {
             observed.stdout_close_attempted = true;
-            observed.stdout_closed = pipe
-                .into_owned_fd()
-                .and_then(|fd| nix::unistd::close(fd).map_err(std::io::Error::from))
-                .is_ok()
-                && !faults.close(1);
+            observed.stdout_closed = closed;
         }
-        if let Some(pipe) = self.stderr.take() {
+        if let Some(closed) = err {
             observed.stderr_close_attempted = true;
-            observed.stderr_closed = pipe
-                .into_owned_fd()
-                .and_then(|fd| nix::unistd::close(fd).map_err(std::io::Error::from))
-                .is_ok()
-                && !faults.close(2);
+            observed.stderr_closed = closed;
         }
         if !observed.stdout_closed || !observed.stderr_closed {
             observed.secondary(owner, Cause::Close);
@@ -630,7 +569,7 @@ async fn run_io_with(
         if let (Some(output), Some(error)) = (&io.output, &io.stderr) {
             let first = output.file.metadata().map_err(|_| Cause::Io)?;
             let second = error.file.metadata().map_err(|_| Cause::Io)?;
-            if first.dev() == second.dev() && first.ino() == second.ino() {
+            if file_identity::same_inode(&first, &second) {
                 return Err(Cause::Input);
             }
         }
@@ -706,12 +645,12 @@ async fn run_io_with(
             owner.record(Cause::Io);
         } else {
             match ChildStdout::from_std(stdout) {
-                Ok(pipe) => streams.stdout = Some(pipe),
+                Ok(pipe) => streams.pipes.stdout = Some(pipe),
                 Err(_) => owner.record(Cause::Io),
             }
         }
         match ChildStderr::from_std(stderr) {
-            Ok(pipe) => streams.stderr = Some(pipe),
+            Ok(pipe) => streams.pipes.stderr = Some(pipe),
             Err(_) => owner.record(Cause::Io),
         }
         loop {

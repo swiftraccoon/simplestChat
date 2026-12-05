@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-release"
-description = "Release control plane: signed deployment and verification, Ops artifact production, retention and runtime proofs, private VPS capacity runs and benchmark host bootstrap"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "Deployment, artifact verification, retention and capacity trials"
 
 [lints]
 workspace = true
@@ -12,29 +12,31 @@ workspace = true
 [dependencies]
 anyhow = "1.0.104"
 base64 = "0.23.1"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
-nix = { version = "0.31.3", default-features = false }
-object = { version = "=0.40.0", default-features = false, features = [
-    "read_core", "elf", "archive", "std",
-] }
+chrono = { default-features = false, features = ["clock"], version = "0.4.45" }
+flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.10" }
+nix = { default-features = false, version = "0.31.3" }
 rawzip = "=0.5.2"
 regex = "1.13.1"
-rustix = { version = "1.1.5", features = ["fs", "process", "system", "termios"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde-saphyr = { version = "=2.0.0", default-features = false, features = ["deserialize"] }
-serde_json = { version = "1.0.151", features = ["raw_value"] }
+rustix = { features = ["fs", "process", "system", "termios"], version = "1.1.5" }
+serde = { features = ["derive"], version = "1.0.229" }
+serde-saphyr = { default-features = false, features = ["deserialize"], version = "=2.0.0" }
+serde_json = { features = ["raw_value"], version = "1.0.151" }
 sha2 = "0.11.0"
-simplestchat-ci = { path = "../ci" }
-simplestchat-ops = { path = "../../ops", default-features = false }
-simplestchat-toolkit = { path = "../toolkit" }
-tar = { version = "=0.4.46", default-features = false }
-tokio = { version = "1.53.3", features = ["full"] }
-toml = { version = "=1.1.8", default-features = false, features = ["parse", "serde", "std"] }
+simplestchat-ci = { path = "../ci", version = "0.1.0" }
+simplestchat-ops = { default-features = false, path = "../../ops", version = "0.1.0" }
+simplestchat-toolkit = { path = "../toolkit", version = "0.1.0" }
+tar = { default-features = false, version = "=0.4.46" }
+tokio = { features = ["full"], version = "1.53.3" }
+toml = { default-features = false, features = ["parse", "serde", "std"], version = "=1.1.8" }
 url = "2.5.8"
+
+[dependencies.object]
+default-features = false
+features = ["read_core", "elf", "archive", "std"]
+version = "=0.40.0"
 
 [dev-dependencies]
 # Tests inject signal receivers and read bounded log descriptors; this crate's
 # own normal and release builds leave both hooks off.
-simplestchat-ci = { path = "../ci", features = ["test-hooks"] }
-simplestchat-toolkit = { path = "../toolkit", features = ["test-hooks"] }
+simplestchat-ci = { features = ["test-hooks"], path = "../ci", version = "0.1.0" }
+simplestchat-toolkit = { features = ["test-hooks"], path = "../toolkit", version = "0.1.0" }

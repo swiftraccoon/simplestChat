@@ -1,6 +1,7 @@
 //! One actual acquired flock shared only by fixed same-process release owners.
 
-use std::{fs::File, os::unix::fs::MetadataExt, sync::Arc};
+use crate::file_identity;
+use std::{fs::File, sync::Arc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Failure {
@@ -110,21 +111,7 @@ impl Lease {
     pub fn check(&self) -> Result<(), Failure> {
         let now = self.0.file.metadata().map_err(|_| Failure::Io)?;
         let first = &self.0.original;
-        if !now.is_file()
-            || first.dev() != now.dev()
-            || first.ino() != now.ino()
-            || first.mode() != now.mode()
-            || first.uid() != now.uid()
-            || first.gid() != now.gid()
-            || first.nlink() != now.nlink()
-            || first.len() != now.len()
-            || (
-                first.mtime(),
-                first.mtime_nsec(),
-                first.ctime(),
-                first.ctime_nsec(),
-            ) != (now.mtime(), now.mtime_nsec(), now.ctime(), now.ctime_nsec())
-        {
+        if !now.is_file() || !file_identity::same_inode_mode_owner_links_size_times(first, &now) {
             Err(Failure::Changed)
         } else {
             Ok(())
@@ -135,13 +122,7 @@ impl Lease {
         self.check()?;
         let now = file.metadata().map_err(|_| Failure::Io)?;
         let first = &self.0.original;
-        Ok(first.dev() == now.dev()
-            && first.ino() == now.ino()
-            && first.mode() == now.mode()
-            && first.uid() == now.uid()
-            && first.gid() == now.gid()
-            && first.nlink() == now.nlink()
-            && first.len() == now.len())
+        Ok(file_identity::same_inode_mode_owner_links(first, &now) && first.len() == now.len())
     }
     /// Return the original file for the caller's checked close after unlock.
     /// Even an unlock error returns the file so that close is still attempted.

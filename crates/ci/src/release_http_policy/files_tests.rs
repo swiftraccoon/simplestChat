@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::release_http_policy::fixture::Fixture;
+use simplestchat_ops::file_identity;
 use std::{
     fs,
     io::Write,
@@ -77,6 +78,9 @@ async fn original_finished_capture_rejects_same_length_rewrite_and_special_mode_
 #[tokio::test]
 async fn second_constructor_refusal_awaits_first_log_and_closes_its_reader_and_both_pipe_ends() {
     use std::os::fd::AsRawFd;
+    if crate::tests::ran_in_private_descriptor_process() {
+        return;
+    }
     let f = Fixture::new();
     let scratch = Scratch::open(&f.root).unwrap();
     let mut observations = Vec::new();
@@ -90,12 +94,9 @@ async fn second_constructor_refusal_awaits_first_log_and_closes_its_reader_and_b
         })
         .await;
     let closed = scratch.finish();
-    assert_eq!(result.err().unwrap().code, 42);
+    assert_eq!(result.err().unwrap().code(), 42);
     for (path, before) in observations {
-        assert!(
-            !fs::metadata(path)
-                .is_ok_and(|after| before.dev() == after.dev() && before.ino() == after.ino())
-        );
+        assert!(!fs::metadata(path).is_ok_and(|after| file_identity::same_inode(&before, &after)));
     }
     closed.unwrap();
 }

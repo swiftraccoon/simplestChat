@@ -172,7 +172,7 @@ async fn preparation_failures_preserve_status_and_never_continue() {
             prepare(Check::Restore, &containers(), &mut executor)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             code
         );
         assert_eq!(executor.commands.len(), 1);
@@ -191,7 +191,7 @@ async fn failed_restore_discovery_does_not_hide_its_status_after_successful_pull
         prepare(Check::Restore, &containers(), &mut executor)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         37
     );
     assert_eq!(executor.commands.len(), 2);
@@ -306,7 +306,7 @@ async fn actual_owned_pg_config_preserves_paths_status_and_same_signal_registrat
         prepare(Check::Monitoring, &environment, &mut native)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         37
     );
     assert!(native.cleanup_passed());
@@ -317,7 +317,7 @@ async fn actual_owned_pg_config_preserves_paths_status_and_same_signal_registrat
         prepare(Check::Monitoring, &environment, &mut native)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         127
     );
     assert!(native.cleanup_passed());
@@ -359,10 +359,10 @@ while :; do /bin/sleep 0.01; done"#,
         prepare(Check::Monitoring, &environment, &mut native),
         cancel
     );
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(fixture.0.join("term").is_file());
     assert!(native.cleanup_passed());
-    assert_eq!(native.into_signals().await.err().unwrap().code, 143);
+    assert_eq!(native.into_signals().await.err().unwrap().code(), 143);
 }
 
 #[tokio::test]
@@ -388,7 +388,7 @@ async fn unproven_cleanup_and_late_cancellation_fence_the_harness_handoff() {
         .await
         .unwrap();
     sender.send(143).unwrap();
-    assert_eq!(native.into_signals().await.err().unwrap().code, 143);
+    assert_eq!(native.into_signals().await.err().unwrap().code(), 143);
 }
 
 /// Each owned check names every database test of its module, exactly: a

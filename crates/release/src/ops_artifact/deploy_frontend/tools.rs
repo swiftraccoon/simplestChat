@@ -3,6 +3,7 @@
 //! or exclusion of a same-user writer; the outer owner supplies source custody.
 pub(crate) use simplestchat_ci::bounded_log::Captures;
 use simplestchat_ci::command::{Command, Program, ReleaseProof, ReleaseRole};
+use simplestchat_ops::file_identity;
 use simplestchat_toolkit::{
     executable::{self, Executable},
     tooling::{Environment, Failure, Result},
@@ -204,8 +205,7 @@ impl Invocation {
                 && regular(&value.stderr)
                 && value.stdout.bytes <= self.spec.maximum
                 && value.stderr.bytes <= STDERR
-                && (value.stdout.metadata.dev(), value.stdout.metadata.ino())
-                    != (value.stderr.metadata.dev(), value.stderr.metadata.ino())
+                && !file_identity::same_inode(&value.stdout.metadata, &value.stderr.metadata)
         });
         match self.captures.lock() {
             Ok(mut stored)

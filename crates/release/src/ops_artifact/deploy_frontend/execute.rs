@@ -227,6 +227,8 @@ pub(super) async fn call_within<E: Executor>(
     };
     let maximum = if program == Program::FrontendAnsible {
         64 * 1024 * 1024
+    } else if program == Program::FrontendGh && args == ["--version"] {
+        super::super::gh_version::LIMIT
     } else {
         SMALL
     };
@@ -731,12 +733,7 @@ pub(super) async fn gh_version<E: Executor>(
         argv(&["--version"]),
     )
     .await?;
-    let first = std::str::from_utf8(&version)
-        .map_err(|_| failure(1))?
-        .lines()
-        .next()
-        .ok_or_else(|| failure(1))?;
-    if first != "gh version 2.102.0" && !first.starts_with("gh version 2.102.0 (") {
+    if !super::super::gh_version::admitted(&version) {
         return Err(failure(1));
     }
     Ok(())
@@ -1284,7 +1281,7 @@ pub(super) async fn close<E: Executor>(
     if plan.clock.now() >= final_end {
         keep(&mut primary, failure(124));
     }
-    let status = primary.as_ref().map_or(0, |error| error.code);
+    let status = primary.as_ref().map_or(0, |error| error.code());
     if let Some(error) = primary {
         finished[verdict] = json!(false);
         if finished["failureClass"].is_null() {
@@ -1338,7 +1335,7 @@ pub(super) async fn publish<E: Executor>(
     if Instant::now() >= completed.end {
         keep(&mut primary, failure(124));
     }
-    completed.status = primary.as_ref().map_or(0, |error| error.code);
+    completed.status = primary.as_ref().map_or(0, |error| error.code());
     completed.summary["passed"] = json!(primary.is_none());
     if let Some(error) = primary
         && completed.summary["failureClass"].is_null()

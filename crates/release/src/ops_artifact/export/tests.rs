@@ -451,7 +451,7 @@ async fn final_replay_and_original_changes_remain_negative_after_receipt_publica
         let result = run(&fixture, &wire, &mut fake).await;
         assert!(result.is_err(), "{target}");
         if target == "deadline" {
-            assert_eq!(result.unwrap_err().code, 124);
+            assert_eq!(result.unwrap_err().code(), 124);
         }
         assert_eq!(fake.replays.len(), 1, "{target}");
     }

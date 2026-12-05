@@ -152,7 +152,7 @@ async fn missing_explicit_token_refuses_before_output_or_tool_dispatch() {
     let mut fixture = Fixture::new(0);
     fixture.environment.remove(std::ffi::OsStr::new("GH_TOKEN"));
     let mut fake = Fake::new(&fixture);
-    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+    assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
     assert_eq!(fake.calls, 0);
     assert!(!fixture.output.exists());
 }
@@ -189,7 +189,7 @@ async fn fresh_api_mismatch_refuses_zip_dispatch_even_with_zero_cli_status() {
         *observed.pointer_mut(pointer).unwrap() = value;
         fake.outputs[index] = bytes(&observed);
         assert_eq!(
-            run(&fixture, &mut fake).await.unwrap_err().code,
+            run(&fixture, &mut fake).await.unwrap_err().code(),
             1,
             "{pointer}"
         );
@@ -221,7 +221,7 @@ async fn api_digest_size_and_complete_zip_structure_are_independent_admission_ga
             }
         }
         fake.outputs[3] = bytes(&artifact);
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
         assert_eq!(fake.calls, 5);
         assert!(!fixture.output.join("verified").exists());
         assert!(fake.replays.is_empty());
@@ -253,7 +253,7 @@ async fn retained_verifier_still_owns_certificate_subject_predicate_and_pair_pol
         let mut verification: Value = serde_json::from_slice(&fake.outputs[8]).unwrap();
         *verification.pointer_mut(pointer).unwrap() = value;
         fake.outputs[8] = bytes(&verification);
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
         assert_eq!(fake.calls, 9);
         assert!(!fixture.output.join("acquisition-observation.json").exists());
         assert!(fake.replays.is_empty());
@@ -281,7 +281,7 @@ async fn same_length_postfinish_zip_edits_and_original_request_replacement_refus
                 fs::write(&path, data).unwrap();
             }
         }));
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 1);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
         assert_eq!(fake.calls, 5);
         assert!(fake.replays.is_empty());
     }
@@ -312,7 +312,7 @@ async fn every_known_cli_failure_wins_over_later_signal_and_no_future_dispatch_o
                 }
             }));
             let error = run(&fixture, &mut fake).await.unwrap_err();
-            assert_eq!(error.code, code, "{index}");
+            assert_eq!(error.code(), code, "{index}");
             assert_eq!(error.message, message);
             assert!(error.is_child_exit());
             assert_eq!(fake.calls, index + 1);
@@ -329,7 +329,7 @@ fn schedule_reserves_complete_verifier_once_and_refuses_beyond_exact_remaining_t
     clock.advance(Duration::from_secs(115));
     context.command(0).unwrap();
     clock.advance(Duration::from_nanos(1));
-    assert_eq!(context.command(0).unwrap_err().code, 124);
+    assert_eq!(context.command(0).unwrap_err().code(), 124);
 }
 
 #[tokio::test]
@@ -342,7 +342,7 @@ async fn late_setup_and_command_completion_cannot_dispatch_the_next_operation() 
         } else {
             fake.advance = Some((0, Duration::from_secs(1441)));
         }
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, 124);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 124);
         assert_eq!(fake.calls, usize::from(!setup));
         assert!(fake.replays.is_empty());
     }
@@ -355,7 +355,7 @@ async fn saved_observation_does_not_hide_later_signal_or_whole_deadline() {
         let mut fake = Fake::new(&fixture);
         fake.replay_cancel = signal;
         fake.replay_advance = Duration::from_secs(seconds);
-        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code, code);
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), code);
         assert_eq!(fake.replays.len(), 1);
         assert_eq!(
             fs::read(fixture.output.join("acquisition-observation.json")).unwrap(),
@@ -388,7 +388,7 @@ async fn final_replay_rechecks_original_verified_file_and_outer_namespace_witnes
             }));
             fake.replay_fail = earlier;
             assert_eq!(
-                run(&fixture, &mut fake).await.unwrap_err().code,
+                run(&fixture, &mut fake).await.unwrap_err().code(),
                 earlier.unwrap_or(1),
                 "root={root}"
             );
@@ -403,5 +403,16 @@ async fn final_replay_rechecks_original_verified_file_and_outer_namespace_witnes
             };
             assert_eq!(fs::read(observation).unwrap(), fake.replays[0]);
         }
+    }
+}
+
+#[tokio::test]
+async fn gh_version_refuses_a_nul_or_oversized_response_before_api_dispatch() {
+    for bytes in super::super::gh_version::invalid_responses() {
+        let fixture = Fixture::new(0);
+        let mut fake = Fake::new(&fixture);
+        fake.outputs[0] = bytes;
+        assert_eq!(run(&fixture, &mut fake).await.unwrap_err().code(), 1);
+        assert_eq!(fake.calls, 1);
     }
 }

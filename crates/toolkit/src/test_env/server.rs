@@ -139,7 +139,7 @@ pub(crate) async fn run_with_companion(
                 i32::from(stop.code)
             } else if let Some(failure) = error.downcast_ref::<crate::tooling::Failure>() {
                 eprintln!("Owned test companion failed.");
-                i32::from(failure.code)
+                i32::from(failure.code())
             } else {
                 eprintln!("xtask: {error:#}");
                 1
@@ -176,7 +176,8 @@ async fn plan(
     let database_url = env(environment, "DATABASE_URL").unwrap_or_default();
     if !disposable_database_url(&database_url) {
         return Err(Stop::usage(
-            "DATABASE_URL must use loopback and a name ending _test; only sslmode=disable is accepted as a query.",
+            "DATABASE_URL must use loopback and a name ending _test; only sslmode=disable is \
+                accepted as a query.",
         )
         .into());
     }

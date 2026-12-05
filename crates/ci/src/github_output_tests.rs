@@ -321,7 +321,7 @@ fn workflow_fingerprint_steps_keep_their_scopes_order_guards_and_receipt_consume
             .unwrap();
     for (job, scope, count) in [
         ("automation", "automation", 18),
-        ("rust-lint", "rust-lint", 13),
+        ("rust-lint", "rust-lint", 12),
         ("rust-test", "rust-test", 21),
         ("browser", "browser-backend", 44),
     ] {

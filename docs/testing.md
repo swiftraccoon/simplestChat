@@ -318,6 +318,7 @@ transfer, its one nested release member installed as `bin/gh` and reused.
 
 ```sh
 cargo test --locked -p simplestchat-security -- --test-threads=1
+cargo test --locked -p simplestchat-security --no-default-features --lib -- --test-threads=1
 ```
 
 ### Runtime secret exposure regressions
@@ -367,13 +368,14 @@ runs the ignored authentication case.
 
 ### Automation checks
 
-The automation job checks the actual branch-tip subject, including a pull
+The automation job checks the actual branch-tip commit message, including a pull
 request's head commit, with `cargo run --locked -q -p simplestchat-ci -- commit-subject`.
 It accepts only a complete 40-hex `COMMIT_REVISION` and captures the fixed
 `git log -1 --format=%B REVISION` command privately, with a 30-second deadline,
 1 MiB output limit and 64 KiB first-line limit. The first LF ends the subject;
-NUL removal and C-locale byte whitespace rules match the unchanged POSIX
-`.githooks/commit-msg` hook, including non-UTF-8 input. Diagnostics never echo
+NUL removal and C-locale byte whitespace rules match the POSIX
+`.githooks/commit-msg` hook, including non-UTF-8 input. A subject marked with
+`!` requires a populated `BREAKING CHANGE:` footer. Diagnostics never echo
 the message. Known Git failures and interrupts retain their status; grammar or
 bound failures return 1, and invalid invocation/revision returns 2. Owned
 command cleanup covers descendants remaining in its group.
@@ -934,13 +936,15 @@ reported as runner steps.
 
 `E2E_ARTIFACTS` selects the private report directory; the Rust harness sets it
 for owned-service runs, and standalone runner commands create a fresh temporary
-directory. Reports include `runner-results.json`, `runner-results.html`, a safe
-`step-trace.json` timeline, each suite's bounded reports and redacted screenshots,
-and `browser-lifecycle.json` shutdown evidence beneath `test-results/`. Directories
-are private and report files use mode `0600`. Raw Playwright traces, video,
-automatic screenshots and action error logs are disabled because account and
-media API parameters can contain credentials. The step timeline retains fixed
-scenario names, timing and outcomes. Existing diagnostic, canary, soak and
+directory. Browser CI uploads the reporter's `runner-results.json`,
+`runner-results.html` and `step-trace.json`, per-attempt `browser-lifecycle.json`,
+and the structured suite reports explicitly listed in each workflow. The step
+timeline records scenario names, timing and outcomes. Playwright can create
+`error-context.md` on failure even with tracing, video and automatic screenshots
+disabled. This file, attachments, screenshots and other private diagnostics
+stay in the runner's working directory because they can include page content,
+process arguments or source. Directories are private and reviewed report files
+use mode `0600`. Existing diagnostic, canary, soak and
 performance measurement commands retain their standalone execution paths.
 
 UI stress checks its final report verdict inside the bounded-workload runner
@@ -1922,36 +1926,12 @@ Both roles attempt every retained descriptor close, and a write or close failure
 cannot report success. This verifies publication policy, not controller-package
 authenticity or immunity to later changes by the same filesystem owner.
 
-The unconditional Rust dependency audit uses
-`cargo run --locked -q -p simplestchat-ci -- audit-rust` in the same explicit
-hosted/disposable Linux contexts. It runs
-`cargo run --locked -q -p simplestchat-security -- tools install --tools cargo-audit --directory PATH`
-and `tools path cargo-audit --directory PATH` through the same bounded runner.
-That installer authenticates the scanner and its receipt. The native command accepts only the selected
-`tools/bin/cargo-audit` beneath its fresh 0700 prefix, retains its descriptors,
-and rechecks file and directory identities before execution and after audit.
-Files must be executable, regular, single-link and at most 256 MiB; directories
-and the scanner cannot permit group/world writes. This is a namespace/identity
-snapshot, not descriptor execution or a lock against a compromised same-UID
-runner.
-
-The scanner retains inherited audit output and exactly `audit --deny unsound`,
-with only `RUSTSEC-2026-0459` excluded, for the never-compiled `libsqlite3-sys`
-lockfile entry of SQLx's optional SQLite driver (see `security/reviews.md`);
-the workspace test `libsqlite3_sys_stays_outside_the_linux_build_graph` fails
-if that crate enters the x86_64 Linux gnu or musl build graph. The removed
-optional SQLx/rsa advisory remains unsuppressed.
-Installer, path resolution and audit share one 30-minute command deadline; the
-job remains unconditional with its existing 30-minute budget, including any
-cold compilation. Every exit attempts descriptor closes and bounded,
-descriptor-relative prefix cleanup without following links. A fixed private
-`rust-audit-<random>.json` records stages, status and separate executable,
-CLI-process-group and namespace cleanup evidence through the retained parent
-descriptor. Received output and paths never enter that report. SIGINT/SIGTERM
-return 130/143, timeout returns 124, invalid context returns 2, and subprocess
-failures preserve their status. Owned fake installers/scanners verify these
-boundaries without an install, advisory database download or live audit;
-authenticated Linux installation and cold-start runtime remain unmeasured.
+The required security workflow runs the fast tier on each CI invocation, independently
+of the Rust lint cache. Its verified cargo-audit scanner reads the workspace lockfile.
+The RustSec policy requires fresh database metadata, exact package/version exceptions
+with current expiry dates and zero yanked packages. The workspace test
+`libsqlite3_sys_stays_outside_the_linux_build_graph` checks the build-graph premise
+of the SQLite advisory exception. [Security checks](security.md)
 
 ### Run CI locally
 
@@ -2582,6 +2562,10 @@ Use an owner and a guest in separate browser contexts:
   Verify viewer mute, volume and hide controls do not affect another viewer.
 - Reconnect during public/private conversations; check drafts, unread counts and
   account isolation after logout. Verify a redeemed recovery key cannot be reused.
+- In the room’s More menu, open Keyboard shortcuts and turn off room media
+  shortcuts. With focus on the room, verify that dictating or pressing M, V, S
+  and T leaves the microphone, camera and screen share unchanged. Reopen the
+  dialog and use Space to turn the shortcuts back on.
 - Check keyboard-only dialogs, screen-reader labels, push-to-talk, participant
   menus, desktop resizing and real mobile navigation/capture.
 - On touch devices, open the keyboard, rotate the device, switch apps or lock
@@ -2693,8 +2677,9 @@ Exit codes are 0 for final success, 1 for an assertion/transport/artifact refusa
 The old JS CLI flattened failures to 1. `summary.json` is a prepublication
 observation: a later publication, file/directory close, signal or deadline can
 return nonzero after a positive saved observation. Final CLI 0 is authoritative.
-The unchanged `build/public-smoke.mjs` and its seven tests remain pinned
-executable references. Inert VM oracles exercise their complete operation and CLI;
+The frozen JavaScript command and seven tests under
+`crates/ci/src/public_smoke/reference/` are executable comparison fixtures.
+Inert VM oracles exercise their complete operation and CLI;
 owned fake HTTP/sockets and mature duplex WebSocket fixtures test the native
 controller. These source tests make no claim of a real deployment/TLS/browser run.
 
@@ -3145,7 +3130,7 @@ installed file to be root-owned 0755 with the size and SHA-256 the controller
 authenticated. The maintenance-host and deploy runtimes deliver the same way;
 the host flow also keeps the delivered candidate members for its upgrade stage.
 The authenticated installed Ops binary owns the explicit native guest role, with
-exactly 50 project source pins. The same 1,800-second outer limit and 120-second
+exactly 52 project source pins. The same 1,800-second outer limit and 120-second
 reserve apply, with a 510-second setup cap and 1,170 seconds required before GO.
 The playbook's shape, the delivery's variables against those of the release
 frontend and the release playbook, its command line and its place between boot
@@ -3562,18 +3547,19 @@ the refusal case by comparison with the clean baseline. Those observations do
 not identify a unique failing Bash branch; the frozen launcher has silent checks
 that can share that exit status.
 
-The host fixture's guest DATA roster is the 50 rendered-input source files. The
+The host fixture's guest DATA roster is the 52 rendered-input source files. The
 Rust host/controller implementation executes from the current authenticated Ops
 binary and is additionally bound by the expanded outer source catalogue; it is
-not interpreted from those 50 guest DATA files.
+not interpreted from those 52 guest data files.
 The migration case reconstructs a source-bound pre-035 generation: it seeds
 member and invitation rows, reverses both real role columns and validated
 constraints, drops `users.avatar_digest` (reversing 037) and the
-`session_access_tokens` table (reversing 038), and removes the verified 035–038
+`session_access_tokens` table (reversing 038) and the chat revision constraint on
+the empty fixture table (reversing 039 and 040), and removes the verified 035–040
 ledger rows, all in one transaction, so the ledger is the exact 1–34
 source prefix again. Independent reads require that prefix, actual old data and
 checks before maintenance, then transformed data, both newly validated checks and
-the full 38-row source ledger of the `post038` state afterward. The redemption
+the full 40-row source ledger of the `post040` state afterward. The redemption
 role stays unchanged. This tests actual current migration execution against
 controlled older schema and data; it does not run a historical server.
 Ledger-only deletion is insufficient.

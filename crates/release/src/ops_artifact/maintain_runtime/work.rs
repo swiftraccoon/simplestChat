@@ -1,6 +1,7 @@
 //! Fixed mutable work directory; original parent and child remain open through retirement.
 
 use super::{Error, Result, control::Control};
+use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
 use std::{
     fs::{self, File, Metadata, OpenOptions},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
@@ -14,9 +15,7 @@ pub(super) struct Work {
     parent_stamp: Metadata,
     stamp: Option<Metadata>,
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    (a.dev(), a.ino(), a.mode(), a.uid(), a.gid()) == (b.dev(), b.ino(), b.mode(), b.uid(), b.gid())
-}
+
 impl Work {
     pub fn create(output: &Path, control: &mut Control) -> Result<Self> {
         control.check()?;

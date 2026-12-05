@@ -2,25 +2,14 @@
 //! workload-lock inode. Source and attempt owners survive the unlocked interval.
 
 use super::{Access, Cause, Owner, Result, State, Window, control, json_value, text};
+use crate::file_identity;
 use crate::release::{attestation::files::Retained, workload};
 use std::{fs::File, os::unix::fs::MetadataExt};
 
 fn same_lock(before: &std::fs::Metadata, now: &std::fs::Metadata) -> bool {
     before.is_file()
         && now.is_file()
-        && before.dev() == now.dev()
-        && before.ino() == now.ino()
-        && before.mode() == now.mode()
-        && before.uid() == now.uid()
-        && before.gid() == now.gid()
-        && before.nlink() == now.nlink()
-        && before.len() == now.len()
-        && (
-            before.mtime(),
-            before.mtime_nsec(),
-            before.ctime(),
-            before.ctime_nsec(),
-        ) == (now.mtime(), now.mtime_nsec(), now.ctime(), now.ctime_nsec())
+        && crate::file_identity::same_inode_mode_owner_links_size_times(before, now)
 }
 
 impl State {
@@ -181,7 +170,7 @@ impl State {
         {
             owner.check(Window::Body)?;
             let stamp = control::io(owner, original.file().metadata())?;
-            if selected.dev() == stamp.dev() && selected.ino() == stamp.ino() {
+            if file_identity::same_inode(&selected, &stamp) {
                 return Ok(true);
             }
         }

@@ -162,7 +162,7 @@ mod tests {
             match case.as_str() {
                 "success" => assert!(result.is_ok()),
                 _ => assert_eq!(
-                    result.unwrap_err().code,
+                    result.unwrap_err().code(),
                     match case.as_str() {
                         "int" | "observe-int" => 130,
                         "term" | "observe-term" => 143,

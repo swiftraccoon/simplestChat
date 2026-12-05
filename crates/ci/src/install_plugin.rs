@@ -75,7 +75,7 @@ pub(super) fn run(root: &Path, plugin: Plugin, arguments: &[String]) -> anyhow::
         Err(error) => {
             // The fixed per-stage private report contains no paths or child output.
             eprintln!("Pinned {} installation failed.", release.title);
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

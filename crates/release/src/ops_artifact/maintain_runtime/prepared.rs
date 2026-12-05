@@ -2,6 +2,7 @@
 
 use super::*;
 use sha2::Sha256;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links as binding;
 
 const INPUTS: [(&str, u64); 9] = [
     ("base.qcow2", IMAGE_MAX),
@@ -14,11 +15,6 @@ const INPUTS: [(&str, u64); 9] = [
     ("known_hosts", 16384),
     ("seed.img", 16 * 1024 * 1024),
 ];
-
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    (a.dev(), a.ino(), a.mode(), a.uid(), a.gid(), a.nlink())
-        == (b.dev(), b.ino(), b.mode(), b.uid(), b.gid(), b.nlink())
-}
 
 fn digest(file: &File, path: &Path, control: &mut Control) -> Result<(Metadata, String)> {
     control.check()?;

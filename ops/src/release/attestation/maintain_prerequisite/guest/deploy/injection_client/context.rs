@@ -1,5 +1,6 @@
 //! Retained fixed originals and the parent's absolute monotonic deadline.
 use super::*;
+use crate::file_identity;
 use crate::owned_process::CompletionSignals;
 use sha2::{Digest, Sha256};
 use std::{
@@ -352,10 +353,8 @@ impl Context {
             require(
                 current.is_dir()
                     && held.is_dir()
-                    && current.dev() == before.dev()
-                    && current.ino() == before.ino()
-                    && held.dev() == before.dev()
-                    && held.ino() == before.ino()
+                    && file_identity::same_inode(&current, before)
+                    && file_identity::same_inode(&held, before)
                     && current.uid() == 0
                     && current.gid() == 0
                     && current.mode() & 0o7777 == before.mode() & 0o7777,

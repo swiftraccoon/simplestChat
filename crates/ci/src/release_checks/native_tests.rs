@@ -5,15 +5,18 @@
 use super::*;
 use crate::{browser_suite::process::Signals, process::Native};
 
+const FIXTURE_START_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Fixture programs on the test PATH. Each writes its own pid, and the two
 /// overlapped ones meet at a barrier that fails unless both run at once.
 fn commands(f: &mut Fixture, mode: &str) {
     let node = r#"#!/bin/sh
 [ "$1" = -e ] || exit 91
+if [ "$FIXTURE_MODE" = node-hang ]; then trap '' TERM INT; fi
 echo $$ > "$FIXTURE_ROOT/node-pid"; /bin/mv "$FIXTURE_ROOT/node-pid" "$FIXTURE_ROOT/node-ready"
 case "$FIXTURE_MODE" in
   node-fail) exit 42 ;;
-  node-hang) trap '' TERM INT; while :; do /bin/sleep 0.01; done ;;
+  node-hang) while :; do /bin/sleep 60; done ;;
   overflow) /usr/bin/head -c 4097 /dev/zero | /usr/bin/tr '\0' x; exit 0 ;;
 esac
 printf '%s' "$FIXTURE_ROOT/browser with spaces"
@@ -61,7 +64,7 @@ fn signals() -> Signals {
     Signals::injected(receiver)
 }
 async fn ready(path: &Path) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(FIXTURE_START_TIMEOUT, async {
         while !path.is_file() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -89,7 +92,7 @@ async fn actual_overlapped_commands_keep_literal_arguments_and_their_own_statuse
         let mut scanner = Native::new(&f.root, &f.context.environment, signals());
         let code = execute::execute(&f.context, &mut native, &mut scanner)
             .await
-            .map_or_else(|error| error.code, |()| 0);
+            .map_or_else(|error| error.code(), |()| 0);
         assert_eq!(code, expected, "{mode}");
         assert!(native.cleanup_passed() && scanner.cleanup_passed());
         let started = mode.is_empty() || mode.ends_with("-fail") && mode != "node-fail";
@@ -111,18 +114,21 @@ async fn actual_overlapped_commands_keep_literal_arguments_and_their_own_statuse
     }
 }
 
-struct Short<'a>(Native<'a>);
-impl Executor for Short<'_> {
+struct TimedNative<'a> {
+    native: Native<'a>,
+    timeout: Duration,
+}
+impl Executor for TimedNative<'_> {
     async fn run(&mut self, mut command: Command) -> Result<Vec<u8>> {
-        command.timeout = Duration::from_millis(200);
+        command.timeout = self.timeout;
         command.grace = Duration::from_millis(200);
-        self.0.run(command).await
+        self.native.run(command).await
     }
     async fn ready(&mut self) -> Result<()> {
-        self.0.ready().await
+        self.native.ready().await
     }
     fn cleanup_passed(&self) -> bool {
-        self.0.cleanup_passed()
+        self.native.cleanup_passed()
     }
 }
 
@@ -132,11 +138,15 @@ async fn node_timeout_and_cancellation_never_start_the_fixture_and_reap_discover
         let mut f = Fixture::new();
         commands(&mut f, "node-hang");
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-        let mut native = Short(Native::new(
-            &f.root,
-            &f.context.environment,
-            Signals::injected(receiver),
-        ));
+        let mut native = TimedNative {
+            native: Native::new(&f.root, &f.context.environment, Signals::injected(receiver)),
+            // Allow the fixture to publish its pid before exercising the real deadline.
+            timeout: if code == 124 {
+                FIXTURE_START_TIMEOUT + Duration::from_secs(1)
+            } else {
+                Duration::from_secs(30)
+            },
+        };
         let mut scanner = Native::new(&f.root, &f.context.environment, signals());
         let cancel = async {
             ready(&f.root.join("node-ready")).await;
@@ -148,7 +158,7 @@ async fn node_timeout_and_cancellation_never_start_the_fixture_and_reap_discover
             execute::execute(&f.context, &mut native, &mut scanner),
             cancel
         );
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert!(native.cleanup_passed());
         assert!(!f.root.join("fixture-ready").exists());
         assert!(!f.root.join("scanner-ready").exists());

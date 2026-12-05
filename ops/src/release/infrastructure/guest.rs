@@ -10,6 +10,7 @@
 
 use super::model::{self, Fault, within};
 use super::policy::{self, Owner, Selection};
+use crate::file_identity;
 
 use super::{Action, Diagnostic, receipt};
 use crate::backup::receipts;
@@ -267,7 +268,7 @@ impl Guest<'_> {
             && metadata.len() > 0;
         require(exact, policy::FILE_METADATA)?;
         let running = std::fs::metadata(&self.layout.executable)?;
-        let same = (running.dev(), running.ino()) == (metadata.dev(), metadata.ino());
+        let same = file_identity::same_inode(&running, &metadata);
         require(same, policy::HELPER_ORIGIN)
     }
 

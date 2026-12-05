@@ -380,7 +380,7 @@ fn exact_architecture_pins_guard_context_before_any_operation() {
             let mut env = environment.clone();
             env.insert(key.into(), value.into());
             let refused = Context::new(&fixture.root, env, "Linux", "x86_64", expected.plugin);
-            assert_eq!(refused.err().map(|error| error.code), Some(2));
+            assert_eq!(refused.err().map(|error| error.code()), Some(2));
         }
         let mut env = environment.clone();
         env.insert("ACT".into(), "true".into());
@@ -550,12 +550,15 @@ async fn every_command_and_version_failure_preserves_status_and_cleanup_evidence
             let error = execute::install(&fixture.context, &mut fake)
                 .await
                 .unwrap_err();
-            assert_eq!(error.code, if mode.starts_with("wrong_") { 1 } else { 42 });
+            assert_eq!(
+                error.code(),
+                if mode.starts_with("wrong_") { 1 } else { 42 }
+            );
             assert!(fixture.staging().is_empty());
             let report = fixture.report();
             assert_eq!(report["passed"], false);
             assert_eq!(report["cleanupPassed"], true);
-            assert_eq!(report["exitCode"], error.code);
+            assert_eq!(report["exitCode"], error.code());
             if mode == "download" {
                 assert_eq!(report["installationAttempted"], false);
             }

@@ -2,6 +2,7 @@
 
 use super::super::host::events::{Auditor, PgReason};
 use super::*;
+use crate::file_identity::same_inode_mode_owner_links_size_times as lock_stamp;
 use sha2::{Digest, Sha256, Sha384};
 use std::os::unix::fs::OpenOptionsExt;
 
@@ -870,7 +871,7 @@ impl Fixture {
             locked = true;
             ctx.control.check()?;
             let visible = fs::symlink_metadata(path).map_err(|_| Error::Io)?;
-            require(lock_stamp(&visible) == lock_stamp(&before))?;
+            require(lock_stamp(&visible, &before))?;
             ctx.control.check()
         })();
         if let Err(error) = result {
@@ -1166,20 +1167,4 @@ impl Fixture {
         }
         first.map_or(Ok(()), Err)
     }
-}
-
-fn lock_stamp(v: &Metadata) -> (u64, u64, u32, u32, u32, u64, u64, i64, i64, i64, i64) {
-    (
-        v.dev(),
-        v.ino(),
-        v.mode(),
-        v.uid(),
-        v.gid(),
-        v.nlink(),
-        v.len(),
-        v.mtime(),
-        v.mtime_nsec(),
-        v.ctime(),
-        v.ctime_nsec(),
-    )
 }

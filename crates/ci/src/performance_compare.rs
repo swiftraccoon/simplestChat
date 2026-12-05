@@ -14,7 +14,7 @@ mod worktree;
 
 use simplestchat_toolkit::{
     owned_process::Signals,
-    tooling::{self, Failure, Result},
+    tooling::{self, Result},
 };
 use std::{
     path::Path,
@@ -87,9 +87,9 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
     })();
     match result {
         Ok(()) => Ok(ExitCode::SUCCESS),
-        Err(Failure { code, .. }) => {
+        Err(error) => {
             eprintln!("Controlled performance comparison failed; inspect its private evidence.");
-            Ok(ExitCode::from(code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

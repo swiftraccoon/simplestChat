@@ -341,9 +341,6 @@ crates/ci/src/production_image/**
 !crates/ci/src/install_plugin/
 crates/ci/src/install_plugin/**
 !crates/ci/src/install_plugin/*.rs
-!crates/ci/src/audit_rust/
-crates/ci/src/audit_rust/**
-!crates/ci/src/audit_rust/*.rs
 !crates/ci/src/release_checks/
 crates/ci/src/release_checks/**
 !crates/ci/src/release_checks/*.rs

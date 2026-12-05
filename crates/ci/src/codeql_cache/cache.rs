@@ -3,9 +3,10 @@
 use super::{archive, io, require};
 use anyhow::Result;
 use serde_json::{Value, json};
+use simplestchat_ops::file_identity;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 /// A driver keeps analyzer output private and bounds each process to 180 seconds.
@@ -115,7 +116,7 @@ impl Staging {
     fn current(&self) -> bool {
         match (fs::symlink_metadata(&self.0), self.1.metadata()) {
             (Ok(current), Ok(owned)) => {
-                current.is_dir() && (current.dev(), current.ino()) == (owned.dev(), owned.ino())
+                current.is_dir() && file_identity::same_inode(&current, &owned)
             }
             _ => false,
         }

@@ -7,6 +7,8 @@
 use super::policy;
 use crate::release_controller::files::Directory;
 use rustix::fs::{AtFlags, Mode, OFlags};
+use simplestchat_ops::file_identity;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling;
 use std::{
     fs::{File, Metadata},
@@ -61,24 +63,6 @@ fn checked_close(
     let closed = close(file);
     let observed = hook(Point::Close);
     closed.and(observed)
-}
-
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
-
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
 }
 
 fn profile(metadata: &Metadata, owner: Owner, maximum: u64) -> tooling::Result<()> {
@@ -335,10 +319,7 @@ impl Owned {
         io(parent.file().sync_all())?;
         let fresh = Input::open(0, parent, MIRRORS, owner, length)?;
         let staged = self.stage.stamp.as_ref().ok_or_else(failure)?;
-        let valid = binding(staged, &fresh.stamp)
-            && fresh.stamp.len() == staged.len()
-            && fresh.stamp.mtime() == staged.mtime()
-            && fresh.stamp.mtime_nsec() == staged.mtime_nsec()
+        let valid = file_identity::same_inode_mode_owner_links_size_mtime(staged, &fresh.stamp)
             && fresh.bytes == preferred;
         if !valid {
             let _ = checked_close(fresh.file, hook);
@@ -368,7 +349,7 @@ impl Owned {
                 let closed = close(visible);
                 let metadata = metadata?;
                 closed?;
-                if metadata.dev() != stamp.dev() || metadata.ino() != stamp.ino() {
+                if !file_identity::same_inode(&metadata, stamp) {
                     return Err(failure());
                 }
                 rustix::fs::unlinkat(parent.file(), STAGING, AtFlags::empty())

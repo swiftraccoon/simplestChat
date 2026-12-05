@@ -204,7 +204,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
         Err(error) => {
             if let Some(failure) = error.downcast_ref::<Failure>() {
                 eprintln!("{}", failure.message);
-                i32::from(failure.code)
+                i32::from(failure.code())
             } else if let Some(stop) = error.downcast_ref::<test_env::Stop>() {
                 eprintln!("{}", stop.message);
                 i32::from(stop.code)

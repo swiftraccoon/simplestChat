@@ -22,6 +22,7 @@ use super::{
     protocol::Request,
     tls,
 };
+use crate::file_identity;
 use actors::{Collector, Monitors, Shared, Watch};
 use policy::{Endpoint, LABEL, PROJECT, PUBLIC, require};
 use serde_json::Value;
@@ -105,11 +106,7 @@ impl Fixture {
         let visible = fs::symlink_metadata(path).map_err(|_| Error::Io)?;
         require(
             visible.file_type().is_socket()
-                && visible.dev() == before.dev()
-                && visible.ino() == before.ino()
-                && visible.mode() == before.mode()
-                && visible.uid() == before.uid()
-                && visible.gid() == before.gid(),
+                && file_identity::same_inode_mode_owner(&visible, before),
         )
     }
     async fn call(ctx: &mut Context, role: &str, args: &[String], cap: u64) -> Result<Vec<u8>> {

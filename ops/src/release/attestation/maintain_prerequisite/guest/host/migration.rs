@@ -33,34 +33,43 @@ const CURRENT_038: &str = concat!(
     "9509947b4a3eee3d3f8c2c421ce41ddc53957687d6"
 );
 
+const CURRENT_039: &str = concat!(
+    "16a16439ba8f1e67f6007fbb29ab7a580c1fd5d899f4f5ab",
+    "db6855e6be0d4bccf277e7db99daa9233fe30a2ca71831c1"
+);
+const CURRENT_040: &str = concat!(
+    "9e6b6f3520d1b961884e4d703e3e9f0483744f1a84af2852",
+    "624d221c78c884db7ddd9a8b3d1d05c762bd638887eafc59"
+);
+
 #[derive(Clone, Copy)]
 pub(in super::super) enum Generation {
     Before035,
-    After038,
+    After040,
 }
 impl Generation {
     fn last(self) -> u64 {
         match self {
             Self::Before035 => 34,
-            Self::After038 => 38,
+            Self::After040 => 40,
         }
     }
     fn name(self) -> &'static str {
         match self {
             Self::Before035 => "pre035",
-            Self::After038 => "post038",
+            Self::After040 => "post040",
         }
     }
     fn role(self) -> u64 {
         match self {
             Self::Before035 => 1,
-            Self::After038 => 2,
+            Self::After040 => 2,
         }
     }
     fn definition(self) -> &'static str {
         match self {
             Self::Before035 => "CHECK (((role >= 1) AND (role <= 3)))",
-            Self::After038 => "CHECK (((role >= 2) AND (role <= 4)))",
+            Self::After040 => "CHECK (((role >= 2) AND (role <= 4)))",
         }
     }
 }
@@ -92,15 +101,19 @@ impl SourceLedger {
                 return Err(Error::Refused);
             }
         }
-        if rows.keys().copied().collect::<Vec<_>>() != (1..=38).collect::<Vec<_>>()
+        if rows.keys().copied().collect::<Vec<_>>() != (1..=40).collect::<Vec<_>>()
             || rows.get(&35).map(String::as_str) != Some(CURRENT_035)
             || rows.get(&36).map(String::as_str) != Some(CURRENT_036)
             || rows.get(&37).map(String::as_str) != Some(CURRENT_037)
             || rows.get(&38).map(String::as_str) != Some(CURRENT_038)
+            || rows.get(&39).map(String::as_str) != Some(CURRENT_039)
+            || rows.get(&40).map(String::as_str) != Some(CURRENT_040)
             || !sources.contains_key("migrations/035_role_numbering.sql")
             || !sources.contains_key("migrations/036_validate_role_numbering.sql")
             || !sources.contains_key("migrations/037_users_avatar_digest.sql")
             || !sources.contains_key("migrations/038_session_access_tokens.sql")
+            || !sources.contains_key("migrations/039_require_chat_revision.sql")
+            || !sources.contains_key("migrations/040_validate_chat_revision.sql")
         {
             return Err(Error::Refused);
         }
@@ -188,7 +201,8 @@ DECLARE
     affected bigint;
 BEGIN
     LOCK TABLE public.users, public.rooms, public.room_roles, public.invites,
-        public.invite_redemptions, public._sqlx_migrations IN ACCESS EXCLUSIVE MODE;
+        public.invite_redemptions, public.chat_messages, public._sqlx_migrations
+        IN ACCESS EXCLUSIVE MODE;
     IF EXISTS (
         WITH expected(version,checksum) AS (VALUES @EXPECTED@)
         SELECT 1 FROM expected e FULL JOIN public._sqlx_migrations a USING(version)
@@ -211,6 +225,7 @@ BEGIN
         OR EXISTS (SELECT 1 FROM public.room_roles)
         OR EXISTS (SELECT 1 FROM public.invites)
         OR EXISTS (SELECT 1 FROM public.invite_redemptions)
+        OR EXISTS (SELECT 1 FROM public.chat_messages)
     THEN RAISE EXCEPTION 'Fixture refused'; END IF;
 
     INSERT INTO public.users(id,email,display_name,password_hash)
@@ -235,9 +250,10 @@ BEGIN
     ALTER TABLE public.invites ADD CONSTRAINT invites_role_check CHECK(role BETWEEN 1 AND 3);
     ALTER TABLE public.users DROP COLUMN avatar_digest;
     DROP TABLE public.session_access_tokens;
-    DELETE FROM public._sqlx_migrations WHERE version IN (35,36,37,38);
+    ALTER TABLE public.chat_messages DROP CONSTRAINT chat_message_revision_present;
+    DELETE FROM public._sqlx_migrations WHERE version IN (35,36,37,38,39,40);
     GET DIAGNOSTICS affected=ROW_COUNT;
-    IF affected<>4 THEN RAISE EXCEPTION 'Fixture refused'; END IF;
+    IF affected<>6 THEN RAISE EXCEPTION 'Fixture refused'; END IF;
 END
 $fixture$;
 COMMIT;
@@ -409,6 +425,22 @@ mod tests {
             ))
             .to_vec(),
         );
+        sources.insert(
+            "migrations/039_require_chat_revision.sql".into(),
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../migrations/039_require_chat_revision.sql"
+            ))
+            .to_vec(),
+        );
+        sources.insert(
+            "migrations/040_validate_chat_revision.sql".into(),
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../migrations/040_validate_chat_revision.sql"
+            ))
+            .to_vec(),
+        );
         sources
     }
     #[test]
@@ -420,6 +452,8 @@ mod tests {
             "migrations/036_validate_role_numbering.sql",
             "migrations/037_users_avatar_digest.sql",
             "migrations/038_session_access_tokens.sql",
+            "migrations/039_require_chat_revision.sql",
+            "migrations/040_validate_chat_revision.sql",
         ] {
             let mut changed = sources.clone();
             changed.get_mut(name).unwrap().push(b' ');
@@ -430,7 +464,7 @@ mod tests {
         }
         let mut additional = sources;
         additional.insert(
-            "migrations/039_unreviewed.sql".into(),
+            "migrations/041_unreviewed.sql".into(),
             b"SELECT 1;".to_vec(),
         );
         assert!(SourceLedger::from_sources(&additional).is_err());
@@ -438,7 +472,7 @@ mod tests {
     #[test]
     fn closed_observation_joins_actual_snapshot_and_complete_same_generation_ledger() {
         let source = SourceLedger::from_sources(&current_sources()).unwrap();
-        for generation in [Generation::Before035, Generation::After038] {
+        for generation in [Generation::Before035, Generation::After040] {
             let ledger = source
                 .0
                 .iter()
@@ -467,7 +501,7 @@ mod tests {
     }
     #[test]
     fn both_real_columns_and_validation_state_are_mandatory() {
-        for generation in [Generation::Before035, Generation::After038] {
+        for generation in [Generation::Before035, Generation::After040] {
             let row = snapshot(generation);
             verify_snapshot(&row, generation).unwrap();
             for field in ["memberRole", "inviteRole", "redemptionRole"] {
@@ -479,16 +513,16 @@ mod tests {
             missing_validation["constraints"][1]["validated"] = false.into();
             assert!(verify_snapshot(&missing_validation, generation).is_err());
             let other = match generation {
-                Generation::Before035 => Generation::After038,
-                Generation::After038 => Generation::Before035,
+                Generation::Before035 => Generation::After040,
+                Generation::After040 => Generation::Before035,
             };
             assert!(verify_snapshot(&row, other).is_err());
         }
     }
     #[test]
     fn prefix_ledger_requires_all_current_source_checksums_and_no_holes() {
-        let source = SourceLedger((1..=38).map(|version| (version, "c".repeat(96))).collect());
-        for generation in [Generation::Before035, Generation::After038] {
+        let source = SourceLedger((1..=40).map(|version| (version, "c".repeat(96))).collect());
+        for generation in [Generation::Before035, Generation::After040] {
             let rows = (1..=generation.last())
                 .map(|version| format!("{version}|t|{}\n", "c".repeat(96)))
                 .collect::<String>();
@@ -504,7 +538,7 @@ mod tests {
                     .verify_ledger(rows.replacen("|t|", "|f|", 1).as_bytes(), generation)
                     .is_err()
             );
-            let extra = format!("{rows}39|t|{}\n", "c".repeat(96));
+            let extra = format!("{rows}41|t|{}\n", "c".repeat(96));
             assert!(source.verify_ledger(extra.as_bytes(), generation).is_err());
         }
     }

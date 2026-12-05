@@ -45,7 +45,7 @@ pub(super) fn run(arguments: &[String]) -> anyhow::Result<ExitCode> {
         }
         Err(error) => {
             eprintln!("{}", refusal(&error));
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

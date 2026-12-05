@@ -84,7 +84,7 @@ async fn late_lease_stdout_after_release_cannot_pass_the_completed_capture_fence
         .vps_prepare(invocation, fixture.end)
         .await
         .unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(fixture.marker("released").exists());
     assert!(native.cleanup_passed());
     assert!(fixture.captures()[0].as_ref().unwrap().stdout.bytes > fixture.ready.len() as u64);
@@ -124,7 +124,7 @@ printf unexpected >"$ROOT/ansible-finished"
         .vps_prepare(invocation, fixture.end)
         .await
         .unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(fixture.marker("ansible-started").exists());
     assert!(!fixture.marker("ansible-finished").exists());
     assert!(native.cleanup_passed());
@@ -177,8 +177,8 @@ while :; do /bin/sleep 1; done
         .await
         .unwrap_err();
     injected.await.unwrap();
-    assert_eq!(error.code, 130);
-    assert_eq!(native.ready().await.unwrap_err().code, 130);
+    assert_eq!(error.code(), 130);
+    assert_eq!(native.ready().await.unwrap_err().code(), 130);
     assert!(native.cleanup_passed());
     assert!(fixture.exits().iter().all(|value| {
         value

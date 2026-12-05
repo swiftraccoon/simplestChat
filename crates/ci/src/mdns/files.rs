@@ -3,6 +3,8 @@ use super::{config::Config, failure, policy::LIMIT};
 use crate::{bounded_log::Log, command::SeparateLogs, release_controller::files::Directory};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use sha2::{Digest, Sha256};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     collections::BTreeMap,
@@ -17,22 +19,6 @@ fn mapped<T>(value: impl Into<std::result::Result<T, std::io::Error>>) -> Result
 }
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure(1))
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
 }
 fn private(directory: &Directory) -> Result<()> {
     let m = mapped(directory.file().metadata())?;

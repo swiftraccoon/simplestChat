@@ -32,7 +32,7 @@ fn incomplete_ancestor_acquisition_checked_closes_every_retained_peer() {
     let fixture = Fixture::new();
     let budget = Budget::default();
     let missing = fixture.source.join("missing-parent/never-opened");
-    assert_eq!(Chain::open(&missing, &budget).err().unwrap().code, 1);
+    assert_eq!(Chain::open(&missing, &budget).err().unwrap().code(), 1);
     assert_eq!(budget.count(), 0);
     let (checked, fallback) = budget.close_counts();
     assert!(checked >= fixture.source.components().count());
@@ -50,7 +50,7 @@ fn refused_existing_output_checked_closes_parents_without_removing_foreign_bytes
         OwnedRun::fixture(&fixture.output, &budget)
             .err()
             .unwrap()
-            .code,
+            .code(),
         1
     );
     assert_eq!(budget.count(), 0);
@@ -74,7 +74,7 @@ fn child_postopen_recheck_failure_checked_closes_child_and_preserves_the_entry()
     let occupied = budget.reserve(127 - retained).unwrap();
     assert_eq!(budget.count(), 127);
     let before = budget.close_counts();
-    assert_eq!(run.directory("unadmitted-child").err().unwrap().code, 1);
+    assert_eq!(run.directory("unadmitted-child").err().unwrap().code(), 1);
     assert_eq!(budget.count(), 127);
     let after = budget.close_counts();
     assert!(after.0 > before.0);
@@ -105,7 +105,7 @@ fn refused_cargo_configuration_checked_closes_its_transient_owner() {
     let chain = Chain::open(&fixture.source, &budget).unwrap();
     let retained = budget.count();
     let before = budget.close_counts().0;
-    assert_eq!(chain.configuration_absent().unwrap_err().code, 1);
+    assert_eq!(chain.configuration_absent().unwrap_err().code(), 1);
     assert_eq!(budget.count(), retained);
     assert!(budget.close_counts().0 > before);
     assert_eq!(budget.close_counts().1, 0);
@@ -296,7 +296,10 @@ async fn partial_selected_tools_refusal_checked_closes_walks_and_original_kit_ch
     fs::set_permissions(&rustc, fs::Permissions::from_mode(0o600)).unwrap();
     let retained = budget.count();
     let before = budget.close_counts();
-    assert_eq!(recipe::Tools::open(&run, &materials).err().unwrap().code, 1);
+    assert_eq!(
+        recipe::Tools::open(&run, &materials).err().unwrap().code(),
+        1
+    );
     assert_eq!(budget.count(), retained);
     let after = budget.close_counts();
     assert!(after.0 > before.0);
@@ -326,7 +329,10 @@ async fn partial_recipe_refusal_checked_closes_new_peers_and_retains_foreign_dir
     fs::write(run.path.join("home/foreign"), b"preserve foreign bytes").unwrap();
     let retained = budget.count();
     let before = budget.close_counts();
-    assert_eq!(recipe::Recipe::create(&run, &tools).err().unwrap().code, 1);
+    assert_eq!(
+        recipe::Recipe::create(&run, &tools).err().unwrap().code(),
+        1
+    );
     assert_eq!(budget.count(), retained);
     let after = budget.close_counts();
     assert!(after.0 > before.0);

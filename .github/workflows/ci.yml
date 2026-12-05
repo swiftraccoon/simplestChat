@@ -213,9 +213,6 @@ jobs:
         if: steps.verified.outputs.cache-hit != 'true'
         run: cargo run --locked -q -p xtask -- check --rust
 
-      - name: Audit Rust dependencies
-        run: cargo run --locked -q -p simplestchat-ci -- audit-rust
-
       - name: Record the successful rust-lint verification
         if: steps.verified.outputs.cache-hit != 'true'
         env:

@@ -5,10 +5,12 @@ use super::{
     snapshot::{self, DIRECTORY},
 };
 use crate::{
-    audit_rust::files::remove_contents_bounded,
     release_controller::files::{Directory, NamespaceBinding},
+    remove_contents::remove_contents_bounded,
 };
 use rustix::fs::{AtFlags, Mode, OFlags};
+use simplestchat_ops::file_identity;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::{executable as selected, tooling::Result};
 use std::{
     cell::RefCell,
@@ -26,19 +28,6 @@ pub(super) fn io<T>(value: std::io::Result<T>) -> Result<T> {
 }
 pub(super) fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure(1))
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && a.mtime() == b.mtime()
-        && a.mtime_nsec() == b.mtime_nsec()
-        && a.ctime() == b.ctime()
-        && a.ctime_nsec() == b.ctime_nsec()
 }
 fn mapped<T>(value: Result<T>) -> Result<T> {
     value.map_err(|_| failure(1))
@@ -212,12 +201,7 @@ impl Owned {
             let before = io(file.metadata())?;
             if !before.is_file()
                 || before.len() > plan::LOG_LIMIT
-                || before.dev() != original.dev()
-                || before.ino() != original.ino()
-                || before.mode() != original.mode()
-                || before.uid() != original.uid()
-                || before.gid() != original.gid()
-                || before.nlink() != original.nlink()
+                || !file_identity::same_inode_mode_owner_links(&before, &original)
             {
                 return Err(failure(1));
             }
@@ -260,13 +244,9 @@ impl Owned {
             if let Ok(visible) = visible {
                 let observed = visible.metadata();
                 passed &= before.as_ref().is_ok_and(|a| {
-                    observed.as_ref().is_ok_and(|b| {
-                        a.dev() == b.dev()
-                            && a.ino() == b.ino()
-                            && a.mode() == b.mode()
-                            && a.uid() == b.uid()
-                            && a.gid() == b.gid()
-                    })
+                    observed
+                        .as_ref()
+                        .is_ok_and(|b| file_identity::same_inode_mode_owner(a, b))
                 });
                 passed &= close(visible).is_ok();
                 if passed {
@@ -296,13 +276,9 @@ fn remove_child(parent: &File, name: &CStr, count: &mut usize) -> bool {
     if let Ok(visible) = visible {
         let after = visible.metadata();
         passed &= before.as_ref().is_ok_and(|a| {
-            after.as_ref().is_ok_and(|b| {
-                a.dev() == b.dev()
-                    && a.ino() == b.ino()
-                    && a.mode() == b.mode()
-                    && a.uid() == b.uid()
-                    && a.gid() == b.gid()
-            })
+            after
+                .as_ref()
+                .is_ok_and(|b| file_identity::same_inode_mode_owner(a, b))
         });
         passed &= close(visible).is_ok();
         if passed {

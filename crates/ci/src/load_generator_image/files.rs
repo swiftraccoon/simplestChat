@@ -3,6 +3,8 @@
 use super::plan::{self, Context, failure};
 use crate::release_controller::files::Directory;
 use rustix::fs::{AtFlags, Mode, OFlags};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links as binding;
+pub(super) use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     cell::Cell,
@@ -21,20 +23,6 @@ pub(super) fn close(file: File) -> Result<()> {
 }
 fn mapped<T>(value: simplestchat_toolkit::tooling::Result<T>) -> Result<T> {
     value.map_err(|_| failure())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-        && a.nlink() == b.nlink()
-}
-pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 fn private(directory: &Directory) -> Result<()> {
     mapped(directory.verify())?;

@@ -28,7 +28,7 @@ Commands:
   run           Build and run the local UI; --skip-web reuses web/dist.
   check         Run installed-tool quality gates: [--web|--rust|--python|--helpers].
                 Default runs all groups, without installs or application services.
-  line-length   Fail when Rust production code has more lines over 100 columns
+  line-length   Fail when the checked Rust source trees have more lines over 100 columns
                 than the ratchet in xtask/line-length-allowance.txt permits;
                 `--update` lowers the allowance to the current count.
   python-lines  Fail unless xtask/python-allowance.txt lists exactly the tracked *.py/*.pyi

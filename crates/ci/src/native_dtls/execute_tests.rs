@@ -219,7 +219,7 @@ async fn every_phase_failure_retains_logs_removes_tools_and_preserves_known_stat
                 )
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
                 code
             );
             assert_eq!(fake.calls.len(), stage + 1);
@@ -313,7 +313,7 @@ async fn late_cancel_and_deadline_after_marker_publication_withdraw_only_owned_m
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code, if deadline_case { 124 } else { 143 });
+        assert_eq!(error.code(), if deadline_case { 124 } else { 143 });
         assert!(retained.join("dtls.log").is_file());
         assert!(!retained.join("worker").exists());
         assert!(
@@ -343,7 +343,7 @@ async fn exhausted_body_reserve_dispatches_no_installer_and_tail_projection_is_b
     )
     .await
     .unwrap_err()
-    .code;
+    .code();
     assert_eq!(code, 124);
     assert!(fake.calls.is_empty());
     assert_eq!(tail(b"one\ntwo\nthree\n", 2), b"two\nthree\n");

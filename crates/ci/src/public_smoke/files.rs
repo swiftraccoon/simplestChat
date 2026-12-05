@@ -3,6 +3,7 @@ use super::io::{Result, fail};
 use crate::release_controller::files::Directory;
 use rustix::fs::Mode;
 use serde_json::Value;
+use simplestchat_ops::file_identity;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -114,11 +115,7 @@ impl Artifacts for Output {
                 .and_then(|()| file.sync_all())
                 .map_err(|_| fail(1, "artifact_failed"))?;
             let written = file.metadata().map_err(|_| fail(1, "artifact_failed"))?;
-            if original.dev() != written.dev()
-                || original.ino() != written.ino()
-                || original.mode() != written.mode()
-                || original.uid() != written.uid()
-                || original.gid() != written.gid()
+            if !file_identity::same_inode_mode_owner(&original, &written)
                 || written.nlink() != 1
                 || written.len() != bytes.len() as u64
             {
@@ -138,16 +135,7 @@ impl Artifacts for Output {
             // Rename may legitimately change ctime. The same original retained
             // descriptor supplies its post-rename stamp, never a new baseline.
             let renamed = file.metadata().map_err(|_| fail(1, "artifact_failed"))?;
-            if written.dev() != renamed.dev()
-                || written.ino() != renamed.ino()
-                || written.mode() != renamed.mode()
-                || written.uid() != renamed.uid()
-                || written.gid() != renamed.gid()
-                || written.nlink() != renamed.nlink()
-                || written.len() != renamed.len()
-                || written.mtime() != renamed.mtime()
-                || written.mtime_nsec() != renamed.mtime_nsec()
-            {
+            if !file_identity::same_inode_mode_owner_links_size_mtime(&written, &renamed) {
                 return Err(fail(1, "artifact_failed"));
             }
             self.directory
@@ -171,17 +159,8 @@ impl Artifacts for Output {
         .map_err(|_| fail(1, "artifact_failed"))?;
         let readback = (|| {
             let after = visible.metadata().map_err(|_| fail(1, "artifact_failed"))?;
-            if after.dev() != stamp.dev()
-                || after.ino() != stamp.ino()
-                || after.mode() != stamp.mode()
-                || after.uid() != stamp.uid()
-                || after.gid() != stamp.gid()
-                || after.len() != stamp.len()
+            if !file_identity::same_inode_mode_owner_size_times(&after, &stamp)
                 || after.nlink() != 1
-                || after.mtime() != stamp.mtime()
-                || after.mtime_nsec() != stamp.mtime_nsec()
-                || after.ctime() != stamp.ctime()
-                || after.ctime_nsec() != stamp.ctime_nsec()
             {
                 return Err(fail(1, "artifact_failed"));
             }

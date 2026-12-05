@@ -1,6 +1,9 @@
 //! Private retained nofollow custody; no directory membership or authentication claim.
 
 use super::control::{self, Cause, Owner, Result, Window};
+use crate::file_identity;
+use crate::file_identity::same_inode_mode_owner as binding;
+use crate::file_identity::same_inode_mode_owner_links_size_times as same;
 use nix::{
     fcntl::{OFlag, open, openat},
     sys::stat::{Mode, fchmod},
@@ -156,20 +159,7 @@ impl Drop for Handle {
         }
     }
 }
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.nlink() == b.nlink()
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
-}
+
 fn mismatch(owner: &mut Owner) -> Result<()> {
     control::failed(owner, Cause::Changed)
 }
@@ -661,7 +651,7 @@ impl Witness {
         let observed = control::io(owner, probe.file().metadata());
         if let Ok(stamp) = &observed {
             let valid = if growing {
-                binding(&self.stamp, stamp) && self.stamp.nlink() == stamp.nlink()
+                file_identity::same_inode_mode_owner_links(&self.stamp, stamp)
             } else {
                 same(&self.stamp, stamp)
             };
@@ -677,7 +667,7 @@ impl Witness {
         owner.check(window)?;
         let observed = control::io(owner, file.metadata())?;
         let valid = if growing {
-            binding(&self.stamp, &observed) && self.stamp.nlink() == observed.nlink()
+            file_identity::same_inode_mode_owner_links(&self.stamp, &observed)
         } else {
             same(&self.stamp, &observed)
         };
@@ -763,8 +753,7 @@ impl Retained {
                 || stamp.nlink() != 1
                 || stamp.uid() != rustix::process::getuid().as_raw()
                 || stamp.mode() & 0o7777 != 0o600
-                || original.dev() != stamp.dev()
-                || original.ino() != stamp.ino()
+                || !file_identity::same_inode(&original, &stamp)
             {
                 owner.record(Cause::Changed);
                 return Err(Cause::Changed);
@@ -817,13 +806,11 @@ impl Retained {
         target.check(owner, Window::Body)?;
         let current = control::io(owner, self.file().metadata())?;
         let alias = control::io(owner, target.file().metadata())?;
-        if current.dev() != alias.dev() || current.ino() != alias.ino() {
+        if !file_identity::same_inode(&current, &alias) {
             return self.check(owner, Window::Body);
         }
         let before = &self.witness.stamp;
-        if !binding(before, &current)
-            || current.len() != before.len()
-            || (current.mtime(), current.mtime_nsec()) != (before.mtime(), before.mtime_nsec())
+        if !file_identity::same_inode_mode_owner_size_mtime(before, &current)
             || !(same(before, &current)
                 || current.nlink() == before.nlink().checked_add(1).ok_or(Cause::Bounds)?)
         {
@@ -977,8 +964,7 @@ impl Retained {
         }
         let stamp = control::io(owner, self.handle.file().metadata())?;
         if !stamp.is_file()
-            || !binding(&self.witness.stamp, &stamp)
-            || stamp.nlink() != self.witness.stamp.nlink()
+            || !file_identity::same_inode_mode_owner_links(&self.witness.stamp, &stamp)
         {
             return mismatch(owner);
         }

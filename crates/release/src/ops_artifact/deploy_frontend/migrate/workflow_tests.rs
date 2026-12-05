@@ -923,7 +923,7 @@ async fn the_recorded_moves_replay_through_the_native_controller() {
             // Refused on the command line, before any work.
             assert!(scenario["refused"].is_string(), "{name}");
             let error = super::super::options::parse(&arguments).unwrap_err();
-            assert_eq!(error.code, 2, "{name}");
+            assert_eq!(error.code(), 2, "{name}");
             refused += 1;
             continue;
         }

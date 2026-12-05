@@ -108,7 +108,6 @@ impl Executor for Fake {
         assert_eq!(command.grace, Duration::from_secs(5));
         assert_eq!(command.capture, Some(4096));
         assert!(!command.cleanup);
-        assert!(command.executable.is_none());
         self.commands.push(command);
         self.responses.pop_front().expect("unexpected command")
     }
@@ -324,7 +323,7 @@ async fn prefix_failure_status_failure_cancel_and_unproven_cleanup_never_publish
         let error = execute::execute(&fixture.context, operation, &mut fake, &mut Vec::new())
             .await
             .unwrap_err();
-        assert_eq!(error.code, code);
+        assert_eq!(error.code(), code);
         assert_eq!(fake.commands.len(), if prefix_failed { 1 } else { 2 });
         assert_eq!(fixture.bytes(), b"prior=preserved\n");
     }
@@ -445,7 +444,7 @@ fn only_fixed_operations_and_explicit_linux_context_are_admitted() {
         assert_eq!(
             Operation::parse(&args.iter().map(|s| (*s).into()).collect::<Vec<_>>())
                 .unwrap_err()
-                .code,
+                .code(),
             2
         );
     }

@@ -45,7 +45,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
             eprintln!("{}", error.message);
-            Ok(ExitCode::from(error.code))
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

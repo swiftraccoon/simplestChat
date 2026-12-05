@@ -1,10 +1,10 @@
 [package]
 name = "simplestchat-ci"
-description = "Hosted CI steps and the bounded command runner they share with the release control plane"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 publish.workspace = true
+rust-version.workspace = true
+description = "Hosted CI checks and bounded command execution"
 
 [lints]
 workspace = true
@@ -28,26 +28,31 @@ test-hooks = []
 
 [dependencies]
 anyhow = "1.0.104"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-flate2 = { version = "=1.1.10", default-features = false, features = ["rust_backend"] }
-futures-util = { version = "0.3.34", optional = true }
-nix = { version = "0.31.3", default-features = false }
+chrono = { default-features = false, features = ["clock"], version = "0.4.45" }
+flate2 = { default-features = false, features = ["rust_backend"], version = "=1.1.10" }
+futures-util = { optional = true, version = "0.3.34" }
+nix = { default-features = false, version = "0.31.3" }
 rawzip = "=0.5.2"
 regex = "1.13.1"
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls"], optional = true }
-rustix = { version = "1.1.5", features = ["fs", "process", "system"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde-saphyr = { version = "=2.0.0", default-features = false, features = ["deserialize"] }
-serde_json = { version = "1.0.151", features = ["raw_value"] }
+rustix = { features = ["fs", "process", "system"], version = "1.1.5" }
+serde = { features = ["derive"], version = "1.0.229" }
+serde-saphyr = { default-features = false, features = ["deserialize"], version = "=2.0.0" }
+serde_json = { features = ["raw_value"], version = "1.0.151" }
 sha2 = "0.11.0"
-simplestchat-ops = { path = "../../ops", default-features = false }
-simplestchat-toolkit = { path = "../toolkit" }
-tar = { version = "=0.4.46", default-features = false }
-tokio = { version = "1.53.3", features = ["full"] }
-tokio-tungstenite = { version = "0.30.0", features = ["native-tls"], optional = true }
+simplestchat-ops = { default-features = false, path = "../../ops", version = "0.1.0" }
+simplestchat-toolkit = { path = "../toolkit", version = "0.1.0" }
+tar = { default-features = false, version = "=0.4.46" }
+tokio = { features = ["full"], version = "1.53.3" }
+tokio-tungstenite = { features = ["native-tls"], optional = true, version = "0.30.0" }
 url = "2.5.8"
+
+[dependencies.reqwest]
+default-features = false
+features = ["native-tls"]
+optional = true
+version = "0.13.5"
 
 [dev-dependencies]
 # Tests inject signal receivers; this crate's own normal and release builds leave the hooks off.
-simplestchat-toolkit = { path = "../toolkit", features = ["test-hooks"] }
-toml = { version = "=1.1.8", default-features = false, features = ["parse", "serde", "std"] }
+simplestchat-toolkit = { features = ["test-hooks"], path = "../toolkit", version = "0.1.0" }
+toml = { default-features = false, features = ["parse", "serde", "std"], version = "=1.1.8" }

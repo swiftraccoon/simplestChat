@@ -6,6 +6,8 @@ use super::{
     plan::{Asset, Role},
 };
 use rustix::fs::{Mode, OFlags};
+use simplestchat_ops::file_identity::same_inode_mode_owner as binding;
+use simplestchat_ops::file_identity::same_inode_mode_owner_size_times as same;
 use simplestchat_toolkit::tooling::Result;
 use std::{
     collections::BTreeMap,
@@ -29,19 +31,6 @@ const FLAGS: OFlags = OFlags::RDONLY
 
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure())
-}
-fn binding(a: &Metadata, b: &Metadata) -> bool {
-    a.dev() == b.dev()
-        && a.ino() == b.ino()
-        && a.mode() == b.mode()
-        && a.uid() == b.uid()
-        && a.gid() == b.gid()
-}
-fn same(a: &Metadata, b: &Metadata) -> bool {
-    binding(a, b)
-        && a.len() == b.len()
-        && (a.mtime(), a.mtime_nsec(), a.ctime(), a.ctime_nsec())
-            == (b.mtime(), b.mtime_nsec(), b.ctime(), b.ctime_nsec())
 }
 
 struct Directory {

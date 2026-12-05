@@ -265,7 +265,7 @@ pub(super) fn rust_codeql_input(name: &str) -> bool {
 fn independent_helper_or_guide(name: &str) -> bool {
     name.strip_prefix("build/tests/")
         .is_some_and(|suffix| !suffix.contains('/') && suffix.ends_with(".test.mjs"))
-        || (name.starts_with("docs/") && name.ends_with(".md"))
+        || (name.starts_with("docs/") && name.ends_with(".md") && name != "docs/configuration.md")
 }
 
 pub(super) fn selected(scope: Scope, name: &str) -> bool {

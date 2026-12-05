@@ -73,7 +73,7 @@ fn run_vps_capacity(arguments: &[String]) -> Result<ExitCode> {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("{}", error.message);
-                ExitCode::from(error.code)
+                ExitCode::from(error.code())
             }
         },
     )

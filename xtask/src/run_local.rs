@@ -64,7 +64,7 @@ pub(crate) fn run(root: &Path, arguments: &[String]) -> Result<ExitCode> {
         }
         Err(failure) => {
             eprintln!("{}", failure.message);
-            Ok(ExitCode::from(failure.code))
+            Ok(ExitCode::from(failure.code()))
         }
     }
 }

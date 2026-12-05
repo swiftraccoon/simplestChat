@@ -727,7 +727,7 @@ async fn whole_timeout_trace_is_closed_and_keeps_the_original_material_refusal()
     let (fixture, stages, cli, result, diagnostics) =
         Box::pin(operation(Some("curl-timeout"))).await;
     let error = result.expect_err("material timeout refuses the whole producer");
-    assert_eq!(error.code, 28);
+    assert_eq!(error.code(), 28);
     assert!(error.is_child_exit());
     assert_eq!(stages, ["source"]);
     assert_eq!(cli.calls.len(), 1);
@@ -981,7 +981,7 @@ async fn material_refusals_report_only_the_actual_local_position_after_owned_set
             let (fixture, stages, cli, result, diagnostics) =
                 Box::pin(operation_with_sink(Some(fail), broken)).await;
             let error = result.unwrap_err();
-            assert_eq!(error.code, 23);
+            assert_eq!(error.code(), 23);
             assert!(error.is_child_exit());
             assert_eq!(stages, ["source"]);
             assert_eq!(cli.calls.len(), calls);

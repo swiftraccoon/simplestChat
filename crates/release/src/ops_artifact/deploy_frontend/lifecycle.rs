@@ -76,7 +76,7 @@ fn scope(
         Some(completed) => completed,
         None => return Err(primary.unwrap_or_else(|| failure(1))),
     };
-    completed.status = primary.as_ref().map_or(0, |error| error.code);
+    completed.status = primary.as_ref().map_or(0, |error| error.code());
     completed.summary["passed"] = serde_json::json!(primary.is_none());
     if let Some(error) = primary
         && completed
@@ -210,7 +210,7 @@ mod tests {
             };
             let status = result
                 .map(|completed| completed.status)
-                .unwrap_or_else(|error| error.code);
+                .unwrap_or_else(|error| error.code());
             assert_eq!(Some(status).filter(|code| *code != 0), expected);
             return;
         }

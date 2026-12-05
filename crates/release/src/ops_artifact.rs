@@ -12,6 +12,7 @@ mod export;
 mod files_tests;
 #[cfg(test)]
 mod fixture;
+mod gh_version;
 pub(super) mod hosted;
 mod maintain_runtime;
 mod materials;
@@ -145,12 +146,12 @@ pub(super) fn run(arguments: &[String]) -> anyhow::Result<std::process::ExitCode
         } else if operation == "source" {
             source::native(std::path::Path::new(path), selected)
                 .await
-                .map_err(|error| Failure::new(error.code, "Ops source export is unproven."))
+                .map_err(|error| Failure::new(error.code(), "Ops source export is unproven."))
         } else if operation == "registry" {
             registry::native(std::path::Path::new(path), selected)
                 .await
                 .map_err(|error| {
-                    Failure::new(error.code, "Ops offline registry hydration is unproven.")
+                    Failure::new(error.code(), "Ops offline registry hydration is unproven.")
                 })
         } else {
             execute::native(std::path::Path::new(path), selected).await
@@ -170,7 +171,7 @@ fn completed(result: Result<()>) -> std::process::ExitCode {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{}", error.message);
-            std::process::ExitCode::from(error.code)
+            std::process::ExitCode::from(error.code())
         }
     }
 }

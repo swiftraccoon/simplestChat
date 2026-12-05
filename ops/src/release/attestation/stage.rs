@@ -20,6 +20,7 @@ use super::{
     control::{self, Cause, Owner, Result, Window},
     files::{Dir, Retained},
 };
+use crate::file_identity;
 use crate::json::Json;
 use crate::release::manifest::Manifest;
 use options::Options;
@@ -199,13 +200,7 @@ impl Socket {
         owner.check(Window::Body)?;
         let actual = control::io(owner, self.path.canonicalize())?;
         let stamp = control::io(owner, self.canonical.symlink_metadata())?;
-        if actual != self.canonical
-            || self.stamp.dev() != stamp.dev()
-            || self.stamp.ino() != stamp.ino()
-            || self.stamp.mode() != stamp.mode()
-            || self.stamp.uid() != stamp.uid()
-            || self.stamp.gid() != stamp.gid()
-        {
+        if actual != self.canonical || !file_identity::same_inode_mode_owner(&self.stamp, &stamp) {
             return control::failed(owner, Cause::Changed);
         }
         owner.check(Window::Body)
@@ -552,19 +547,7 @@ impl State {
         let tool = self.tool.as_ref().ok_or(Cause::Changed)?;
         let first = self.tool_stamp.as_ref().ok_or(Cause::Changed)?;
         let same = |now: &std::fs::Metadata| {
-            first.dev() == now.dev()
-                && first.ino() == now.ino()
-                && first.mode() == now.mode()
-                && first.uid() == now.uid()
-                && first.gid() == now.gid()
-                && first.nlink() == now.nlink()
-                && first.len() == now.len()
-                && (
-                    first.mtime(),
-                    first.mtime_nsec(),
-                    first.ctime(),
-                    first.ctime_nsec(),
-                ) == (now.mtime(), now.mtime_nsec(), now.ctime(), now.ctime_nsec())
+            file_identity::same_inode_mode_owner_links_size_times(first, now)
         };
         let current = control::io(owner, tool.file().metadata())?;
         let visible = control::io(owner, access.docker.symlink_metadata())?;
@@ -597,11 +580,7 @@ impl State {
             let actual = control::io(owner, socket.path.canonicalize())?;
             let now = control::io(owner, socket.canonical.symlink_metadata())?;
             if actual != socket.canonical
-                || socket.stamp.dev() != now.dev()
-                || socket.stamp.ino() != now.ino()
-                || socket.stamp.mode() != now.mode()
-                || socket.stamp.uid() != now.uid()
-                || socket.stamp.gid() != now.gid()
+                || !file_identity::same_inode_mode_owner(&socket.stamp, &now)
             {
                 return control::failed(owner, Cause::Changed);
             }

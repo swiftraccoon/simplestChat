@@ -142,7 +142,7 @@ async fn work(
                     settled &= outcome.settled;
                 }
                 Err(error) => {
-                    status = error.code;
+                    status = error.code();
                     settled = false;
                 }
             }

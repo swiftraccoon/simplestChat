@@ -6,6 +6,7 @@
 
 use crate::tooling::{Environment, Failure, Result};
 use rustix::fs::{Access, Mode, OFlags};
+use simplestchat_ops::file_identity::same_inode_mode_owner_links_size_times as same;
 use std::{
     ffi::OsStr,
     fs::{File, Metadata},
@@ -26,19 +27,7 @@ pub fn invalid() -> Failure {
 fn close(file: File) -> Result<()> {
     nix::unistd::close(file).map_err(|_| failure("Release-check executable close failed."))
 }
-fn same(left: &Metadata, right: &Metadata) -> bool {
-    left.dev() == right.dev()
-        && left.ino() == right.ino()
-        && left.mode() == right.mode()
-        && left.uid() == right.uid()
-        && left.gid() == right.gid()
-        && left.nlink() == right.nlink()
-        && left.len() == right.len()
-        && left.mtime() == right.mtime()
-        && left.mtime_nsec() == right.mtime_nsec()
-        && left.ctime() == right.ctime()
-        && left.ctime_nsec() == right.ctime_nsec()
-}
+
 fn open(path: &Path) -> Result<File> {
     rustix::fs::open(
         path,

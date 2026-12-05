@@ -67,8 +67,8 @@ pub(super) fn run(root: &Path, args: &[String]) -> anyhow::Result<ExitCode> {
     match result {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(error) => {
-            eprintln!("{}", failure(error.code).message);
-            Ok(ExitCode::from(error.code))
+            eprintln!("{}", failure(error.code()).message);
+            Ok(ExitCode::from(error.code()))
         }
     }
 }

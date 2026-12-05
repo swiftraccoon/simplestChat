@@ -2,6 +2,7 @@
 //! Archive graphs are passive observations; signatures remain the controller's duty.
 
 use super::*;
+use crate::file_identity::same_inode_mode_owner as directory_binding;
 use crate::release::{archive::VerifiedArchive, manifest::Manifest};
 use std::{fs::File, os::unix::fs::MetadataExt};
 
@@ -67,15 +68,7 @@ fn absent(path: &Path) -> Result<()> {
         _ => Err(Error::Refused),
     }
 }
-fn directory_binding(metadata: &std::fs::Metadata) -> (u64, u64, u32, u32, u32) {
-    (
-        metadata.dev(),
-        metadata.ino(),
-        metadata.mode(),
-        metadata.uid(),
-        metadata.gid(),
-    )
-}
+
 fn release_directory(ctx: &mut Context, revision: &str) -> Result<PathBuf> {
     ctx.control.check()?;
     require(super::super::protocol::digest(revision, 40))?;
@@ -118,15 +111,15 @@ fn release_directory(ctx: &mut Context, revision: &str) -> Result<PathBuf> {
                 && created.uid() == 0
                 && created.gid() == 0
                 && created.mode() & 0o7777 == 0o700
-                && directory_binding(&created) == directory_binding(&visible),
+                && directory_binding(&created, &visible),
         )?;
         // Creating the fixed child changes parent timestamps and link count.
-        require(
-            directory_binding(&before)
-                == directory_binding(&held.metadata().map_err(|_| Error::Io)?),
-        )?;
+        require(directory_binding(
+            &before,
+            &held.metadata().map_err(|_| Error::Io)?,
+        ))?;
         let visible_parent = std::fs::symlink_metadata(&parent).map_err(|_| Error::Changed)?;
-        require(directory_binding(&before) == directory_binding(&visible_parent))?;
+        require(directory_binding(&before, &visible_parent))?;
         absent(&path.join("staged.json"))?;
         ctx.control.check()
     })();

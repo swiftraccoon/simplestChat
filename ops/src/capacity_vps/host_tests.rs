@@ -10,6 +10,7 @@ use super::{
     process::{Output, Runner},
     protocol::{self, Action, Header, Pin, ResultData, Source, Workload},
 };
+use crate::file_identity;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
@@ -372,7 +373,7 @@ fn after_effect_failures_close_every_peer_and_keep_foreign_names() {
         for (fd, before) in descriptors {
             assert!(
                 !std::fs::metadata(format!("/proc/self/fd/{fd}"))
-                    .is_ok_and(|after| after.dev() == before.dev() && after.ino() == before.ino())
+                    .is_ok_and(|after| file_identity::same_inode(&after, &before))
             );
         }
         owner.finish().unwrap();
@@ -566,14 +567,18 @@ impl Host {
             let directory = format!("{}/workload", header().evidence_path());
             fs::create_dir(self.path(&directory)).unwrap();
             fs::set_permissions(self.path(&directory), fs::Permissions::from_mode(0o700)).unwrap();
-            let report = json!({"schemaVersion":1,"measurement":{"meetingSize":30,
-                "browser":{"audioOnly":true,"speakers":30,"chatIntervalMs":30000}},
+            let mut report = json!({"schemaVersion":2,"measurement":{"meetingSize":30,
+                "browser":{"audioOnly":true,"speakers":30,"chatIntervalMs":30000,"capture":"720p","layout":"classic","viewportWidth":1440,"pixelRatio":2.0}},
                 "images":{"server":{"id":server(),"reference":server(),"revision":REVISION},
                 "generator":{"id":generator(),"reference":generator(),"revision":REVISION}},
                 "steps":[{"workload":"meetings","size":30,"audioOnly":true,"speakers":30,
                 "meetingSize":30,"chatIntervalMs":30000,"valid":true,"passed":self.quality}],
-                "ceilings":{"meetings":{"size":30,"lowerBound":true}},
                 "projection":{"lowerBound":true}});
+            for name in ["meetings", "large-meeting", "webinar"] {
+                report["ceilings"][name] = json!({"workload":name, "ceiling":(name == "meetings").then_some(30),
+            "bound":if name == "meetings" { "step-limited" } else { "not-run" },
+            "limit":"", "workers":1, "egressMbps":0.0, "memoryPeakBytes":0, "busiestWorker":0.0});
+            }
             self.save(&format!("{directory}/calibration.json"), &report);
             self.save(
                 &format!("{directory}/ownership.json"),

@@ -28,6 +28,7 @@ const SOURCE_PATHS: [&str; 5] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Case {
     Positive,
+    InvalidGhVersion(usize),
     HeadDrift,
     MainDrift,
     AttemptDrift,
@@ -412,9 +413,12 @@ impl Fake {
             Program::FrontendGh if self.case.forced() => {
                 panic!("the unsigned route asks GitHub nothing")
             }
-            Program::FrontendGh if text == ["--version"] => {
-                b"gh version 2.102.0 (inert fixture)\n".to_vec()
-            }
+            Program::FrontendGh if text == ["--version"] => match self.case {
+                Case::InvalidGhVersion(index) => {
+                    crate::ops_artifact::gh_version::invalid_responses()[index].clone()
+                }
+                _ => b"gh version 2.102.0 (inert fixture)\n".to_vec(),
+            },
             Program::FrontendGh => {
                 assert_eq!(text[0], "api");
                 for expected in [
@@ -555,17 +559,19 @@ impl Executor for Fake {
         let error = logs.stderr.writer()?;
         nix::unistd::close(error).map_err(|_| failure(1))?;
         let (out, err) = tokio::join!(logs.stdout.finish(), logs.stderr.finish());
-        let seal = |done: simplestchat_ci::bounded_log::Finished| {
-            assert!(done.complete);
-            Seal {
-                sha256: done.sha256,
-                bytes: done.bytes,
-                metadata: done.metadata,
-            }
+        let (out, err) = (out?, err?);
+        if !out.complete || !err.complete {
+            proof.observed_io(None);
+            return Err(failure(1));
+        }
+        let seal = |done: simplestchat_ci::bounded_log::Finished| Seal {
+            sha256: done.sha256,
+            bytes: done.bytes,
+            metadata: done.metadata,
         };
         let captures = Captures {
-            stdout: seal(out?),
-            stderr: seal(err?),
+            stdout: seal(out),
+            stderr: seal(err),
         };
         proof.observed_io(
             if self.case == Case::AnsibleCaptureRefusal
@@ -1102,5 +1108,17 @@ async fn a_forced_deployment_stops_when_its_checkout_target_or_export_directory_
             assert_eq!(fake.count(program), 0, "{case:?}");
         }
         assert!(!fixture.evidence().join("force.json").exists(), "{case:?}");
+    }
+}
+
+#[tokio::test]
+async fn gh_version_refuses_a_nul_or_oversized_response_before_api_dispatch() {
+    for index in 0..crate::ops_artifact::gh_version::invalid_responses().len() {
+        let fixture = Fixture::new();
+        let (result, fake, report) = fixture.run(Case::InvalidGhVersion(index)).await;
+        assert_ne!(result.unwrap().status, 0);
+        assert_eq!(fake.count(Program::FrontendGh), 1);
+        assert_eq!(fake.count(Program::FrontendAnsible), 0);
+        assert_eq!(report["deployed"], false);
     }
 }

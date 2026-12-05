@@ -6,20 +6,19 @@
 //! the forced change is answered over the session's pipes, so no secret is
 //! ever an argument, an environment value or part of an error.
 
-use super::command::controller_environment;
+use super::command::{controller_environment, retire};
 use super::dialogue::{Dialogue, ENROLLED, Secret};
-use super::files::{local_path, metadata, write_new};
+use super::files::{local_path, metadata, with_credentials, write_new};
 use super::secrets::{Password, Terminal, password_value, replacement_password};
 use super::ssh::{Authentication, Target, command, quote};
 use super::{Refusal, Result, Runner, require};
-use rustix::process::{Pid, Signal, kill_process_group};
-use std::fs::{DirBuilder, OpenOptions};
+use rustix::process::Pid;
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 /// The most output one password session may produce.
@@ -74,54 +73,13 @@ pub(super) fn enrollment_command(public: &str) -> String {
     format!("sh -c {}", quote(&script))
 }
 
-/// The private directory that holds one session's password file and the
-/// helper OpenSSH runs to read it; removed when the session ends.
-struct Askpass(PathBuf);
-
-impl Askpass {
-    const HELPER: &'static str = concat!(
-        "#!/bin/sh\n",
-        "# Answers OpenSSH's one password prompt from the controller's private file.\n",
-        "case \"$1\" in *assword:*) ;; *) exit 1 ;; esac\n",
-        "exec /bin/cat \"$SIMPLESTCHAT_BOOTSTRAP_PASSWORD_FILE\"\n",
-    );
-
-    fn create(parent: &Path, password: &Password) -> Result<Self> {
-        let mut random = [0u8; 8];
-        let mut source = std::fs::File::open("/dev/urandom").map_err(metadata)?;
-        source.read_exact(&mut random).map_err(metadata)?;
-        let suffix = random.iter().map(|byte| format!("{byte:02x}"));
-        let name = format!(".simplestchat-askpass-{}", suffix.collect::<String>());
-        let directory = parent.join(name);
-        let mut builder = DirBuilder::new();
-        builder.mode(0o700).create(&directory).map_err(metadata)?;
-        let material = Self(directory);
-        let secret = format!("{}\n", password.expose());
-        write_new(&material.password(), secret.as_bytes())?;
-        let mut options = OpenOptions::new();
-        let options = options.write(true).create_new(true).mode(0o700);
-        let mut helper = options.open(material.helper()).map_err(metadata)?;
-        helper
-            .write_all(Self::HELPER.as_bytes())
-            .map_err(metadata)?;
-        helper.sync_all().map_err(metadata)?;
-        Ok(material)
-    }
-
-    fn password(&self) -> PathBuf {
-        self.0.join("password")
-    }
-
-    fn helper(&self) -> PathBuf {
-        self.0.join("askpass")
-    }
-}
-
-impl Drop for Askpass {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+/// OpenSSH asks the private helper for the login password.
+const HELPER: &str = concat!(
+    "#!/bin/sh\n",
+    "# Answers OpenSSH's one password prompt from the controller's private file.\n",
+    "case \"$1\" in *assword:*) ;; *) exit 1 ;; esac\n",
+    "exec /bin/cat \"$SIMPLESTCHAT_BOOTSTRAP_PASSWORD_FILE\"\n",
+);
 
 /// Password sessions through the real OpenSSH client.
 pub(super) struct OpenSsh {
@@ -138,35 +96,32 @@ impl OpenSsh {
     fn converse(
         &self,
         child: &mut Child,
-        output: impl Read + Send + 'static,
+        mut output: std::io::PipeReader,
         current: &Password,
         replacement: &Password,
-    ) -> Result<Outcome> {
+    ) -> Result<Dialogue> {
         let mut input = child
             .stdin
             .take()
             .ok_or(Refusal("password_session_failed"))?;
-        let (sender, receiver) = channel::<Vec<u8>>();
-        std::thread::spawn(move || {
-            let mut output = output;
-            let mut buffer = [0u8; 4096];
-            while let Ok(read) = output.read(&mut buffer) {
-                if read == 0 || sender.send(buffer[..read].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
+        let flags = rustix::fs::fcntl_getfl(&output).map_err(metadata)?;
+        rustix::fs::fcntl_setfl(&output, flags | rustix::fs::OFlags::NONBLOCK).map_err(metadata)?;
+        let pid = Pid::from_child(child);
         let mut dialogue = Dialogue::after_login();
         let deadline = Instant::now() + self.timeout;
         let (mut pending, mut observed) = (String::new(), 0usize);
-        let (mut ended, mut status) = (false, None);
+        let mut buffer = [0u8; 4096];
         while Instant::now() < deadline {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match receiver.recv_timeout(left.min(Duration::from_millis(200))) {
-                Ok(chunk) => {
-                    observed += chunk.len();
+            match output.read(&mut buffer) {
+                Ok(0) => {
+                    if simplestchat_ops::owned_process::exited_now(pid).map_err(metadata)? {
+                        return Ok(dialogue);
+                    }
+                }
+                Ok(read) => {
+                    observed += read;
                     require(observed <= MAX_TRANSCRIPT_BYTES, "password_output_limit")?;
-                    pending.push_str(&String::from_utf8_lossy(&chunk));
+                    pending.push_str(&String::from_utf8_lossy(&buffer[..read]));
                     if let Some(secret) = dialogue.consume(&pending)? {
                         let secret = match secret {
                             Secret::Current => current,
@@ -178,24 +133,11 @@ impl OpenSsh {
                         pending.clear();
                     }
                 }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    ended = true;
-                    // The output is complete; only the exit status is awaited.
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(_) => return Err(Refusal("password_session_failed")),
             }
-            if status.is_none() {
-                let exited = child.try_wait().map_err(metadata)?;
-                status = exited.map(|status| status.code().unwrap_or(-1));
-            }
-            if let (true, Some(exit_status)) = (ended, status) {
-                return Ok(Outcome {
-                    enrolled: dialogue.enrolled,
-                    rotated: dialogue.rotated,
-                    exit_status,
-                });
-            }
+            std::thread::sleep(Duration::from_millis(5));
         }
         Err(Refusal("password_session_timeout"))
     }
@@ -209,32 +151,47 @@ impl Session for OpenSsh {
         replacement: &Password,
     ) -> Result<Outcome> {
         require(!argv.is_empty(), "invalid_password_session")?;
-        let material = Askpass::create(&self.private, current)?;
-        let mut environment = controller_environment(&self.home);
-        for (name, value) in [
-            ("SSH_ASKPASS", material.helper()),
-            ("SIMPLESTCHAT_BOOTSTRAP_PASSWORD_FILE", material.password()),
-        ] {
-            environment.insert(name.to_owned(), value.display().to_string());
-        }
-        // Use the helper even when the controller itself has a terminal.
-        environment.insert("SSH_ASKPASS_REQUIRE".to_owned(), "force".to_owned());
-        let (reader, writer) = std::io::pipe().map_err(metadata)?;
-        let mut command = Command::new(&argv[0]);
-        command.args(&argv[1..]).env_clear().envs(&environment);
-        command.stdin(Stdio::piped());
-        command.stdout(writer.try_clone().map_err(metadata)?);
-        command.stderr(writer).process_group(0);
-        let mut child = command.spawn().map_err(metadata)?;
-        // The reader sees the end of output only once no writer remains here.
-        drop(command);
-        let outcome = self.converse(&mut child, reader, current, replacement);
-        if !matches!(child.try_wait(), Ok(Some(_))) {
-            let _ = kill_process_group(Pid::from_child(&child), Signal::KILL);
-            let _ = child.wait();
-        }
-        drop(material);
-        outcome
+        with_credentials(&self.private, "askpass", |directory| {
+            let password = directory.join("password");
+            write_new(&password, format!("{}\n", current.expose()).as_bytes())?;
+            let helper = directory.join("askpass");
+            let mut options = OpenOptions::new();
+            let mut file = options
+                .write(true)
+                .create_new(true)
+                .mode(0o700)
+                .open(&helper)
+                .map_err(metadata)?;
+            file.write_all(HELPER.as_bytes()).map_err(metadata)?;
+            file.sync_all().map_err(metadata)?;
+            drop(file);
+            let mut environment = controller_environment(&self.home);
+            for (name, value) in [
+                ("SSH_ASKPASS", helper),
+                ("SIMPLESTCHAT_BOOTSTRAP_PASSWORD_FILE", password),
+            ] {
+                environment.insert(name.to_owned(), value.display().to_string());
+            }
+            // Use the helper even when the controller itself has a terminal.
+            environment.insert("SSH_ASKPASS_REQUIRE".to_owned(), "force".to_owned());
+            let (reader, writer) = std::io::pipe().map_err(metadata)?;
+            let mut command = Command::new(&argv[0]);
+            command.args(&argv[1..]).env_clear().envs(&environment);
+            command.stdin(Stdio::piped());
+            command.stdout(writer.try_clone().map_err(metadata)?);
+            command.stderr(writer).process_group(0);
+            let mut child = command.spawn().map_err(metadata)?;
+            // The reader sees the end of output only once no writer remains here.
+            drop(command);
+            let dialogue = self.converse(&mut child, reader, current, replacement);
+            let reaped = retire(&mut child);
+            let dialogue = dialogue?;
+            Ok(Outcome {
+                enrolled: dialogue.enrolled,
+                rotated: dialogue.rotated,
+                exit_status: reaped?,
+            })
+        })
     }
 }
 

@@ -36,7 +36,7 @@ pub(super) async fn start(context: &Context, signals: &mut Signals) -> Result<()
     let proof =
         super::source::Source::open(&executable, plan::MAX_EXECUTABLE_BYTES).map_err(|error| {
             Failure::new(
-                error.code,
+                error.code(),
                 "Release controller executable admission failed.",
             )
         })?;
@@ -64,7 +64,7 @@ pub(super) async fn start(context: &Context, signals: &mut Signals) -> Result<()
         || {
             proof.validate().map_err(|error| {
                 Failure::new(
-                    error.code,
+                    error.code(),
                     "Release controller executable changed during startup.",
                 )
             })
@@ -89,7 +89,7 @@ pub(super) async fn start_with(
     }
     let (owned, intent, digest) = Owned::create(context).map_err(|error| {
         Failure::new(
-            error.code,
+            error.code(),
             "Release controller namespace preparation failed.",
         )
     })?;

@@ -125,7 +125,7 @@ mod tests {
             (Error::Reap, "Owned child reap failed."),
         ] {
             let failure = super::failure(error);
-            assert_eq!(failure.code, 1);
+            assert_eq!(failure.code(), 1);
             assert_eq!(failure.message, expected);
             assert!(!failure.is_child_exit());
         }

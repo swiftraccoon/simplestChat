@@ -92,7 +92,7 @@ async fn observed_signal_or_deadline_returns_only_after_same_held_file_closes_an
                         _ => break (failure(1), false),
                     }
                 };
-                let _ = noticed_tx.send(error.code);
+                let _ = noticed_tx.send(error.code());
                 // Keep exactly this File live after abort was observed. The
                 // async owner must continue polling/joining, not return early.
                 if was_checkpoint {
@@ -161,7 +161,7 @@ async fn observed_signal_or_deadline_returns_only_after_same_held_file_closes_an
         assert!(matches!(worker_done, Ok(Ok(()))));
         assert!(closed.load(Ordering::SeqCst));
         assert_eq!(finished.load(Ordering::SeqCst), 1);
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         if code != 124 {
             assert!(ready_calls.load(Ordering::SeqCst) >= 2);
         } else {
@@ -226,5 +226,5 @@ async fn known_joined_worker_failure_precedes_a_signal_at_the_post_join_fence() 
     assert!(closed.load(Ordering::SeqCst));
     assert!(injected.load(Ordering::SeqCst));
     assert_eq!(cancelled.load(Ordering::SeqCst), 143);
-    assert_eq!(result.unwrap_err().code, 42);
+    assert_eq!(result.unwrap_err().code(), 42);
 }

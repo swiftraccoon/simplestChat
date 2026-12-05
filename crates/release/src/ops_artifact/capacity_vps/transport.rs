@@ -436,7 +436,7 @@ async fn call<E: Executor>(
     // The host's one fixed refusal of an installed executable that is not the
     // pinned one becomes the controller's own fixed message.
     let installed = read.as_ref().is_ok_and(|(bytes, error)| {
-        result.as_ref().err().is_some_and(|e| e.code == 1)
+        result.as_ref().err().is_some_and(|e| e.code() == 1)
             && bytes.is_empty()
             && error == b"ops_capacity_installed\n"
             && exit
@@ -453,14 +453,14 @@ async fn call<E: Executor>(
                 Some(b"ops_capacity_terminated\n") => Some(143),
                 _ => None,
             };
-            if (error.code == 124 && exit.as_ref().map_or(true, |exit| exit.status != Some(124)))
+            if (error.code() == 124 && exit.as_ref().map_or(true, |exit| exit.status != Some(124)))
                 || owner_pending
                     .as_ref()
-                    .is_some_and(|owner| owner.code == error.code)
-                || (remote_code == Some(error.code)
+                    .is_some_and(|owner| owner.code() == error.code())
+                || (remote_code == Some(error.code())
                     && exit
                         .as_ref()
-                        .is_ok_and(|exit| exit.status == Some(i32::from(error.code))))
+                        .is_ok_and(|exit| exit.status == Some(i32::from(error.code()))))
             {
                 error
             } else {

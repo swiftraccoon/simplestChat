@@ -30,7 +30,7 @@ pub(crate) fn run(root: &Path, arguments: &[String]) -> Result<ExitCode> {
         Ok(()) => Ok(ExitCode::SUCCESS),
         Err(failure) => {
             eprintln!("{}", failure.message);
-            Ok(ExitCode::from(failure.code))
+            Ok(ExitCode::from(failure.code()))
         }
     }
 }
@@ -106,16 +106,15 @@ fn rust(root: &Path, environment: &mut Environment) -> tooling::Result<()> {
             "-D",
             "warnings",
         ],
-        // The image build compiles the security executable in this shape,
-        // which no build of every feature covers.
+        // Cover the image-build configuration and the tests for that
+        // configuration; the workspace's all-features check enables image.
         vec![
             "check",
             "--locked",
             "-p",
             "simplestchat-security",
             "--no-default-features",
-            "--bin",
-            "simplestchat-security",
+            "--all-targets",
         ],
     ] {
         tooling::run(

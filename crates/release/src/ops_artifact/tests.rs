@@ -85,7 +85,10 @@ fn watchdog_reserves_cleanup_and_never_admits_zero_body() {
         Duration::from_secs(1054)
     );
     clock.0.set(clock.now() + Duration::from_secs(1055));
-    assert_eq!(deadline.body(Duration::from_secs(1)).unwrap_err().code, 124);
+    assert_eq!(
+        deadline.body(Duration::from_secs(1)).unwrap_err().code(),
+        124
+    );
     clock.0.set(clock.now() + Duration::from_secs(25));
     assert!(deadline.check(false).is_err());
     assert!(deadline.check(true).is_ok());
@@ -109,15 +112,15 @@ fn embedded_stages_preserve_the_outer_end_and_original_settlement_reserve() {
         Duration::from_secs(104)
     );
     clock.0.set(end - RESERVE);
-    assert_eq!(next.check(false).unwrap_err().code, 124);
+    assert_eq!(next.check(false).unwrap_err().code(), 124);
     assert!(next.check(true).is_ok());
     clock.0.set(end);
-    assert_eq!(next.check(true).unwrap_err().code, 124);
+    assert_eq!(next.check(true).unwrap_err().code(), 124);
 
     let capped = Deadline::bounded(&clock, clock.now() + Duration::from_secs(3600));
     assert_eq!(capped.end(), clock.now() + TOTAL);
     let short = Deadline::bounded(&clock, clock.now() + Duration::from_secs(119));
-    assert_eq!(short.check(false).unwrap_err().code, 124);
+    assert_eq!(short.check(false).unwrap_err().code(), 124);
 }
 #[test]
 fn dispatch_cutoff_keeps_the_chosen_body_and_original_end_after_setup() {
@@ -134,11 +137,14 @@ fn dispatch_cutoff_keeps_the_chosen_body_and_original_end_after_setup() {
     clock.0.set(latest);
     assert_eq!(deadline.dispatch_by(body).unwrap(), latest);
     clock.0.set(latest + Duration::from_nanos(1));
-    assert_eq!(deadline.dispatch_by(body).unwrap_err().code, 124);
-    assert_eq!(next_stage.dispatch_by(body).unwrap_err().code, 124);
+    assert_eq!(deadline.dispatch_by(body).unwrap_err().code(), 124);
+    assert_eq!(next_stage.dispatch_by(body).unwrap_err().code(), 124);
     assert!(deadline.check(false).is_ok());
-    assert_eq!(deadline.dispatch_by(Duration::ZERO).unwrap_err().code, 124);
-    assert_eq!(deadline.dispatch_by(Duration::MAX).unwrap_err().code, 124);
+    assert_eq!(
+        deadline.dispatch_by(Duration::ZERO).unwrap_err().code(),
+        124
+    );
+    assert_eq!(deadline.dispatch_by(Duration::MAX).unwrap_err().code(), 124);
 }
 
 #[test]
@@ -155,8 +161,8 @@ fn remaining_limited_body_keeps_setup_headroom_without_extending_the_original_en
     clock.0.set(latest);
     assert_eq!(deadline.dispatch_by(body).unwrap(), latest);
     clock.0.set(latest + Duration::from_nanos(1));
-    assert_eq!(deadline.dispatch_by(body).unwrap_err().code, 124);
-    assert_eq!(deadline.body(Duration::ZERO).unwrap_err().code, 124);
+    assert_eq!(deadline.dispatch_by(body).unwrap_err().code(), 124);
+    assert_eq!(deadline.body(Duration::ZERO).unwrap_err().code(), 124);
 }
 
 #[test]
@@ -217,7 +223,7 @@ async fn actual_build_construction_passes_original_cutoff_to_delayed_fake_setup(
         spawned: 0,
     };
     let result = execute::produce(&request, &run, &mut executor, &deadline).await;
-    assert_eq!(result.unwrap_err().code, 124);
+    assert_eq!(result.unwrap_err().code(), 124);
     assert_eq!(executor.attempted, 1);
     assert_eq!(executor.spawned, 0);
     assert!(
@@ -250,7 +256,7 @@ fn tool_versions_are_bounded_observations_not_private_output() {
     .as_bytes();
     let result = resolution::version(bytes, false).unwrap().to_string();
     assert!(!result.contains("hidden"));
-    assert_eq!(resolution::version(bytes, true).unwrap_err().code, 1);
+    assert_eq!(resolution::version(bytes, true).unwrap_err().code(), 1);
     assert!(resolution::version(&bytes.repeat(200), false).is_err());
     assert!(resolution::version(&[bytes, b"release: 1.99.0\n"].concat(), false).is_err());
 }

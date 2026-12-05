@@ -78,7 +78,7 @@ pub(super) fn run(root: &Path, arguments: &[String]) -> anyhow::Result<ExitCode>
         Ok(code) => u8::try_from(code).unwrap_or(1),
         Err(error) => error
             .downcast_ref::<tooling::Failure>()
-            .map_or(1, |v| v.code),
+            .map_or(1, |v| v.code()),
     };
     if code != 0 {
         eprintln!("Session soak supervision failed.");

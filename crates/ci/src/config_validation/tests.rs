@@ -446,7 +446,7 @@ async fn partial_create_reconciles_exact_identity_but_empty_uncertain_lookup_is_
         let error = transaction(&fixture, &mut fake, &mut FakeClock::default())
             .await
             .unwrap_err();
-        assert_eq!(error.code, if bad == "malformed-id" { 1 } else { 42 });
+        assert_eq!(error.code(), if bad == "malformed-id" { 1 } else { 42 });
         assert_eq!(fake.removed.is_empty(), bad == "lost-empty");
         assert_eq!(
             fixture.evidence()["resourceAbsenceObserved"],
@@ -495,7 +495,7 @@ async fn known_guest_tool_signal_or_timeout_status_survives_later_cleanup_failur
             transaction(&fixture, &mut fake, &mut FakeClock::default())
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             guest
         );
     }
@@ -510,7 +510,7 @@ async fn known_guest_tool_signal_or_timeout_status_survives_later_cleanup_failur
             transaction(&fixture, &mut fake, &mut FakeClock::default())
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             expected
         );
         assert_eq!(fake.removed, [CID]);
@@ -522,7 +522,7 @@ async fn known_guest_tool_signal_or_timeout_status_survives_later_cleanup_failur
         transaction(&fixture, &mut fake, &mut FakeClock::default())
             .await
             .unwrap_err()
-            .code,
+            .code(),
         1
     );
 }
@@ -619,7 +619,7 @@ async fn cold_pull_uses_only_the_fixed_selector_and_unfit_commands_do_not_dispat
         let result = core
             .run(core.command(&["info", "--format", "{{.ID}}"], cleanup))
             .await;
-        assert_eq!(result.unwrap_err().code, 124);
+        assert_eq!(result.unwrap_err().code(), 124);
         assert_eq!(fake.commands.len(), 1);
         artifacts.finish().unwrap();
     }

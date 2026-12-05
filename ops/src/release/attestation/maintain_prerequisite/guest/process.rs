@@ -5,6 +5,7 @@ use super::{
     control::Control,
     files::{self, Original},
 };
+use crate::file_identity;
 use crate::owned_process::{Group, exited_now, finish_before, reserved};
 use std::os::fd::AsRawFd;
 use std::{
@@ -606,29 +607,8 @@ impl Commands {
         for tool in self.tools.values() {
             control.check()?;
             let now = fs::symlink_metadata(&tool.alias).map_err(|_| Error::Changed)?;
-            if (
-                now.dev(),
-                now.ino(),
-                now.mode(),
-                now.uid(),
-                now.gid(),
-                now.len(),
-                now.mtime(),
-                now.mtime_nsec(),
-                now.ctime(),
-                now.ctime_nsec(),
-            ) != (
-                tool.stamp.dev(),
-                tool.stamp.ino(),
-                tool.stamp.mode(),
-                tool.stamp.uid(),
-                tool.stamp.gid(),
-                tool.stamp.len(),
-                tool.stamp.mtime(),
-                tool.stamp.mtime_nsec(),
-                tool.stamp.ctime(),
-                tool.stamp.ctime_nsec(),
-            ) || fs::canonicalize(&tool.alias).map_err(|_| Error::Changed)? != tool.original.path
+            if !file_identity::same_inode_mode_owner_size_times(&now, &tool.stamp)
+                || fs::canonicalize(&tool.alias).map_err(|_| Error::Changed)? != tool.original.path
             {
                 return Err(Error::Changed);
             }

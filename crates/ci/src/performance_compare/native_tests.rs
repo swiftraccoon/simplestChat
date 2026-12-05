@@ -191,7 +191,7 @@ while :; do /bin/sleep 0.01; done
         native.run(fixture.request(&tool, &scope, Program::ComparisonBenchmark)),
         interrupt
     );
-    assert_eq!(result.unwrap_err().code, 143);
+    assert_eq!(result.unwrap_err().code(), 143);
     assert!(native.cleanup_passed());
     assert_eq!(
         fixture.output_lines(),
@@ -216,7 +216,7 @@ async fn wrong_comparison_role_refuses_before_dispatch_and_finishes_the_admitted
         .run(fixture.request(&tool, &scope, Program::ComparisonCargo))
         .await
         .unwrap_err();
-    assert_eq!(error.code, 1);
+    assert_eq!(error.code(), 1);
     assert!(native.cleanup_passed());
     assert!(!fixture.path.join("dispatched").exists());
     assert!(fixture.output().is_empty());
@@ -233,7 +233,7 @@ async fn closed_benchmark_nonzero_status_keeps_both_output_channels_and_retireme
         .run(fixture.request(&tool, &scope, Program::ComparisonBenchmark))
         .await
         .unwrap_err();
-    assert_eq!(error.code, 42);
+    assert_eq!(error.code(), 42);
     assert!(native.cleanup_passed());
     assert_eq!(fixture.output_lines(), ["closed-error", "closed-output"]);
     files::close_tool(tool).unwrap();

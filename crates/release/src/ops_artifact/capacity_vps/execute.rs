@@ -713,7 +713,7 @@ pub(super) async fn transaction<E: Executor>(
     let result = body(&state, plan, executor).await;
     let mut primary = result.err();
     if let Some(error) = &primary {
-        lock(&state)?.report.fail(error.code);
+        lock(&state)?.report.fail(error.code());
     }
     let final_end = plan
         .end()
@@ -723,7 +723,7 @@ pub(super) async fn transaction<E: Executor>(
         keep(&mut primary, error);
     }
     if let Some(error) = &primary {
-        lock(&state)?.report.fail(error.code);
+        lock(&state)?.report.fail(error.code());
     }
     let summary = stage(
         &state,

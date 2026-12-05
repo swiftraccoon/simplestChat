@@ -2,7 +2,7 @@
 //! lines, order, bounds and the evidence each failure leaves.
 
 use super::{
-    Error, Result, control, infrastructure::*, options::Purpose, vm::watchdog_seconds_for,
+    Error, Result, catalog, control, infrastructure::*, options::Purpose, vm::watchdog_seconds_for,
 };
 use serde_json::{Value, json};
 use simplestchat_ops::release::infrastructure::Action;
@@ -178,7 +178,7 @@ fn complete() -> Vec<Result<(i32, Vec<u8>)>> {
         )),
         ok(&receipt(
             "database",
-            json!({"migrations":38,"ready":true,"counts":counts()}),
+            json!({"migrations":catalog::MIGRATIONS.len(),"ready":true,"counts":counts()}),
         )),
         ok(GOOD),
         ok(&unchanged),
@@ -468,7 +468,7 @@ async fn guest_receipts_are_admitted_with_their_fixed_labels_only() {
     );
     let foreign = receipt(
         "database",
-        json!({"migrations":38,"ready":true,"counts":counts()}),
+        json!({"migrations":catalog::MIGRATIONS.len(),"ready":true,"counts":counts()}),
     )
     .replace(RUN, &"b".repeat(32));
     let mut fake = Fake::new(vec![ok(&foreign)]);

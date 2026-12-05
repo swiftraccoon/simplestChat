@@ -35,7 +35,7 @@ async fn each_inspection_or_request_failure_blocks_later_work_and_retains_status
                 execute::complete(&f.config, t, s, c, http, &time, &mut executor)
                     .await
                     .unwrap_err()
-                    .code,
+                    .code(),
                 code
             );
             assert_eq!(executor.calls, index + 1);
@@ -55,7 +55,7 @@ async fn each_inspection_or_request_failure_blocks_later_work_and_retains_status
             execute::complete(&f.config, t, s, c, http, &time, &mut executor)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             1
         );
         assert_eq!(executor.calls, 2);
@@ -79,7 +79,7 @@ async fn late_ready_response_and_unproven_group_never_become_success() {
             execute::complete(&f.config, t, s, c, http, &time, &mut executor)
                 .await
                 .unwrap_err()
-                .code,
+                .code(),
             if late { 124 } else { 1 }
         );
         assert_eq!(executor.calls, if late { 2 } else { 4 });
@@ -96,17 +96,17 @@ fn full_phase_tail_and_monotonic_fences_refuse_before_more_work() {
     clock.set(16);
     time.docker(0).unwrap();
     clock.set(17);
-    assert_eq!(time.docker(0).unwrap_err().code, 124);
+    assert_eq!(time.docker(0).unwrap_err().code(), 124);
     clock.set(16);
-    assert_eq!(time.now().unwrap_err().code, 1);
+    assert_eq!(time.now().unwrap_err().code(), 1);
     let clock = Clock::new();
     let time = plan::Time::new(clock.clone());
     clock.set(68);
     time.http().unwrap();
     clock.set(69);
-    assert_eq!(time.http().unwrap_err().code, 124);
+    assert_eq!(time.http().unwrap_err().code(), 124);
     clock.set(180);
-    assert_eq!(time.now().unwrap_err().code, 124);
+    assert_eq!(time.now().unwrap_err().code(), 124);
 }
 #[tokio::test]
 async fn late_setup_dispatches_nothing_but_finishes_both_capture_peers() {
@@ -121,7 +121,7 @@ async fn late_setup_dispatches_nothing_but_finishes_both_capture_peers() {
         execute::complete(&f.config, t, s, c, http, &time, &mut executor)
             .await
             .unwrap_err()
-            .code,
+            .code(),
         124
     );
     assert_eq!(executor.calls, 0);
@@ -155,7 +155,7 @@ async fn held_http_cancellation_finishes_the_same_owners_and_never_runs_post_ins
         })
         .await
         .unwrap();
-        assert_eq!(result.unwrap_err().code, code);
+        assert_eq!(result.unwrap_err().code(), code);
         assert_eq!(executor.calls, 2);
         assert_eq!(std::fs::read_dir(&f.root).unwrap().count(), 2);
     }

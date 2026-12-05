@@ -122,12 +122,10 @@ fn header_and_envelope_keep_distinct_integer_and_presence_domains() {
 }
 
 #[test]
-fn private_workload_spelling_and_extended_numbers_stay_inside_strings() {
+fn private_workload_spelling_and_exact_numbers_stay_inside_strings() {
     let mut original = request();
     original.pop();
-    original.extend_from_slice(
-        b",\"unknown\":[NaN,Infinity,-Infinity,9007199254740993,-0,1.00,1e2] }\n",
-    );
+    original.extend_from_slice(b",\"unknown\":[0,1,-1,9007199254740993,-0,1.00,1e2] }\n");
     let envelope = Envelope::request(Action::Collect, &original, None).unwrap();
     let encoded = envelope.encode().unwrap();
     let decoded = Envelope::decode(&encoded).unwrap();
@@ -437,11 +435,11 @@ fn collected_positive_requires_all_verdict_peers_and_saved_outcome_identity() {
 }
 
 #[test]
-fn private_outcome_extended_values_survive_but_control_nonfinite_is_refused() {
+fn private_outcome_preserves_numbers_and_refuses_nonfinite_control() {
     let mut collection = missing_collection();
     collection.outcome_json = format!(
         "{{\"schemaVersion\":1,\"revision\":\"{}\",\"passed\":false,\"finalized\":false,\
-         \"unknown\":[NaN,Infinity,-Infinity,9007199254740993,-0,1.00,1e2]}}",
+         \"unknown\":[0,1,-1,9007199254740993,-0,1.00,1e2]}}",
         header().selection.revision
     );
     let original = collection.outcome_json.clone();

@@ -278,7 +278,7 @@ pub(super) async fn run<E: Executor>(
         let child_timeout = executor.cleanup_passed()
             && ran
                 .as_ref()
-                .is_err_and(|error| error.is_child_exit() && error.code == 28);
+                .is_err_and(|error| error.is_child_exit() && error.code() == 28);
         let saved = names.clone();
         let mut tree = owner.take().unwrap();
         let admitted = worker::work(
@@ -480,7 +480,7 @@ mod timeout_tests {
             assert_eq!(budget.count(), 0);
             assert_eq!(budget.close_counts().1, 0);
             assert!(unavailable, "{fault}");
-            assert_eq!(error.code, 28);
+            assert_eq!(error.code(), 28);
             assert!(error.is_child_exit());
         }
     }

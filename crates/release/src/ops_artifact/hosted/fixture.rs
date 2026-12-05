@@ -61,7 +61,7 @@ impl Executor for Noop {
 pub(super) fn expect_error<T>(result: Result<T>, code: u8) {
     match result {
         Err(error) => {
-            assert_eq!(error.code, code);
+            assert_eq!(error.code(), code);
             assert!(!format!("{error:?}").contains("PRIVATE"));
         }
         Ok(_) => panic!("expected refusal"),

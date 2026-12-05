@@ -178,7 +178,7 @@ async fn actual_failed_http_child_seals_are_admitted_for_complete_tree_settlemen
     let env = Environment::new();
     let mut native = Native::new(&fixture.root, &env, Signals::new().unwrap());
     let error = native.run(command).await.unwrap_err();
-    assert_eq!(error.code, 22);
+    assert_eq!(error.code(), 22);
     assert!(error.is_child_exit());
     drop(permits);
     let seals = proof.captures().unwrap();
@@ -306,7 +306,7 @@ async fn actual_timeout_child_exports_only_closed_reported_categories() {
         let clean = native.cleanup_passed();
         tools.finish().unwrap();
         closed(&budget);
-        assert_eq!(error.code, 28);
+        assert_eq!(error.code(), 28);
         assert!(error.is_child_exit() && clean);
         assert_eq!(timeout, Some(expected));
     }
@@ -347,7 +347,7 @@ async fn actual_timeout_body_keeps_primary_and_suppresses_unsettled_observations
         let clean = executor.cleanup_passed();
         tools.finish().unwrap();
         closed(&budget);
-        assert_eq!(error.code, 28, "{fault}");
+        assert_eq!(error.code(), 28, "{fault}");
         assert!(error.is_child_exit(), "{fault}");
         assert_eq!(clean, fault != "uncertain-native", "{fault}");
         assert_eq!(attempt.timeout, None, "{fault}");
@@ -390,7 +390,7 @@ async fn actual_fetch_keeps_original_child_class_and_status_over_post_body_fault
                 panic!("post-body fault must remain a refusal");
             }
         };
-        assert_eq!(error.code, expected, "{fault}");
+        assert_eq!(error.code(), expected, "{fault}");
         assert_eq!(error.is_child_exit(), child_exit, "{fault}");
         assert!(executor.cleanup_passed());
         assert!(fixture.root.join("download/capture-0.stdout").is_file());

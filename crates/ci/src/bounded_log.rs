@@ -56,7 +56,11 @@ struct Progress {
 }
 impl std::fmt::Debug for Log {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("BoundedCombinedLog")
+        formatter
+            .debug_struct("BoundedCombinedLog")
+            .field("maximum", &self.maximum())
+            .field("failed", &self.failed())
+            .finish_non_exhaustive()
     }
 }
 fn failure() -> Failure {
