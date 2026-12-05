@@ -1447,7 +1447,10 @@ provides signer identity authority.
 
 [ops-build-inputs.lock.json](ops-build-inputs.lock.json) pins the exact HTTPS
 origins, SHA-256 values and sizes of four Rust 1.99.0 archives, 64 Ubuntu
-24.04 packages and two native source archives. Acquisition follows at most three
+24.04 packages and two native source archives. The Ubuntu packages and their three
+package indices use the same dated Ubuntu archive snapshot. This keeps an exact
+package available after a new version replaces it in the live pool.
+Acquisition follows at most three
 HTTPS redirects within the original request deadline; terminal HTTP 200 and exact
 complete size/hash admission remain required before extraction. The registry
 and catalog failure diagnostics identify only the material class, ordinal,

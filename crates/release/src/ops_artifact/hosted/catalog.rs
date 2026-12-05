@@ -10,6 +10,7 @@ const ORIGINAL: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../ops/ops-build-inputs.lock.json"
 ));
+const UBUNTU_SNAPSHOT: &str = "https://snapshot.ubuntu.com/ubuntu/20261114T220000Z/";
 pub(super) const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 pub(super) const MAX_TOTAL: u64 = 512 * 1024 * 1024;
 
@@ -131,15 +132,13 @@ impl Catalog {
         }
         let mut suites = BTreeSet::new();
         for index in &wire.ubuntu_indices {
-            let origin = match index.suite.as_str() {
-                "noble" | "noble-updates" => "https://archive.ubuntu.com/ubuntu/",
-                "noble-security" => "https://security.ubuntu.com/ubuntu/",
-                _ => return Err(failure(1)),
-            };
-            if !suites.insert(&index.suite)
+            if !matches!(
+                index.suite.as_str(),
+                "noble" | "noble-updates" | "noble-security"
+            ) || !suites.insert(&index.suite)
                 || index.url
                     != format!(
-                        "{origin}dists/{}/main/binary-amd64/Packages.xz",
+                        "{UBUNTU_SNAPSHOT}dists/{}/main/binary-amd64/Packages.xz",
                         index.suite
                     )
                 || !super::super::digest(&index.sha256)
@@ -223,10 +222,10 @@ impl Catalog {
                     }
                 }
                 Format::UbuntuDeb => {
-                    let prefix = "https://archive.ubuntu.com/ubuntu/pool/main/";
                     let path = artifact
                         .url
-                        .strip_prefix(prefix)
+                        .strip_prefix(UBUNTU_SNAPSHOT)
+                        .and_then(|relative| relative.strip_prefix("pool/main/"))
                         .ok_or_else(|| failure(1))?;
                     if !artifact.archive_root.is_empty()
                         || !artifact.component.is_empty()

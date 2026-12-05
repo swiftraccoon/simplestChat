@@ -102,6 +102,20 @@ fn compiled_catalog_binds_original_content_and_closed_component_graph() {
     assert_eq!(catalog.identity.sha256, super::super::sha(original));
     assert_eq!(catalog.identity.bytes, original.len());
     let decoded: Value = serde_json::from_slice(original).unwrap();
+    for pointer in ["/ubuntuIndices/0/url", "/artifacts/4/url"] {
+        let pinned = decoded.pointer(pointer).unwrap().as_str().unwrap();
+        for locator in [
+            pinned.replace("20261114T220000Z/", "20261115T220000Z/"),
+            pinned.replace(
+                "snapshot.ubuntu.com/ubuntu/20261114T220000Z/",
+                "archive.ubuntu.com/ubuntu/",
+            ),
+        ] {
+            let mut changed = decoded.clone();
+            *changed.pointer_mut(pointer).unwrap() = json!(locator);
+            fixture::expect_error(Catalog::decode(&serde_json::to_vec(&changed).unwrap()), 1);
+        }
+    }
     let musl_index = catalog
         .artifacts
         .iter()
