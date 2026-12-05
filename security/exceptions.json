@@ -263,21 +263,21 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:af0f3efe6b17dda257d9262b35e9d54af0167e4b51f98300c9058ab7af10c7cd",
-      "scope": "src/metrics.rs:1137:1137:13:21",
+      "fingerprint": "codeql:6dd2994a31e1ed5929b219f5ff747f534f3c6a141a1993c4451c07dc40cca8d1",
+      "scope": "src/metrics.rs:1163:1163:13:21",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
-      "reachability": "Exact query, CodeQL version, primary range/message and whole-file SHA256 7a45d99e7190083537894d64e54da4dc8e1a9c6ec30ce8b3ca92d50c360d9473. The cfg(test) boundary and complete local path were re-reviewed at revision 60a2291356c8484c849925c0e933d794a240ba85; the flagged line and its enclosing test function are byte-identical to the prior reviewed source and only moved. No general test or Rust-query exclusion. Changed source/location requires another review.",
+      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test-only diagnostic prints a local metrics snapshot built from numeric worker counters and gauges. A change to the source, location or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-33"
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:25a68f9d0aa50ced11d12818a03e4eb7fc78d105a6e96ccdf0a026dd8df0a231",
-      "scope": "src/metrics.rs:1141:1141:13:21",
+      "fingerprint": "codeql:7077c563af06c9496c32d0e0a05fa05ad465374f573dfb010b61760901c1681b",
+      "scope": "src/metrics.rs:1167:1167:13:21",
       "owner": "swiftraccoon",
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
-      "reachability": "Exact query, CodeQL version, primary range/message and whole-file SHA256 7a45d99e7190083537894d64e54da4dc8e1a9c6ec30ce8b3ca92d50c360d9473. The cfg(test) boundary and complete local path were re-reviewed at revision 60a2291356c8484c849925c0e933d794a240ba85; the flagged line and its enclosing test function are byte-identical to the prior reviewed source and only moved. No general test or Rust-query exclusion. Changed source/location requires another review.",
+      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test-only diagnostic prints a local metrics snapshot built from numeric worker counters and gauges. A change to the source, location or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-34"
     },
@@ -293,21 +293,21 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:90be87c928e075f97f67db43573d990c9d0bc9bf72d9c7f0907e24e8a15e58b4",
-      "scope": "src/signaling/connection_authorization_tests.rs:414:414:21:62",
+      "fingerprint": "codeql:da2bfbe38d0d11b2ce2a3c9f860bfaf30c9974b770b35ac982a4f390958380ca",
+      "scope": "src/signaling/connection_authorization_tests.rs:453:453:21:62",
       "owner": "swiftraccoon",
       "rationale": "The sink is an assertion diagnostic in the cfg(test)-only authorization dispatcher fixture. It formats local synthetic operation results and roles, not a production logger or account credential. The reviewed test calls use fixed fixture participants and messages. Since f514deb9 the printed result is the dispatcher's Result<(), RoomError>, and the analysis also traces a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495 into it, beside the two room-join password values and verify_room_password calls in src/room/manager/membership.rs. The Ok payload is unit and every refusal those paths raise carries fixed text: verify_room_password consumes the supplied password and refuses with the fixed Forbidden(\"Incorrect room password\"); the media session id only selects the session to remove, its absence becomes the fixed NotFound(\"Target participant not found\") refusal, and a media cleanup failure is logged there, not returned; neither the supplied room password nor the media session id is bound into any query on these paths, so a database error on them cannot echo either value. Neither the password nor a session identifier can reach the printed text.",
-      "reachability": "Exact CodeQL 2.27.1 query, primary range, rendered message and whole-file SHA256 40c7b911d5ab4c13386e11e6e71c59f6a64d71c4c016d52cd80a2915bf5112e6 from fresh local CodeQL 2.27.1 Rust security analysis of revision 83f5a954144f62b2bfd257d19ae16164960a5fe3. The rendered message names six sources: the two room-join password values and verify_room_password calls in src/room/manager/membership.rs, a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495. The flagged line and its enclosing authorization test are byte-identical to the prior reviewed source; the source re-review covers the changed flow. No general test exclusion or remote dismissal is claimed. Changed source, location or query output requires another review.",
+      "reachability": "Reviewed on 2026-12-04 against b5bdbe381154ad5c093db13bcd8cbf640657312f. The candidate whole-file SHA-256 is c497d6a2c91b45f8024ecae68956542360e436692e5d69cbb1b93cf2559092b3. The authorization fixture's matched assertion line and columns are byte-identical. The test still prints synthetic roles and the dispatcher result with a unit success payload. Room password and session-ID failure paths return fixed messages. The rendered message and analyzer version are retained from the observed analysis. A changed source, region or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-36"
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:4d924fa17a7be350893ab9570cce1d2d21cc6d3005f4a332b1c6398ba348758c",
-      "scope": "src/signaling/connection_authorization_tests.rs:463:463:17:51",
+      "fingerprint": "codeql:37c845ad43aac08ff11b1c869b12db6d887a6fec49c6c0d915c8057f21ecf8a2",
+      "scope": "src/signaling/connection_authorization_tests.rs:502:502:17:51",
       "owner": "swiftraccoon",
       "rationale": "The sink is an assertion diagnostic in the cfg(test)-only authorization dispatcher fixture. It formats local synthetic operation results and roles, not a production logger or account credential. The reviewed test calls use fixed fixture participants and messages. Since f514deb9 the printed result is the dispatcher's Result<(), RoomError>, and the analysis also traces a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495 into it, beside the two room-join password values and verify_room_password calls in src/room/manager/membership.rs. The Ok payload is unit and every refusal those paths raise carries fixed text: verify_room_password consumes the supplied password and refuses with the fixed Forbidden(\"Incorrect room password\"); the media session id only selects the session to remove, its absence becomes the fixed NotFound(\"Target participant not found\") refusal, and a media cleanup failure is logged there, not returned; neither the supplied room password nor the media session id is bound into any query on these paths, so a database error on them cannot echo either value. Neither the password nor a session identifier can reach the printed text.",
-      "reachability": "Exact CodeQL 2.27.1 query, primary range, rendered message and whole-file SHA256 40c7b911d5ab4c13386e11e6e71c59f6a64d71c4c016d52cd80a2915bf5112e6 from fresh local CodeQL 2.27.1 Rust security analysis of revision 83f5a954144f62b2bfd257d19ae16164960a5fe3. The rendered message names six sources: the two room-join password values and verify_room_password calls in src/room/manager/membership.rs, a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495. The flagged line and its enclosing authorization test are byte-identical to the prior reviewed source; the source re-review covers the changed flow. No general test exclusion or remote dismissal is claimed. Changed source, location or query output requires another review.",
+      "reachability": "Reviewed on 2026-12-04 against b5bdbe381154ad5c093db13bcd8cbf640657312f. The candidate whole-file SHA-256 is c497d6a2c91b45f8024ecae68956542360e436692e5d69cbb1b93cf2559092b3. The authorization fixture's matched assertion line and columns are byte-identical. The test still prints synthetic roles and the dispatcher result with a unit success payload. Room password and session-ID failure paths return fixed messages. The rendered message and analyzer version are retained from the observed analysis. A changed source, region or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-37"
     },
@@ -513,11 +513,11 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:e3df8dd0f64d6c2f62fafefafd42b9c9550ea1782b84af68c4d0a2909169aa79",
-      "scope": "src/auth/routes.rs:932:932:44:68",
+      "fingerprint": "codeql:ed140b549acf355450d5343035b512232890735e7318caa9f8344b2fa30ebe53",
+      "scope": "src/auth/routes.rs:938:938:44:68",
       "owner": "swiftraccoon",
       "rationale": "This cfg(test) assertion verifies the timing-equalization dummy password hash does not match an arbitrary public input. It provisions no account and is outside runtime credential selection.",
-      "reachability": "Exact CodeQL 2.27.1 query, primary range/message and complete-file SHA256 4f2f1234e2dc738d973a27324f8642037f46f1b51780f941183d65208f6cf2a2. Source re-reviewed at revision 4481e7f0e33969fcc822fe33919834d3ab962279: the flagged line and complete enclosing cfg(test) function are byte-identical to the actual analyzed source 82157a895bc710a3c382e356dac6ab3ad6e662a7. The added account-request permit helper shifts this unchanged dummy-hash test by eight lines. The rendered-message identity is retained from successful original analysis in run 39097391051; only source identity and line location are rebound by this static review. No new analysis, broader test/query exclusion or remote dismissal is claimed. Changed source, location or query output requires another review.",
+      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 83762ef1901aeed5f71ccccc6af94abb132e6ffffc1674dd6f26f55d08018d64. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The test supplies a fixed public input to verify rejection by the timing-equalization dummy hash. A change to the source, location or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/codeql-review-2026-09-30.md#alert-58"
     },
@@ -756,7 +756,7 @@
       "fingerprint": "license:2a5cd32d156021c5bce40e5dee1d7f47fc548ae1783d7869ea3799e1b2263597",
       "scope": "pkg:rpm/fedora/libxcrypt@4.5.2-3.fc44?arch=x86_64&distro=fedora-44&upstream=libxcrypt-4.5.2-3.fc44.src.rpm",
       "owner": "swiftraccoon",
-      "rationale": "Official Koji binds 4.5.2-3.fc44 to Fedora commit da4ebbd1399bfc4dc96cec0dad7db4abf81490c6. The source archive matches that commit\u2019s SHA512. Applying only the exact two LICENSING hunks from its recorded thread-local-output patch reconstructs all 6,148 installed bytes and SHA256 ee26dd8a96fbf600623760499ea1ddddd5703186226b08ba72c39134fff5b758. AUTHORS and COPYING.LIB match upstream unchanged. Preserve all added test/Autoconf attributions and the complete RPM declaration.",
+      "rationale": "Official Koji binds 4.5.2-3.fc44 to Fedora commit da4ebbd1399bfc4dc96cec0dad7db4abf81490c6. The source archive matches that commit’s SHA512. Applying only the exact two LICENSING hunks from its recorded thread-local-output patch reconstructs all 6,148 installed bytes and SHA256 ee26dd8a96fbf600623760499ea1ddddd5703186226b08ba72c39134fff5b758. AUTHORS and COPYING.LIB match upstream unchanged. Preserve all added test/Autoconf attributions and the complete RPM declaration.",
       "reachability": "The canonical artifact retains the exact libxcrypt notice set recorded in the review. This is a package-specific technical license-policy assessment; absent execution does not remove redistribution obligations. Only the exact PURL and current declaration fingerprint match automatically; changed notice/source context requires fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-runtime-license-review.md"
@@ -806,7 +806,7 @@
       "fingerprint": "license:adb0ac3b20b5f933623670fd873e969dbac77eadd946649c0b7683e0c87b6f82",
       "scope": "pkg:rpm/fedora/tzdata@2026f-1.fc44?arch=noarch&distro=fedora-44&upstream=tzdata-2026f-1.fc44.src.rpm",
       "owner": "swiftraccoon",
-      "rationale": "Official Koji build 3134735 binds exact tzdata-2026f-1.fc44 to Fedora commit 940adc24a59d1b113ba27fc67945a56e6d6e4e09 (Bodhi FEDORA-2026-eb1954eea8, stable 2026-11-06). The IANA tzdata2026f and tzcode2026f archives match the commit\u2019s recorded SHA-512 hashes and the javazic-1.8-37392f2f5d59 entry is unchanged; the spec declares the same expression and adds only an upstream zonenow.tab data patch; the installed IANA LICENSE (sha256 0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf) is byte-identical to both 2026f archives and to the 2026e-1 and 2026c-2 reviews. The authenticated Java compiler supplies concrete GPL2/ClassPath source context for the aggregate and the spec\u2019s separate Java output. tzdata-java and Java payload paths are absent from the observed runtime RPM inventory. Preserve the whole declaration and all attribution; no conclusion about generated-output licensing or tool redistribution is inferred.",
+      "rationale": "Official Koji build 3134735 binds exact tzdata-2026f-1.fc44 to Fedora commit 940adc24a59d1b113ba27fc67945a56e6d6e4e09 (Bodhi FEDORA-2026-eb1954eea8, stable 2026-11-06). The IANA tzdata2026f and tzcode2026f archives match the commit’s recorded SHA-512 hashes and the javazic-1.8-37392f2f5d59 entry is unchanged; the spec declares the same expression and adds only an upstream zonenow.tab data patch; the installed IANA LICENSE (sha256 0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf) is byte-identical to both 2026f archives and to the 2026e-1 and 2026c-2 reviews. The authenticated Java compiler supplies concrete GPL2/ClassPath source context for the aggregate and the spec’s separate Java output. tzdata-java and Java payload paths are absent from the observed runtime RPM inventory. Preserve the whole declaration and all attribution; no conclusion about generated-output licensing or tool redistribution is inferred.",
       "reachability": "In CI run 42453211328 (canonical linux/amd64 image b4b3dc32e864f92c17f0cb42062d7799c47d28e6556687f2eba4876691ca1af2) the rebuilt runtime dnf layer moved tzdata from 2026e-1 to 2026f-1; security/license-evidence/fedora-tzdata-2026f-1.fc44.json retains the exact tzdata notice set and declaration observed there. This is a package-specific technical license-policy assessment; absent execution does not remove redistribution obligations. Only the exact PURL and current declaration fingerprint match automatically; changed notice/source context requires fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/fedora-runtime-license-review.md#gcc-1621-3-and-tzdata-2026f-1-refresh--2026-11-08"
@@ -1163,11 +1163,11 @@
     },
     {
       "scanner": "codeql",
-      "fingerprint": "codeql:30e6f4ae0a299bf17aaeb08fee0e2cf1201025a8b829a5f07339f948c9c4840a",
+      "fingerprint": "codeql:8f26f21d4beed4945aee3f2ef00e2ccfaa60b91f384f903245ead1f98f824fee",
       "scope": "load_tests/src/account_session.rs:267:267:19:62",
       "owner": "swiftraccoon",
       "rationale": "The sensitive-name heuristic treats the entire local account Option and refresh receiver as account data; the reported sink is format!(self.origin) passed as the reqwest request URL. That value contains only the validated public loopback origin and fixed /api/auth/refresh path, without credentials, bearer token or cookie. The generator requires a plain literal loopback IPv4 endpoint for account workloads; the account helper module additionally rejects URL userinfo, query, fragment and paths other than /ws, disables redirects and proxies, and bounds requests. Separate fixture credentials are intentionally sent in body/header only to this disposable local server. This decision covers the reported public-URL taint in the owned experiment, not remote HTTP authentication. Since the workspace change the helper is the module file load_tests/src/account_session.rs and the identity binds that complete file, so any guard change there invalidates the approval.",
-      "reachability": "Exact CodeQL 2.27.1 rule, message, region and complete source of the module file load_tests/src/account_session.rs (SHA256 cab3d288e40d4f006dd979246287380dcf7d7c7c36d3e9191f71cb3babfae5cb). Only the guarded load-test account fixture is approved; changed dependencies, source, location or query output require a fresh review. No query exclusion, alert dismissal or production source change. Source re-reviewed at revision 2d8250182c3080d7a9c53829f0bf294ce37bca5a: the former include! closure under load_tests/bin and load_tests/clients became ordinary modules of the simplestchat-load-test crate and the flagged request-building line is unchanged.",
+      "reachability": "Exact CodeQL 2.27.1 query, rendered message, range and whole-file SHA-256 9f33433f10256cc892a38a4625e4879cffcbe085c1353b13a9ad8f39badc6db8. Reviewed the candidate source against b5bdbe381154ad5c093db13bcd8cbf640657312f on 2026-12-04. The flagged bytes and columns match the prior record. The reported URL contains the validated loopback origin and fixed refresh path. Credentials use separate request fields. The origin checks and redirect and proxy restrictions are unchanged. A change to the source, location or query output requires a fresh review.",
       "expires": "2027-02-20",
       "review": "https://github.com/swiftraccoon/simplestChat/blob/main/security/reviews.md"
     },

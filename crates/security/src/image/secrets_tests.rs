@@ -20,30 +20,7 @@ pub(crate) fn cases(name: &str) -> Vec<Document> {
     held.unwrap_or_else(|| panic!("no cases {name}"))
 }
 
-pub(crate) fn text<'a>(case: &'a Document, name: &str) -> &'a str {
-    let held = case.get(name).and_then(Document::text);
-    held.unwrap_or_else(|| panic!("no text {name}"))
-}
-
-/// What a case came to there: what was held, the refusal, or the class of
-/// what the reference's interpreter raised.
-pub(crate) fn there(case: &Document) -> String {
-    let result = case.get("result").expect("a result");
-    if let Some(held) = result.get("held") {
-        return format!("held {}", held.pretty());
-    }
-    if let Some(words) = result.get("refused").and_then(Document::text) {
-        return format!("refused {words}");
-    }
-    format!("RAISED {}", text(result, "raised"))
-}
-
-pub(crate) fn here(came: crate::Result<Document>) -> String {
-    match came {
-        Ok(held) => format!("held {}", held.pretty()),
-        Err(fault) => format!("refused {fault}"),
-    }
-}
+pub(crate) use crate::recording_tests::{here, text, there};
 
 /// A review as the recorder wrote it.
 pub(crate) fn exception(record: &Document) -> Exception {

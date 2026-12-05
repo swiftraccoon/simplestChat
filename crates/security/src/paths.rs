@@ -9,6 +9,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Resolve the existing parent of a fresh source-gate output. Semgrep and
+/// the enclosing source tiers accept external directories and the checkout's
+/// target and results trees. A source location is returned as `None`.
+pub(crate) fn source_evidence(root: &Path, output: &Path) -> std::io::Result<Option<PathBuf>> {
+    let root = root.canonicalize()?;
+    let invalid = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+    let parent = output.parent().ok_or_else(invalid)?.canonicalize()?;
+    let output = parent.join(output.file_name().ok_or_else(invalid)?);
+    let in_sources = output.starts_with(&root)
+        && !["target", "results"]
+            .iter()
+            .any(|name| output.starts_with(root.join(name)));
+    Ok((!in_sources).then_some(output))
+}
+
 /// `path` as the reference's paths spell one: without repeated separators,
 /// current-directory steps or a final separator, with exactly two leading
 /// separators kept, and `.` for nothing.

@@ -814,7 +814,18 @@ fn every_recorded_dependency_check_is_made_alike() {
         }
         assert_eq!(noted(&context, &replacements), case["checks"], "{name}");
         let fixed = &recording["environments"]["dependencies"];
-        assert_eq!(logged(&log, &replacements, fixed), case["log"], "{name}");
+        // The historical controller selected only the root package. The maintained
+        // gate covers all workspace roots, including independently shipped tools.
+        let mut expected = case["log"].clone();
+        for invocation in expected.as_array_mut().expect("recorded tool invocations") {
+            if invocation["program"] == "cargo-deny" {
+                invocation["argv"]
+                    .as_array_mut()
+                    .expect("recorded argv")
+                    .insert(0, Value::from("--workspace"));
+            }
+        }
+        assert_eq!(logged(&log, &replacements, fixed), expected, "{name}");
     }
     assert_eq!((held, refused, stricter), (6, 53, 3));
 }
@@ -859,4 +870,42 @@ fn an_audit_has_five_minutes_and_a_lock_is_bounded() {
     assert_eq!(locked(&lock, &bounded(written.len())), Ok(2));
     let refused = locked(&lock, &bounded(written.len() - 1));
     assert_eq!(refused, Err(crate::Fault("tool_file_size")));
+}
+
+/// The SQLite exception requires the optional driver to stay outside both Linux graphs.
+#[test]
+fn libsqlite3_sys_stays_outside_the_linux_build_graph() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .unwrap();
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--locked",
+            "--offline",
+            "--workspace",
+            "--all-features",
+            "--target",
+            "x86_64-unknown-linux-gnu",
+            "--target",
+            "x86_64-unknown-linux-musl",
+            "-e",
+            "all",
+            "-i",
+            "libsqlite3-sys",
+        ])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "libsqlite3-sys entered the x86_64 Linux build graph:\n{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
 }

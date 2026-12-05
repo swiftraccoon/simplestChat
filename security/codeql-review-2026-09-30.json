@@ -743,15 +743,15 @@
       "toolVersion": "2.27.1",
       "path": "src/metrics.rs",
       "region": {
-        "start_line": 1137,
-        "end_line": 1137,
+        "start_line": 1163,
+        "end_line": 1163,
         "start_column": 13,
         "end_column": 21
       },
       "messageSha256": "f3a41a98c9e17d302a77434763ce9ae4e42f51df43895cdf2eb21c97ed1b9706",
-      "sourceSha256": "7a45d99e7190083537894d64e54da4dc8e1a9c6ec30ce8b3ca92d50c360d9473",
-      "scope": "src/metrics.rs:1137:1137:13:21",
-      "fingerprint": "codeql:af0f3efe6b17dda257d9262b35e9d54af0167e4b51f98300c9058ab7af10c7cd",
+      "sourceSha256": "34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d",
+      "scope": "src/metrics.rs:1163:1163:13:21",
+      "fingerprint": "codeql:6dd2994a31e1ed5929b219f5ff747f534f3c6a141a1993c4451c07dc40cca8d1",
       "number": 33,
       "severity": "high",
       "state": "open",
@@ -759,24 +759,23 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/33",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "f2c95724685ba3053be5d94543995177f0538500",
-      "sourceReviewBlob": "31c11eb53ea6457871efcbf30d80447d7a43e504"
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "22cc0f4f20e223cf9ea3ac75c592299baec8e26d"
     },
     {
       "rule": "rust/cleartext-logging",
       "toolVersion": "2.27.1",
       "path": "src/metrics.rs",
       "region": {
-        "start_line": 1141,
-        "end_line": 1141,
+        "start_line": 1167,
+        "end_line": 1167,
         "start_column": 13,
         "end_column": 21
       },
       "messageSha256": "f3a41a98c9e17d302a77434763ce9ae4e42f51df43895cdf2eb21c97ed1b9706",
-      "sourceSha256": "7a45d99e7190083537894d64e54da4dc8e1a9c6ec30ce8b3ca92d50c360d9473",
-      "scope": "src/metrics.rs:1141:1141:13:21",
-      "fingerprint": "codeql:25a68f9d0aa50ced11d12818a03e4eb7fc78d105a6e96ccdf0a026dd8df0a231",
+      "sourceSha256": "34334a9c8739d06d5b300cdc44c745b98e3b7ba1d019ead3f4cf5df634b4fc5d",
+      "scope": "src/metrics.rs:1167:1167:13:21",
+      "fingerprint": "codeql:7077c563af06c9496c32d0e0a05fa05ad465374f573dfb010b61760901c1681b",
       "number": 34,
       "severity": "high",
       "state": "open",
@@ -784,9 +783,8 @@
       "rationale": "The sink is a cfg(test) assertion diagnostic for a locally constructed metrics snapshot. The values are numeric counters/gauges; a password-named metric does not contain an account password. No credential or production log sink is involved.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/34",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "f2c95724685ba3053be5d94543995177f0538500",
-      "sourceReviewBlob": "31c11eb53ea6457871efcbf30d80447d7a43e504"
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "22cc0f4f20e223cf9ea3ac75c592299baec8e26d"
     },
     {
       "rule": "rust/cleartext-logging",
@@ -818,15 +816,15 @@
       "toolVersion": "2.27.1",
       "path": "src/signaling/connection_authorization_tests.rs",
       "region": {
-        "start_line": 414,
-        "end_line": 414,
+        "start_line": 453,
+        "end_line": 453,
         "start_column": 21,
         "end_column": 62
       },
       "messageSha256": "500e010900832b8daec2555375ee7f890182a3fe7d1da99706638df81373ed2a",
-      "sourceSha256": "40c7b911d5ab4c13386e11e6e71c59f6a64d71c4c016d52cd80a2915bf5112e6",
-      "scope": "src/signaling/connection_authorization_tests.rs:414:414:21:62",
-      "fingerprint": "codeql:90be87c928e075f97f67db43573d990c9d0bc9bf72d9c7f0907e24e8a15e58b4",
+      "sourceSha256": "c497d6a2c91b45f8024ecae68956542360e436692e5d69cbb1b93cf2559092b3",
+      "scope": "src/signaling/connection_authorization_tests.rs:453:453:21:62",
+      "fingerprint": "codeql:da2bfbe38d0d11b2ce2a3c9f860bfaf30c9974b770b35ac982a4f390958380ca",
       "number": 36,
       "severity": "high",
       "state": "open",
@@ -834,23 +832,24 @@
       "rationale": "The sink is an assertion diagnostic in the cfg(test)-only authorization dispatcher fixture. It formats local synthetic operation results and roles, not a production logger or account credential. The reviewed test calls use fixed fixture participants and messages. Since f514deb9 the printed result is the dispatcher's Result<(), RoomError>, and the analysis also traces a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495 into it, beside the two room-join password values and verify_room_password calls in src/room/manager/membership.rs. The Ok payload is unit and every refusal those paths raise carries fixed text: verify_room_password consumes the supplied password and refuses with the fixed Forbidden(\"Incorrect room password\"); the media session id only selects the session to remove, its absence becomes the fixed NotFound(\"Target participant not found\") refusal, and a media cleanup failure is logged there, not returned; neither the supplied room password nor the media session id is bound into any query on these paths, so a database error on them cannot echo either value. Neither the password nor a session identifier can reach the printed text.",
       "observedRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/36",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "reviewed": "2026-11-07"
+      "reviewed": "2026-12-04",
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "e40249da30b5431dd430a3fa3ec4c8f53504bab1"
     },
     {
       "rule": "rust/cleartext-logging",
       "toolVersion": "2.27.1",
       "path": "src/signaling/connection_authorization_tests.rs",
       "region": {
-        "start_line": 463,
-        "end_line": 463,
+        "start_line": 502,
+        "end_line": 502,
         "start_column": 17,
         "end_column": 51
       },
       "messageSha256": "500e010900832b8daec2555375ee7f890182a3fe7d1da99706638df81373ed2a",
-      "sourceSha256": "40c7b911d5ab4c13386e11e6e71c59f6a64d71c4c016d52cd80a2915bf5112e6",
-      "scope": "src/signaling/connection_authorization_tests.rs:463:463:17:51",
-      "fingerprint": "codeql:4d924fa17a7be350893ab9570cce1d2d21cc6d3005f4a332b1c6398ba348758c",
+      "sourceSha256": "c497d6a2c91b45f8024ecae68956542360e436692e5d69cbb1b93cf2559092b3",
+      "scope": "src/signaling/connection_authorization_tests.rs:502:502:17:51",
+      "fingerprint": "codeql:37c845ad43aac08ff11b1c869b12db6d887a6fec49c6c0d915c8057f21ecf8a2",
       "number": 37,
       "severity": "high",
       "state": "open",
@@ -858,8 +857,9 @@
       "rationale": "The sink is an assertion diagnostic in the cfg(test)-only authorization dispatcher fixture. It formats local synthetic operation results and roles, not a production logger or account credential. The reviewed test calls use fixed fixture participants and messages. Since f514deb9 the printed result is the dispatcher's Result<(), RoomError>, and the analysis also traces a closure and session.media_session_id at src/room/manager/moderation_ops.rs:495 into it, beside the two room-join password values and verify_room_password calls in src/room/manager/membership.rs. The Ok payload is unit and every refusal those paths raise carries fixed text: verify_room_password consumes the supplied password and refuses with the fixed Forbidden(\"Incorrect room password\"); the media session id only selects the session to remove, its absence becomes the fixed NotFound(\"Target participant not found\") refusal, and a media cleanup failure is logged there, not returned; neither the supplied room password nor the media session id is bound into any query on these paths, so a database error on them cannot echo either value. Neither the password nor a session identifier can reach the printed text.",
       "observedRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/37",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "reviewed": "2026-11-07"
+      "reviewed": "2026-12-04",
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "e40249da30b5431dd430a3fa3ec4c8f53504bab1"
     },
     {
       "rule": "rust/hard-coded-cryptographic-value",
@@ -1366,15 +1366,15 @@
       "toolVersion": "2.27.1",
       "path": "src/auth/routes.rs",
       "region": {
-        "start_line": 932,
-        "end_line": 932,
+        "start_line": 938,
+        "end_line": 938,
         "start_column": 44,
         "end_column": 68
       },
       "messageSha256": "d6798191115c7adefc7f5ee1f720512e328f10329b99fba8c42e1a015eaa1afb",
-      "sourceSha256": "4f2f1234e2dc738d973a27324f8642037f46f1b51780f941183d65208f6cf2a2",
-      "scope": "src/auth/routes.rs:932:932:44:68",
-      "fingerprint": "codeql:e3df8dd0f64d6c2f62fafefafd42b9c9550ea1782b84af68c4d0a2909169aa79",
+      "sourceSha256": "83762ef1901aeed5f71ccccc6af94abb132e6ffffc1674dd6f26f55d08018d64",
+      "scope": "src/auth/routes.rs:938:938:44:68",
+      "fingerprint": "codeql:ed140b549acf355450d5343035b512232890735e7318caa9f8344b2fa30ebe53",
       "number": 58,
       "severity": "critical",
       "state": "open",
@@ -1382,9 +1382,8 @@
       "rationale": "This cfg(test) assertion verifies the timing-equalization dummy password hash does not match an arbitrary public input. It provisions no account and is outside runtime credential selection.",
       "observedRevision": "407ec7e96ee9e57c593ac367142e1016e4dbeac5",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/58",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "b33aaa57c5bd9388d2785d8b6dbf07bf32d179b7",
-      "sourceReviewBlob": "2883c9a3d5bbc6a7f119a6e22c1ce5f7e2cb3336"
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "2d6fa2a2f43c9992b89a6f1377c668c36f659112"
     },
     {
       "rule": "rust/hard-coded-cryptographic-value",
@@ -1692,9 +1691,9 @@
         "end_column": 62
       },
       "messageSha256": "fe430a4c332c479768c10c91d71d73a2823adf1c1a03b80ac8587d72df9f03dc",
-      "sourceSha256": "cab3d288e40d4f006dd979246287380dcf7d7c7c36d3e9191f71cb3babfae5cb",
+      "sourceSha256": "9f33433f10256cc892a38a4625e4879cffcbe085c1353b13a9ad8f39badc6db8",
       "scope": "load_tests/src/account_session.rs:267:267:19:62",
-      "fingerprint": "codeql:30e6f4ae0a299bf17aaeb08fee0e2cf1201025a8b829a5f07339f948c9c4840a",
+      "fingerprint": "codeql:8f26f21d4beed4945aee3f2ef00e2ccfaa60b91f384f903245ead1f98f824fee",
       "severity": "high",
       "number": 953,
       "state": "open",
@@ -1704,9 +1703,8 @@
       "observedRunId": 39085371470,
       "reviewed": "2026-10-18",
       "alertUrl": "https://github.com/swiftraccoon/simplestChat/security/code-scanning/953",
-      "sourceProvenanceRevision": "83f5a954144f62b2bfd257d19ae16164960a5fe3",
-      "sourceReviewBaseRevision": "2d8250182c3080d7a9c53829f0bf294ce37bca5a",
-      "sourceReviewBlob": "418638b65a4b0102886514fcb8e45abef957b6c1"
+      "sourceReviewBaseRevision": "b5bdbe381154ad5c093db13bcd8cbf640657312f",
+      "sourceReviewBlob": "8cc193730bb86f04febbdfbb5e5b4973c2c3068d"
     }
   ]
 }

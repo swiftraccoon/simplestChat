@@ -474,17 +474,17 @@ the SQLite driver, `cargo update -p libsqlite3-sys --precise 0.39.0` fails on
 that requirement.
 
 The exact `RUSTSEC-2026-0459` record for `libsqlite3-sys@0.37.0` expires on
-2026-11-29 with the other dependency reviews. The hosted "Audit Rust
-dependencies" step does not read this ledger and applies the same exception
-through its fixed `--ignore` list in `crates/ci/src/audit_rust/plan.rs`. The
-required test `libsqlite3_sys_stays_outside_the_linux_build_graph` in the same
-module runs `cargo tree --locked --offline --workspace --all-features --target
+2026-11-29 with the other dependency reviews. At the time, the hosted audit applied a separate fixed
+ignore. The required fast gate now owns the hosted verdict and reads the exact
+exception ledger. Its regression test
+`libsqlite3_sys_stays_outside_the_linux_build_graph` in
+`crates/security/src/fast/tests.rs` runs `cargo tree --locked --offline --workspace --all-features --target
 x86_64-unknown-linux-gnu --target x86_64-unknown-linux-musl -e all -i
 libsqlite3-sys` and fails closed if `libsqlite3-sys` enters the x86_64 Linux
 gnu and musl graphs, which the server image and the Ops artifact are built
 from, of any workspace member with all features. It runs offline in the
-workspace test job, so it needs no network. The hosted `--ignore` and the fast
-gate's exact `libsqlite3-sys@0.37.0` scope bind the advisory and the version.
+workspace test job, so it needs no network. The fast gate's exact
+`libsqlite3-sys@0.37.0` scope binds the advisory and the version.
 The test binds the never-compiled premise for those Linux graphs; builds for
 other platforms, such as the controller on macOS, rest on the dated
 `--target all` evidence and the voiding condition. Enabling any SQLite driver
@@ -856,7 +856,7 @@ Removed records:
 The one unverified record is the `aarch64` `libstdc++-static` 16.2.1-2 licence
 record: no ARM image was scanned.
 
-The [runtime source review](runtime-source-review.json) binds the current `src`
+The November [runtime source review](runtime-source-review.json) bound its `src`
 tree, `Cargo.toml`, `Cargo.lock` and `vendor/integrity.json`; the vendored
 mediasoup trees, native inventory and name switch are unchanged, and its profile
 file is `ops/src/release/profile.rs`, the source of `simplestchat-ops release
@@ -870,3 +870,24 @@ takes two patch releases. That review was made on 2026-11-22 and expires on
 The dated `review` blocks inside the licence and secret evidence files keep their
 original dates: no gate reads them, and later evidence binds earlier files by
 SHA-256.
+
+## Managed runtime and workflow source review (2026-12-04)
+
+The managed runtime assessment covers the working source delta from
+`b5bdbe381154ad5c093db13bcd8cbf640657312f` to the exact server tree
+`fe483e61bb3c312b3a656f21d37f58f8e125cccc`. Bandwidth reporting follows the admitted
+room membership. Chat and ICE messages require explicit correlation. Startup
+checks the validated chat constraint through the existing SQLx connection.
+Worker lifetime tracking uses the existing in-process initializer. Database session checks and task deadlines use
+the existing SQLx and Tokio dependencies. The manifest adds the derive_more
+Debug derive and the lockfile updates pin-project-lite to 0.2.19. The four
+vendor trees, native inventories, release profile and name-switch configuration
+retain their reviewed identities. The assessment retains the January 21 expiry.
+The image gate separately checks each shipped artifact. [Runtime source review](runtime-source-review.json)
+
+The two modified workflows narrowed browser diagnostic uploads to selected files.
+CI also delegates its Rust advisory verdict to the required fast gate.
+Zizmor 1.30.1 scanned the resulting workflows offline and reported 16 existing findings in `ci.yml` and one in
+`browser-compatibility.yml`. All 30 findings in the working-tree Zizmor report
+matched their existing feature digest and workflow route. The six affected
+CodeQL source bindings retain the February 20 expiry. [CodeQL source review](codeql-review-2026-09-30.md#candidate-rust-source-review-2026-12-04)

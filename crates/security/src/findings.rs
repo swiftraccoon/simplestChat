@@ -432,8 +432,13 @@ pub fn cargo(
     let counted = whole(field(vulnerabilities, "count")?) == i128::try_from(entries.len()).ok()
         && *field(vulnerabilities, "found")? == Value::Bool(!entries.is_empty());
     require(counted, "cargo_inconsistent_report")?;
-    for values in object(field(raw, "warnings")?)?.values() {
-        entries.extend(list(values)?);
+    for (kind, values) in object(field(raw, "warnings")?)? {
+        let warnings = list(values)?;
+        require(
+            kind != "yanked" || warnings.is_empty(),
+            "cargo_yanked_package",
+        )?;
+        entries.extend(warnings);
     }
     for value in &entries {
         let item = object(value)?;

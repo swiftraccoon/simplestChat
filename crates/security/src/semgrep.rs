@@ -391,16 +391,9 @@ fn scope(
 /// build directory or their results, which are ignored.
 pub fn new_output(root: &Path, output: &Path) -> Result<PathBuf> {
     require(output.symlink_metadata().is_err(), "semgrep_output_exists")?;
-    let parent = output.parent().map(Path::canonicalize);
-    let parent = parent.and_then(std::result::Result::ok).ok_or(FAILED)?;
-    let output = parent.join(output.file_name().ok_or(FAILED)?);
-    let ignored = ["target", "results"]
-        .iter()
-        .any(|name| output.starts_with(root.join(name)));
-    require(
-        !output.starts_with(root) || ignored,
-        "semgrep_output_in_source",
-    )?;
+    let output = crate::paths::source_evidence(root, output)
+        .map_err(|_| FAILED)?
+        .ok_or(Fault("semgrep_output_in_source"))?;
     let made = std::fs::DirBuilder::new().mode(0o700).create(&output);
     made.map_err(|_| FAILED)?;
     Ok(output)

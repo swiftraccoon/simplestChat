@@ -7,9 +7,11 @@ use super::{
     Limits, Moment, database_status, inventory, load_policy, vulnerability_database_binding,
     vulnerability_verdict,
 };
+pub(crate) use crate::recording_tests::{There, tallied};
 use crate::{
     document::Document,
     policy::{Date, Exception},
+    recording_tests::{here, text, there},
     scratch::{Scratch, base64},
 };
 use std::path::{Path, PathBuf};
@@ -31,36 +33,11 @@ fn cases(name: &str) -> Vec<Document> {
     held.unwrap_or_else(|| panic!("no cases {name}"))
 }
 
-fn text<'a>(case: &'a Document, name: &str) -> &'a str {
-    let held = case.get(name).and_then(Document::text);
-    held.unwrap_or_else(|| panic!("no text {name}"))
-}
-
 /// The repository's own files, as the reference read them.
 fn repository(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .join(path)
-}
-
-/// What a case came to there: what was held, the refusal, or the class of
-/// what the reference's interpreter raised.
-fn there(case: &Document) -> String {
-    let result = case.get("result").expect("a result");
-    if let Some(held) = result.get("held") {
-        return format!("held {}", held.pretty());
-    }
-    if let Some(words) = result.get("refused").and_then(Document::text) {
-        return format!("refused {words}");
-    }
-    format!("RAISED {}", text(result, "raised"))
-}
-
-fn here(came: crate::Result<Document>) -> String {
-    match came {
-        Ok(held) => format!("held {}", held.pretty()),
-        Err(fault) => format!("refused {fault}"),
-    }
 }
 
 /// The reviewed policy, as the reference read it for every other section.
@@ -462,48 +439,6 @@ fn a_time_is_read_as_the_reference_reads_one() {
     for text in ["2026-09-30T24:00:00Z", "2026-09-30T00:00:00+00:60"] {
         assert_eq!(read(text), None, "{text}");
     }
-}
-
-/// What the reference did with the cases that come to something else here.
-#[derive(Clone, Copy)]
-pub(crate) enum There {
-    /// It failed in its interpreter's words.
-    Raised,
-    /// It took them.
-    Held,
-    /// It refused them in other words.
-    Refused,
-}
-
-/// Hold every case to the recording, but for those that `tables` name with
-/// the code that refuses them here and what the reference did instead.
-/// Answers how many came to the same held, the same refusal, and to a
-/// refusal here where the reference raised, held and refused otherwise.
-pub(crate) fn tallied(
-    all: Vec<(String, String, String)>,
-    tables: &[(&[(&str, &str)], There)],
-) -> [usize; 5] {
-    let mut tally = [0; 5];
-    for (name, here, there) in all {
-        let found = tables.iter().find_map(|(table, kind)| {
-            let found = table.iter().find(|(other, _)| *other == name);
-            found.map(|(_, code)| (*code, *kind))
-        });
-        let Some((code, kind)) = found else {
-            assert_eq!(here, there, "{name}");
-            tally[usize::from(here.starts_with("refused "))] += 1;
-            continue;
-        };
-        assert_eq!(here, format!("refused {code}"), "{name}");
-        let (prefix, slot) = match kind {
-            There::Raised => ("RAISED ", 2),
-            There::Held => ("held ", 3),
-            There::Refused => ("refused ", 4),
-        };
-        assert!(there.starts_with(prefix) && here != there, "{name}");
-        tally[slot] += 1;
-    }
-    tally
 }
 
 /// Policy files that the reference failed on in its interpreter's words:

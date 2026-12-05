@@ -60,7 +60,6 @@ skip = [
   { crate = "untrusted@=0.7.1", reason = "Reviewed transitive version split; exact graph is bounded by security/dependency-budget.json." },
   { crate = "windows-sys@=0.52.0", reason = "Reviewed transitive version split; exact graph is bounded by security/dependency-budget.json." },
   { crate = "x509-parser@=0.16.0", reason = "Reviewed transitive version split; exact graph is bounded by security/dependency-budget.json." },
-  { crate = "bit-vec@=0.8.0", reason = "Planus translation uses bit-set 0.8 while current yasna requires bit-vec 0.9. Exact graph is bounded by security/dependency-budget.json." },
   { crate = "foldhash@=0.1.5", reason = "Current string-interner uses hashbrown 0.15/foldhash 0.1 while sqlx and Planus use hashbrown 0.16/foldhash 0.2. Exact graph is bounded by security/dependency-budget.json." },
   { crate = "hashbrown@=0.15.5", reason = "Current string-interner 0.19 requires hashbrown 0.15 while Planus/sqlx and indexmap/rkyv require newer branches. Exact graph is bounded by security/dependency-budget.json." },
 ]

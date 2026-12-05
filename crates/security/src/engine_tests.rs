@@ -6,10 +6,7 @@ use super::{Host, Name, prefix};
 use crate::{
     Fault,
     document::Document,
-    image::{
-        policy::tests::{There, tallied},
-        secrets::tests::{here, text, there},
-    },
+    recording_tests::{There, here, tallied, text, there},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},

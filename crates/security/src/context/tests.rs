@@ -864,3 +864,80 @@ fn the_inventory_asks_git_for_tracked_and_unignored_files() {
     );
     assert!(output.join("01-final-source-inventory.stdout").is_file());
 }
+
+#[test]
+fn successful_command_retires_descendant_after_both_streams_close() {
+    let scratch = Scratch::new("retire");
+    let mut context = Context::new(&scratch.0, &scratch.0, Limits::REVIEWED, &caller).unwrap();
+    let script = "sleep 30 </dev/null >/dev/null 2>&1 & echo $! > child; exit 0";
+    assert_eq!(
+        context.run("leader", &["/bin/sh", "-c", script], &Run::default()),
+        Ok((0, Vec::new()))
+    );
+    let pid_file = scratch.0.join("child");
+    let end = Instant::now() + Duration::from_secs(3);
+    while alive(&pid_file) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!alive(&pid_file));
+}
+
+#[test]
+fn unexpected_output_read_error_is_distinct_from_complete_evidence() {
+    struct Broken;
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("read failed"))
+        }
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    super::copied(Broken, Vec::new(), 10, "over", &sender);
+    assert!(matches!(receiver.recv(), Ok(super::Event::Unreadable)));
+}
+
+#[test]
+fn custom_evidence_stays_out_of_both_source_snapshots() {
+    let scratch = Scratch::new("custom-output");
+    let root = &scratch.0;
+    let git = git();
+    assert!(
+        Command::new(&git)
+            .args(["init", "-q"])
+            .current_dir(root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let output = root.join("evidence[1]*");
+    std::fs::create_dir(&output).unwrap();
+    std::fs::write(
+        root.join("evidence1-neighbor"),
+        b"ordinary untracked source",
+    )
+    .unwrap();
+    std::fs::write(output.join("tracked"), b"tracked source").unwrap();
+    assert!(
+        Command::new(&git)
+            .args(["--literal-pathspecs", "add", "evidence[1]*/tracked"])
+            .current_dir(root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut context = Context::new(root, &output, Limits::REVIEWED, &caller).unwrap();
+    context.snapshot(Snapshot::Source, &git).unwrap();
+    std::fs::write(output.join("private"), b"scanner output").unwrap();
+    let nested = output.join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    let mut child = context.nested(&nested).unwrap();
+    let tree = child.snapshot(Snapshot::Final, &git).unwrap();
+    assert!(tree.join("evidence1-neighbor").is_file());
+    assert!(tree.join("evidence[1]*/tracked").is_file());
+    assert!(!tree.join("evidence[1]*/private").exists());
+    assert!(!tree.join("evidence[1]*/nested").exists());
+    let first = std::fs::read(output.join("source-manifest.json")).unwrap();
+    assert_eq!(
+        first,
+        std::fs::read(nested.join("final-source-manifest.json")).unwrap()
+    );
+}

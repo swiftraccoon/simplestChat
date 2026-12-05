@@ -597,8 +597,9 @@ pub(crate) fn summarized(kind: &Kind<'_>, failure: Option<&str>, checks: &[Note]
 
 /// A new private directory for the evidence of `tier` below `results`,
 /// which is made when it is not there.
-fn fresh(results: &Path, tier: &str) -> Result<PathBuf> {
-    match DirBuilder::new().mode(0o700).create(results) {
+fn fresh(root: &Path, tier: &str) -> Result<PathBuf> {
+    let results = root.join("results");
+    match DirBuilder::new().mode(0o700).create(&results) {
         Err(error) if !results.is_dir() => {
             return Err(files::unusable(&error));
         }
@@ -610,6 +611,7 @@ fn fresh(results: &Path, tier: &str) -> Result<PathBuf> {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.subsec_nanos());
         let path = results.join(format!("security.{tier}.{process}-{moment:09}"));
+        let path = evidence_path(root, path, tier)?;
         match DirBuilder::new().mode(0o700).create(&path) {
             Ok(()) => return Ok(path),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
@@ -617,6 +619,15 @@ fn fresh(results: &Path, tier: &str) -> Result<PathBuf> {
         }
     }
     Err(Fault("security_evidence_directory"))
+}
+
+fn evidence_path(root: &Path, path: PathBuf, tier: &str) -> Result<PathBuf> {
+    if !matches!(tier, "fast" | "deep") {
+        return Ok(path);
+    }
+    crate::paths::source_evidence(root, &path)
+        .map_err(|error| files::unusable(&error))?
+        .ok_or(Fault("security_evidence_in_source"))
 }
 
 /// Run the tier that `request` names over the sources below `root`, and
@@ -647,14 +658,14 @@ pub(crate) fn evidenced(
     let unusable = |error: std::io::Error| files::unusable(&error);
     let output = match named {
         Some(named) => {
-            let named = root.join(named);
+            let named = evidence_path(root, root.join(named), kind.tier)?;
             DirBuilder::new()
                 .mode(0o700)
                 .create(&named)
                 .map_err(unusable)?;
             named
         }
-        None => fresh(&root.join("results"), kind.tier)?,
+        None => fresh(root, kind.tier)?,
     };
     let output = output.canonicalize().map_err(unusable)?;
     let mut context = Context::new(root, &output, Limits::REVIEWED, ambient)?;

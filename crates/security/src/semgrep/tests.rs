@@ -9,7 +9,8 @@
 //! its interpreter, its command printed the one general code, and `named`
 //! gives that code here. A document after a byte order mark is refused
 //! here and was read there. Every case is replayed with the reference's
-//! table of scanned endings, which still held Python.
+//! table of scanned endings, which still held Python. The in-checkout output
+//! case uses the source-only manifest digest after excluding its own evidence.
 
 use super::{
     Engine, LANGUAGES, MAX_CONFIG, MAX_FILES, MAX_LINE, MAX_RULES, RULES, answered, check,

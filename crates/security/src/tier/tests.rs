@@ -182,7 +182,10 @@ fn command_lines_end_as_the_reference_ended_them() {
         if let Some(marker) = case["marker"].as_str() {
             variables.push((marker.to_owned(), text(&case["value"]).into()));
         }
-        let outcome = gate(&place, &request, &Bare(variables));
+        // Keep the historical fixture's named destination outside its checkout.
+        let checkout = place.join("checkout");
+        std::fs::create_dir(&checkout).unwrap();
+        let outcome = gate(&checkout, &request, &Bare(variables));
         if let Some(class) = recorded["raised"].as_str() {
             let failure = outcome.expect_err(name).to_string();
             assert_eq!(failure, named(class), "{name}");
@@ -666,9 +669,57 @@ fn evidence_that_is_not_named_is_new_and_private_below_the_results() {
 fn evidence_is_named_from_the_sources_and_needs_no_results() {
     let scratch = Scratch::new("tier-named");
     let host = caller(&scratch.0);
-    let (_, output) = gate(&scratch.0, &refused(Some("gate")), &host).expect("a gate");
-    assert_eq!(output, scratch.0.join("gate"));
+    std::fs::create_dir(scratch.0.join("target")).unwrap();
+    let (_, output) = gate(&scratch.0, &refused(Some("target/gate")), &host).expect("a gate");
+    assert_eq!(output, scratch.0.join("target/gate"));
     assert!(!scratch.0.join("results").exists());
+}
+
+#[test]
+fn in_checkout_source_output_is_refused_before_writing_any_evidence() {
+    let scratch = Scratch::new("tier-source-output");
+    let root = scratch.0.join("checkout");
+    std::fs::create_dir(&root).unwrap();
+    assert!(
+        std::process::Command::new(crate::scratch::host_git())
+            .args(["init", "-q"])
+            .current_dir(&root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for directory in ["src", "results-other", "target", "results"] {
+        std::fs::create_dir(root.join(directory)).unwrap();
+    }
+    let outside = scratch.0.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(root.join("src"), root.join("target/link")).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("external")).unwrap();
+    let host = caller(&root);
+    for path in [
+        "out",
+        "src/out",
+        "results-other/out",
+        "target/../src/out",
+        "target/link/out",
+    ] {
+        let failure = gate(&root, &refused(Some(path)), &host).expect_err("source output");
+        assert_eq!(failure, Failure::Fixed("security_evidence_in_source"));
+        assert!(!root.join(path).exists());
+    }
+    let link = root.join("target/existing-link");
+    std::os::unix::fs::symlink(root.join("src"), &link).unwrap();
+    assert!(gate(&root, &refused(Some("target/existing-link")), &host).is_err());
+    assert_eq!(std::fs::read_dir(root.join("src")).unwrap().count(), 0);
+    for path in ["results/gate", "target/gate", "external/gate"] {
+        let (_, output) = gate(&root, &refused(Some(path)), &host).expect("eligible output");
+        assert!(output.join("summary.json").is_file());
+    }
+    std::fs::remove_dir_all(root.join("results")).unwrap();
+    std::os::unix::fs::symlink(root.join("src"), root.join("results")).unwrap();
+    let failure = gate(&root, &refused(None), &host).expect_err("redirected default output");
+    assert_eq!(failure, Failure::Fixed("security_evidence_in_source"));
+    assert_eq!(std::fs::read_dir(root.join("src")).unwrap().count(), 0);
 }
 
 #[test]
@@ -687,9 +738,10 @@ fn results_that_are_no_directory_are_refused() {
 fn an_invocation_without_a_home_has_no_summary() {
     let scratch = Scratch::new("tier-home");
     let host = Bare(vec![("PATH".to_owned(), OsString::from("/usr/bin:/bin"))]);
-    let failure = gate(&scratch.0, &refused(Some("gate")), &host).expect_err("no home");
+    std::fs::create_dir(scratch.0.join("target")).unwrap();
+    let failure = gate(&scratch.0, &refused(Some("target/gate")), &host).expect_err("no home");
     assert_eq!(failure.to_string(), "security_home_unset");
-    assert!(!scratch.0.join("gate/summary.json").exists());
+    assert!(!scratch.0.join("target/gate/summary.json").exists());
 }
 
 #[test]

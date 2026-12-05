@@ -451,7 +451,15 @@ fn audited(
         ..Run::default()
     };
     let deny = programs.program("cargo-deny")?;
-    let policy = ["--locked", "check", "bans", "licenses", "sources"].map(OsStr::new);
+    let policy = [
+        "--workspace",
+        "--locked",
+        "check",
+        "bans",
+        "licenses",
+        "sources",
+    ]
+    .map(OsStr::new);
     context.run("cargo-deny", &command(&deny, &policy), &slow)?;
     let cargo = programs.prerequisite("cargo")?;
     let asked = [

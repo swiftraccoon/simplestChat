@@ -8,7 +8,7 @@
 
 use super::{cargo, dependency_budget, gitleaks_configuration, located, new_migrations, zizmor};
 use crate::{
-    Result,
+    Fault, Result,
     policy::{self, Date, Exception},
     scratch::Scratch,
 };
@@ -208,6 +208,20 @@ fn every_recorded_cargo_report_is_judged_alike() {
         );
     }
     assert_eq!(tally, Tally(25, 70, 4));
+}
+
+#[test]
+fn yanked_packages_have_a_specific_refusal_even_without_an_advisory() {
+    let recording = recorded();
+    let mut report = recording["cargo"][0]["report"].clone();
+    let now = Duration::from_secs(recording["now"].as_u64().expect("now"));
+    report["warnings"]["yanked"] = json!([{
+        "kind": "yanked", "package": {"name": "example", "version": "1.0.0"}, "advisory": null
+    }]);
+    assert_eq!(
+        cargo(&serde_json::to_vec(&report).unwrap(), &[], 3, now),
+        Err(Fault("cargo_yanked_package"))
+    );
 }
 
 #[test]

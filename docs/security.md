@@ -64,7 +64,10 @@ uses `HEAD` for working-tree iteration. Current-tree vulnerability scans always 
 
 Each invocation creates a new private `results/security.<tier>.*` directory.
 Use `--output /private/new-directory` to select a different, nonexistent output
-directory. The final `summary.json` records the tier, each completed command,
+directory. For the fast and deep source tiers, choose an external directory or a location
+under the checkout’s `target/` or `results/`. The tiers resolve the parent and refuse other
+in-checkout locations before creating evidence, in line with the Semgrep check they run.
+The final `summary.json` records the tier, each completed command,
 status, elapsed time and any fixed failure identifier. A failed process, omitted
 report or incomplete check cannot become a passing summary. Raw reports remain
 private and are not printed to the terminal.

@@ -158,6 +158,7 @@ pub type Note = Vec<(&'static str, Value)>;
 pub struct Context {
     root: PathBuf,
     output: PathBuf,
+    evidence_root: PathBuf,
     limits: Limits,
     variables: Vec<(&'static str, OsString)>,
     sequence: u32,
@@ -336,6 +337,7 @@ pub fn ended<W: Write + Send + 'static>(
     room: (u64, u64),
     healthy: &mut dyn FnMut() -> bool,
 ) -> Ended {
+    let deadline = Instant::now() + patience.0;
     let spawned = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -372,11 +374,7 @@ pub fn ended<W: Write + Send + 'static>(
         std::thread::spawn(move || copied(stream, kept.1, room.1, over, &sender));
         open += 1;
     }
-    let deadline = Instant::now() + patience.0;
     let stopped = loop {
-        if open == 0 && exited(pid) {
-            break (!healthy()).then_some(LOST);
-        }
         if !healthy() {
             break Some(LOST);
         }
@@ -385,14 +383,21 @@ pub fn ended<W: Write + Send + 'static>(
             break Some("command_timed_out");
         }
         if open == 0 {
+            match exited(pid) {
+                Ok(true) => break None,
+                Ok(false) => {}
+                Err(_) => break Some("scanner_command_unobserved"),
+            }
             std::thread::sleep(left.min(POLL));
             continue;
         }
         match events.recv_timeout(left.min(POLL)) {
             Ok(Event::Closed) => open -= 1,
             Ok(Event::Over(code)) => break Some(code),
+            Ok(Event::Unreadable) => break Some("command_output_read_failed"),
             Ok(Event::Unwritten) => break Some("tool_entry_unavailable"),
-            Err(_) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break Some("command_output_read_failed"),
         }
     };
     if let Some(code) = stopped {
@@ -402,14 +407,16 @@ pub fn ended<W: Write + Send + 'static>(
             stopped: Some(stop(&mut child, pid, patience.1)),
         };
     }
-    let outcome = match child.wait() {
-        Ok(status) => answered(status).ok_or(Failure::Fixed("scanner_command_unobserved")),
-        Err(error) => Err(files::unusable(&error).into()),
+    let retired = stop(&mut child, pid, Duration::ZERO);
+    let outcome = match (retired.denied, retired.status) {
+        (false, Some(status)) if healthy() => Ok(status),
+        (false, Some(_)) => Err(Failure::Fixed(LOST)),
+        _ => Err(Failure::Fixed("scanner_command_unobserved")),
     };
     Ended {
         pid: number,
         outcome,
-        stopped: None,
+        stopped: outcome.is_err().then_some(retired),
     }
 }
 
@@ -453,6 +460,7 @@ impl Write for Handed {
 /// How a stream ended.
 enum Event {
     Closed,
+    Unreadable,
     Over(&'static str),
     Unwritten,
 }
@@ -474,7 +482,7 @@ fn copied(
             Ok(0) => break Event::Closed,
             Ok(count) => count,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => break Event::Closed,
+            Err(_) => break Event::Unreadable,
         };
         let room = usize::try_from(limit - kept).map_or(count, |room| room.min(count));
         if file.write_all(&chunk[..room]).is_err() {
@@ -490,13 +498,13 @@ fn copied(
 
 /// Whether the leader has exited. Looking does not reap it, so the number of
 /// its group stays this invocation's until the group has been signalled.
-fn exited(pid: Pid) -> bool {
+fn exited(pid: Pid) -> rustix::io::Result<bool> {
     let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     loop {
         match waitid(WaitId::Pid(pid), options) {
-            Ok(status) => return status.is_some(),
+            Ok(status) => return Ok(status.is_some()),
             Err(rustix::io::Errno::INTR) => {}
-            Err(_) => return true,
+            Err(error) => return Err(error),
         }
     }
 }
@@ -504,19 +512,29 @@ fn exited(pid: Pid) -> bool {
 /// End the group: ask it to, give the leader `grace`, kill whatever is left
 /// (a descendant may have ignored the request), then reap the leader. A
 /// group that is gone has nothing left to refuse a signal; one that is
-/// still there and refuses it might outlive its command. A Mac refuses to
-/// signal a group whose members have all exited, so a refusal there is
-/// taken for that.
+/// still there and refuses it might outlive its command.
 fn stop(child: &mut Child, pid: Pid, grace: Duration) -> Stopped {
-    let mac = cfg!(target_os = "macos");
-    let refused = |sent: rustix::io::Result<()>| !mac && sent == Err(rustix::io::Errno::PERM);
-    let mut denied = refused(kill_process_group(pid, Signal::TERM));
-    let asked = Instant::now();
-    while !exited(pid) && asked.elapsed() < grace {
-        std::thread::sleep(Duration::from_millis(10));
+    let unobserved = Stopped {
+        status: None,
+        forced: false,
+        denied: true,
+    };
+    let Ok(observed) = exited(pid) else {
+        return unobserved;
+    };
+    if !observed {
+        let _ = kill_process_group(pid, Signal::TERM);
+        let asked = Instant::now();
+        while exited(pid) == Ok(false) && asked.elapsed() < grace {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
-    let forced = !exited(pid);
-    denied |= refused(kill_process_group(pid, Signal::KILL));
+    // A wait error loses the reservation needed to signal safely.
+    let Ok(exited) = exited(pid) else {
+        return unobserved;
+    };
+    let forced = !exited;
+    let signal = kill_process_group(pid, Signal::KILL);
     let killed = Instant::now();
     let mut status = None;
     while killed.elapsed() < REAP {
@@ -526,9 +544,20 @@ fn stop(child: &mut Child, pid: Pid, grace: Duration) -> Stopped {
                 break;
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
+    let denied = match signal {
+        Ok(()) | Err(rustix::io::Errno::SRCH) => false,
+        // Darwin denies a group signal to a zombie-only group. After reaping
+        // the leader, a signal-free existence probe can prove it disappeared.
+        #[cfg(target_os = "macos")]
+        Err(rustix::io::Errno::PERM) if status.is_some() => {
+            rustix::process::test_kill_process_group(pid) != Err(rustix::io::Errno::SRCH)
+        }
+        Err(_) => true,
+    };
     Stopped {
         status,
         forced,
@@ -550,6 +579,7 @@ impl Context {
         Ok(Self {
             root: root.to_path_buf(),
             output: output.to_path_buf(),
+            evidence_root: output.to_owned(),
             limits,
             variables: environment(&output.join("home"), ambient, linux)?,
             sequence: 0,
@@ -734,7 +764,9 @@ impl Context {
             let held = self.variables.iter().find(|(held, _)| *held == name);
             held.map(|(_, value)| value.clone())
         };
-        Self::new(&self.root, output, self.limits, &ambient)
+        let mut nested = Self::new(&self.root, output, self.limits, &ambient)?;
+        nested.evidence_root.clone_from(&self.evidence_root);
+        Ok(nested)
     }
 
     /// Run `argv` to its end with what it prints kept in the new private
@@ -824,7 +856,7 @@ impl Context {
     /// directory, with a manifest of their SHA-256 beside it, and answer the
     /// directory. `git` lists the files.
     pub fn snapshot(&mut self, which: Snapshot, git: &Path) -> Outcome<PathBuf> {
-        let argv = [
+        let mut argv = vec![
             git.as_os_str(),
             OsStr::new("ls-files"),
             OsStr::new("-z"),
@@ -832,6 +864,26 @@ impl Context {
             OsStr::new("--others"),
             OsStr::new("--exclude-standard"),
         ];
+        let unavailable = |error: std::io::Error| files::unusable(&error);
+        let root = self.root.canonicalize().map_err(unavailable)?;
+        let evidence = self.evidence_root.canonicalize().map_err(unavailable)?;
+        let exclude;
+        if let Ok(path) = evidence.strip_prefix(root)
+            && !path.as_os_str().is_empty()
+        {
+            // This ignore rule applies only to untracked paths. Tracked files
+            // remain in the inventory. Escape names as literal Git patterns.
+            let mut pattern = b"--exclude=/".to_vec();
+            for byte in path.as_os_str().as_bytes() {
+                if b"\\*?[] ".contains(byte) {
+                    pattern.push(b'\\');
+                }
+                pattern.push(*byte);
+            }
+            pattern.push(b'/');
+            exclude = OsString::from_vec(pattern);
+            argv.push(&exclude);
+        }
         let (_, listing) = self.run(which.inventory(), &argv, &Run::default())?;
         let destination = self.output.join(which.label());
         let manifest = format!("{}-manifest.json", which.label());

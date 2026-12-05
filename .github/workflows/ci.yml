@@ -655,7 +655,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: auth-lifecycle
-          path: ${{ runner.temp }}/auth-lifecycle-*
+          path: |
+            ${{ runner.temp }}/auth-lifecycle-*/runner-results.json
+            ${{ runner.temp }}/auth-lifecycle-*/runner-results.html
+            ${{ runner.temp }}/auth-lifecycle-*/step-trace.json
+            ${{ runner.temp }}/auth-lifecycle-*/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -686,7 +690,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: passkey
-          path: ${{ runner.temp }}/passkey
+          path: |
+            ${{ runner.temp }}/passkey/runner-results.json
+            ${{ runner.temp }}/passkey/runner-results.html
+            ${{ runner.temp }}/passkey/step-trace.json
+            ${{ runner.temp }}/passkey/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -703,7 +711,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: passkey-management
-          path: ${{ runner.temp }}/passkey-management
+          path: |
+            ${{ runner.temp }}/passkey-management/runner-results.json
+            ${{ runner.temp }}/passkey-management/runner-results.html
+            ${{ runner.temp }}/passkey-management/step-trace.json
+            ${{ runner.temp }}/passkey-management/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -742,7 +754,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: homepage-layout
-          path: ${{ runner.temp }}/homepage-layout
+          path: |
+            ${{ runner.temp }}/homepage-layout/runner-results.json
+            ${{ runner.temp }}/homepage-layout/runner-results.html
+            ${{ runner.temp }}/homepage-layout/step-trace.json
+            ${{ runner.temp }}/homepage-layout/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/homepage-layout/test-results/*/suite/homepage-layout-results.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -751,7 +768,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: frontend-resilience
-          path: ${{ runner.temp }}/frontend-resilience
+          path: |
+            ${{ runner.temp }}/frontend-resilience/runner-results.json
+            ${{ runner.temp }}/frontend-resilience/runner-results.html
+            ${{ runner.temp }}/frontend-resilience/step-trace.json
+            ${{ runner.temp }}/frontend-resilience/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/frontend-resilience/test-results/*/suite/results.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -792,7 +814,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: presentation-quality
-          path: ${{ runner.temp }}/presentation-*
+          path: |
+            ${{ runner.temp }}/presentation-*/runner-results.json
+            ${{ runner.temp }}/presentation-*/runner-results.html
+            ${{ runner.temp }}/presentation-*/step-trace.json
+            ${{ runner.temp }}/presentation-*/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -802,9 +828,19 @@ jobs:
         with:
           name: product-continuity
           path: |
-            ${{ runner.temp }}/account-tabs-*
-            ${{ runner.temp }}/room-controls-*
-            ${{ runner.temp }}/chat-retry
+            ${{ runner.temp }}/account-tabs-*/runner-results.json
+            ${{ runner.temp }}/account-tabs-*/runner-results.html
+            ${{ runner.temp }}/account-tabs-*/step-trace.json
+            ${{ runner.temp }}/account-tabs-*/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/room-controls-*/runner-results.json
+            ${{ runner.temp }}/room-controls-*/runner-results.html
+            ${{ runner.temp }}/room-controls-*/step-trace.json
+            ${{ runner.temp }}/room-controls-*/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/chat-retry/runner-results.json
+            ${{ runner.temp }}/chat-retry/runner-results.html
+            ${{ runner.temp }}/chat-retry/step-trace.json
+            ${{ runner.temp }}/chat-retry/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/chat-retry/test-results/*/suite/chat-retry.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -813,7 +849,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: media-continuity
-          path: ${{ runner.temp }}/media-continuity-*
+          path: |
+            ${{ runner.temp }}/media-continuity-*/runner-results.json
+            ${{ runner.temp }}/media-continuity-*/runner-results.html
+            ${{ runner.temp }}/media-continuity-*/step-trace.json
+            ${{ runner.temp }}/media-continuity-*/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/media-continuity-*/test-results/*/suite/media-continuity.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -832,7 +873,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: call-outcomes
-          path: ${{ runner.temp }}/call-outcomes
+          path: |
+            ${{ runner.temp }}/call-outcomes/runner-results.json
+            ${{ runner.temp }}/call-outcomes/runner-results.html
+            ${{ runner.temp }}/call-outcomes/step-trace.json
+            ${{ runner.temp }}/call-outcomes/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -852,7 +897,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ui-stress
-          path: ${{ runner.temp }}/ui-stress
+          path: |
+            ${{ runner.temp }}/ui-stress/runner-results.json
+            ${{ runner.temp }}/ui-stress/runner-results.html
+            ${{ runner.temp }}/ui-stress/step-trace.json
+            ${{ runner.temp }}/ui-stress/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/ui-stress/test-results/*/suite/ui-stress-results.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -869,7 +919,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: accessibility-e2e
-          path: ${{ runner.temp }}/accessibility-e2e
+          path: |
+            ${{ runner.temp }}/accessibility-e2e/runner-results.json
+            ${{ runner.temp }}/accessibility-e2e/runner-results.html
+            ${{ runner.temp }}/accessibility-e2e/step-trace.json
+            ${{ runner.temp }}/accessibility-e2e/test-results/*/browser-lifecycle.json
+            ${{ runner.temp }}/accessibility-e2e/test-results/*/suite/accessibility-results.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -878,7 +933,11 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: community-e2e
-          path: ${{ runner.temp }}/community-e2e
+          path: |
+            ${{ runner.temp }}/community-e2e/runner-results.json
+            ${{ runner.temp }}/community-e2e/runner-results.html
+            ${{ runner.temp }}/community-e2e/step-trace.json
+            ${{ runner.temp }}/community-e2e/test-results/*/browser-lifecycle.json
           if-no-files-found: ignore
           retention-days: 7
 

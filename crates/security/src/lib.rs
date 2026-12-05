@@ -117,3 +117,6 @@ pub(crate) fn escaped(text: &str, plus: bool) -> String {
     }
     escaped
 }
+
+#[cfg(test)]
+mod recording_tests;
