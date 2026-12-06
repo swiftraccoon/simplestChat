@@ -202,19 +202,15 @@ async fn preference_account(pool: &PgPool) -> Principal {
 }
 
 async fn wait_for_preference_lock(pool: &PgPool, application: &str) {
-    wait_for_preference_query_lock(pool, application, "SELECT auth_version FROM users%").await;
-}
-
-async fn wait_for_preference_query_lock(pool: &PgPool, application: &str, query: &str) {
     tokio::time::timeout(std::time::Duration::from_secs(3), async {
         loop {
             let waiting: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
-                     AND application_name=$1 AND wait_event_type='Lock'
-                     AND query LIKE $2)",
+                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity waiter
+                 JOIN pg_stat_activity holder ON holder.pid=ANY(pg_blocking_pids(waiter.pid))
+                 WHERE waiter.application_name=$1 AND holder.application_name=$1
+                   AND waiter.wait_event_type='Lock')",
             )
             .bind(application)
-            .bind(query)
             .fetch_one(pool)
             .await
             .unwrap();
@@ -401,8 +397,7 @@ async fn selective_revocation_rolls_back_when_the_caller_expires_waiting_on_its_
         headers,
         Path(target),
     ));
-    wait_for_preference_query_lock(&pool, &application, "DELETE FROM sessions WHERE user_id =%")
-        .await;
+    wait_for_preference_lock(&pool, &application).await;
     let remaining = (expiry - chrono::Utc::now()).to_std().unwrap_or_default();
     tokio::time::sleep(remaining + std::time::Duration::from_millis(30)).await;
     blocker.rollback().await.unwrap();
@@ -641,12 +636,7 @@ async fn database_preference_read_and_write_recheck_natural_session_expiry_after
                 current_preferences(&request_pool, &request_principal).await
             }
         });
-        wait_for_preference_query_lock(
-            &pool,
-            &application,
-            "SELECT refresh_token_hash FROM sessions%",
-        )
-        .await;
+        wait_for_preference_lock(&pool, &application).await;
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
                 let expired: bool = sqlx::query_scalar(

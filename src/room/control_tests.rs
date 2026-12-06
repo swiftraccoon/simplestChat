@@ -431,12 +431,14 @@ async fn role_changes_name_the_granting_participant() {
         .unwrap();
         let frame = bounded(member_messages.recv()).await.unwrap();
         assert_eq!(
-            frame.as_str(),
-            format!(
-                "{{\"type\":\"roleChanged\",\"participantId\":\"{}\",\"newRole\":\"moderator\",\
-                 \"grantedBy\":\"{}\"}}",
-                member.id, fixture.owner.id
-            )
+            serde_json::from_str::<Value>(&frame).unwrap(),
+            serde_json::json!({
+                "type": "roleChanged",
+                "participantId": member.id,
+                "newRole": "moderator",
+                "canReadSharedRoomAttachments": true,
+                "grantedBy": fixture.owner.id,
+            })
         );
         let ServerMessage::RoleChanged { granted_by, .. } = serde_json::from_str(&frame).unwrap()
         else {

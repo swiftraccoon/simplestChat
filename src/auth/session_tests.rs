@@ -321,7 +321,6 @@ async fn refresh_mints_an_opaque_token_for_a_session_without_one() {
     use tower::ServiceExt;
     let pool = pool().await;
     let user_id = account(&pool, "refresh test").await;
-    // A session created before access tokens were stored has no token rows.
     let (refresh, sid) = new_session(&pool, user_id).await;
     let rows = || async {
         sqlx::query_as::<_, (String, chrono::DateTime<chrono::Utc>)>(
@@ -368,7 +367,8 @@ async fn refresh_mints_an_opaque_token_for_a_session_without_one() {
     .unwrap();
     let mut keys = body.as_object().unwrap().keys().collect::<Vec<_>>();
     keys.sort();
-    assert_eq!(keys, ["expires_at", "token", "user"]);
+    assert_eq!(keys, ["expires_at", "session_id", "token", "user"]);
+    assert_eq!(body["session_id"], serde_json::json!(sid));
     let token = body["token"].as_str().unwrap();
     assert!(crate::auth::access_tokens::valid_shape(token));
     let stored = rows().await;

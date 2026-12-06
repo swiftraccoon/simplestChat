@@ -226,7 +226,13 @@ async fn account_administration_controls_dormant_and_live_rooms_without_membersh
         let granted: Value = serde_json::from_str(&receiver.recv().await.unwrap()).unwrap();
         assert_eq!(
             granted,
-            json!({"type":"roleChanged","participantId":peer,"newRole":"admin","grantedBy":owner})
+            json!({
+                "type": "roleChanged",
+                "participantId": peer,
+                "newRole": "admin",
+                "canReadSharedRoomAttachments": true,
+                "grantedBy": owner,
+            })
         );
         let mut listing = Context::admit(
             manager.clone(),
