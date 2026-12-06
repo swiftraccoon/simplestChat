@@ -378,10 +378,11 @@ fn public(
 fn caddyfile(text: &str) -> Result<String, &'static str> {
     let text = replace_once(
         text,
-        "{\n\t# Keep Caddy's loopback-only admin endpoint for reloads. Do not publish its\n\
-         \t# port from a container or override it with a publicly reachable address.\n",
-        "{\n\t# Explicit fixture certificate: no ACME, redirects, or admin listener.\n\
-         \tadmin off\n\tauto_https off\n",
+        "\n\t# Keep Caddy's loopback-only admin endpoint for reloads. Do not publish its\n\
+         \t# port from a container or override it with a publicly reachable address.\n\
+         \tservers {\n",
+        "\n\t# Explicit fixture certificate: no ACME, redirects, or admin listener.\n\
+         \tadmin off\n\tauto_https off\n\tservers {\n",
     )?;
     let text = replace_once(
         &text,

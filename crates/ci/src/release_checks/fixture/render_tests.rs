@@ -236,6 +236,8 @@ fn the_origin_is_local_media_is_minimal_and_each_secret_is_its_own() {
 fn tls_uses_the_fixture_certificate_without_acme_redirects_or_an_admin_listener() {
     let caddy = &rendered()["Caddyfile"];
     for present in [
+        "\tlog default {\n\t\tformat filter {\n\t\t\twrap json\n\t\t\tfields {\n\
+         \t\t\t\trequest delete\n\t\t\t\tupstream_request delete\n\t\t\t}\n\t\t}\n\t}\n",
         "\tadmin off\n",
         "\tauto_https off\n",
         "https://localhost {",
@@ -278,7 +280,7 @@ fn a_changed_anchor_refuses_the_rendering_instead_of_guessing() {
     );
     render::outputs(&identity, config, root, &sources()).unwrap();
     let changed = "Production fixture anchor changed; review its rendering";
-    let edits: [(&str, &str, &str, &str); 9] = [
+    let edits = [
         (
             "compose.public.yml",
             "      - \"443:443/udp\"\n",
@@ -313,6 +315,12 @@ fn a_changed_anchor_refuses_the_rendering_instead_of_guessing() {
             "docker-compose.yml",
             "      - \"127.0.0.1:3000:3000\"\n",
             "      - \"127.0.0.1:3000:3000\"\n      - \"9:9\"\n",
+            changed,
+        ),
+        (
+            "Caddyfile",
+            "\n\tservers {\n",
+            "\n\tadmin localhost:2019\n\tservers {\n",
             changed,
         ),
         (
