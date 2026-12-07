@@ -76,7 +76,7 @@ icu_normalizer = { default-features = false, features = ["compiled_data"], versi
 icu_properties = "2.3.0"
 lru = { default-features = false, version = "0.18.5" }
 mediasoup = "0.29.0"
-mediasoup-types = "0.6.0"
+mediasoup-types = "0.10.0"
 num_cpus = "1.17.0"
 rand = "0.10.3"
 reqwest = { default-features = false, features = ["native-tls"], version = "0.13.5" }
