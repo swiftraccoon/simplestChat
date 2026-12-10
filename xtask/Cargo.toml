@@ -11,11 +11,11 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0.104"
-ryu-js = "=1.0.3"
+ryu-js = "=1.0.4"
 serde = { features = ["derive"], version = "1.0.229" }
 serde_json = { features = ["raw_value"], version = "1.0.151" }
 simplestchat-toolkit = { path = "../crates/toolkit", version = "0.1.0" }
-syn = { features = ["full"], version = "=3.0.6" }
+syn = { features = ["full"], version = "=3.0.10" }
 url = "2.5.8"
 
 [dev-dependencies]
